@@ -57,11 +57,14 @@ def validate_rdf(data_file, shapes_file):
                 result, SH.resultSeverity
             )
 
+            value = report_graph.value(result, SH.value)
+
             issues.append({
                 "message": str(message or "Validation issue"),
                 "focus_node": str(focus or ""),
                 "property": str(path or ""),
                 "severity": str(severity or SH.Violation),
+                "value": str(value) if value is not None else "",
             })
 
         return {
