@@ -18,7 +18,7 @@ def _short_name(value):
     return text or "Not specified"
 
 
-def build_researcher_report(validation_result):
+def build_researcher_report(validation_result, coverage_result=None):
     """Create a structured report from SHACL results."""
 
     if not isinstance(validation_result, dict):
@@ -79,7 +79,7 @@ def build_researcher_report(validation_result):
         status = "passed"
         summary = "RDF passed SHACL validation."
 
-    return {
+    report = {
         "status": status,
         "can_upload": not blocked,
         "summary": summary,
@@ -87,3 +87,23 @@ def build_researcher_report(validation_result):
         "issues": reported_issues,
         "technical_error": error,
     }
+
+    if coverage_result is not None:
+        if not isinstance(coverage_result, dict):
+            raise TypeError("Expected a target coverage dictionary.")
+
+        report["target_coverage"] = {
+            "evaluated_shapes": coverage_result.get(
+                "evaluated_shapes", 0
+            ),
+            "not_evaluated_shapes": coverage_result.get(
+                "not_evaluated_shapes", 0
+            ),
+            "details": coverage_result.get("details", []),
+            "note": coverage_result.get(
+                "note",
+                "Diagnostic target matching only."
+            ),
+        }
+
+    return report
