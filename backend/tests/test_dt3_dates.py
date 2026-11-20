@@ -1,7 +1,7 @@
 ﻿"""D-T3 date datatype tests.
 
 Provisional SHACL profile:
-- xsd:date and xsd:dateTime are supported.
+- xsd:gYear, xsd:date and xsd:dateTime are supported.
 - Event dates are not mandatory yet.
 - No real RDF data or AllegroGraph connection.
 """
@@ -34,16 +34,18 @@ ex:EventShape a sh:NodeShape ;
         sh:or (
             [ sh:datatype xsd:date ]
             [ sh:datatype xsd:dateTime ]
+            [ sh:datatype xsd:gYear ]
         ) ;
-        sh:message "Start date must use xsd:date or xsd:dateTime."
+        sh:message "Start date must use xsd:gYear, xsd:date or xsd:dateTime."
     ] ;
     sh:property [
         sh:path schema:endDate ;
         sh:or (
             [ sh:datatype xsd:date ]
             [ sh:datatype xsd:dateTime ]
+            [ sh:datatype xsd:gYear ]
         ) ;
-        sh:message "End date must use xsd:date or xsd:dateTime."
+        sh:message "End date must use xsd:gYear, xsd:date or xsd:dateTime."
     ] .
 """
 
@@ -95,6 +97,31 @@ class TestDT3Dates(unittest.TestCase):
             'schema:endDate "2026-11-21T12:00:00"^^xsd:dateTime ;'
         )
         self.assertTrue(result["conforms"], result)
+
+    def test_year_only_start_accepted(self):
+        result = self.validate_event(
+            'schema:startDate "2024"^^xsd:gYear ;'
+        )
+        self.assertTrue(result["conforms"], result)
+
+    def test_year_only_end_accepted(self):
+        result = self.validate_event(
+            'schema:endDate "2025"^^xsd:gYear ;'
+        )
+        self.assertTrue(result["conforms"], result)
+
+    def test_year_and_date_combination_accepted(self):
+        result = self.validate_event(
+            'schema:startDate "2024"^^xsd:gYear ;'
+            'schema:endDate "2025-06-15"^^xsd:date ;'
+        )
+        self.assertTrue(result["conforms"], result)
+
+    def test_plain_string_year_rejected(self):
+        result = self.validate_event(
+            'schema:startDate "2024"^^xsd:string ;'
+        )
+        self.assertFalse(result["conforms"], result)
 
     def test_missing_date_not_mandatory(self):
         result = self.validate_event("")
