@@ -1,4 +1,4 @@
-﻿"""D-T3 immutable upload tests using synthetic RDF only."""
+"""D-T3 immutable upload tests using synthetic RDF only."""
 
 import sys
 import tempfile
@@ -66,7 +66,22 @@ class TestDT3ImmutableUpload(unittest.TestCase):
             str(self.data),
             str(self.shapes),
             self.mock_upload,
+            required_class_iris=[
+                "https://example.org/dt3-test#Record"
+            ],
         )
+
+    def test_required_class_argument_cannot_be_omitted(self):
+        self.data.write_bytes(VALID)
+
+        with self.assertRaises(TypeError):
+            immutable.upload_validated_bytes(
+                str(self.data),
+                str(self.shapes),
+                self.mock_upload,
+            )
+
+        self.assertEqual(self.uploads, [])
 
     def test_validated_bytes_are_uploaded(self):
         self.data.write_bytes(VALID)

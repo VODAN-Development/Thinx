@@ -20,7 +20,7 @@ def upload_validated_bytes(
     shapes_file,
     upload_bytes_function,
     *,
-    required_class_iris=None,
+    required_class_iris,
 ):
     """Validate a frozen snapshot, then hand its bytes to the uploader."""
 
@@ -44,10 +44,7 @@ def upload_validated_bytes(
                 str(shapes_snapshot),
             )
 
-            if (
-                report["can_upload"] is True
-                and required_class_iris is not None
-            ):
+            if report["can_upload"] is True:
                 try:
                     coverage = check_required_targets(
                         str(rdf_snapshot),

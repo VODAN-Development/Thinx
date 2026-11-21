@@ -1,4 +1,4 @@
-﻿"""D-T3 combined pre-upload flow tests.
+"""D-T3 combined pre-upload flow tests.
 
 Uses synthetic RDF and a mock uploader.
 No network connections or AllegroGraph writes.
@@ -66,8 +66,9 @@ class TestDT3PreuploadFlow(unittest.TestCase):
             PREFIXES + rdf, encoding="utf-8"
         )
 
-    def mock_upload(self, path):
-        self.uploads.append(str(path))
+    def mock_upload(self, rdf_bytes):
+        self.assertIsInstance(rdf_bytes, bytes)
+        self.uploads.append(rdf_bytes)
         return "MOCK_UPLOAD_SUCCESS"
 
     def upload(self):
@@ -75,6 +76,9 @@ class TestDT3PreuploadFlow(unittest.TestCase):
             str(self.data),
             str(self.shapes),
             self.mock_upload,
+            required_class_iris=[
+                "https://example.org/dt3-test#Event"
+            ],
         )
 
     def test_valid_rdf_allows_mock_upload(self):
@@ -97,6 +101,10 @@ ex:event1 a ex:Event ;
             1,
         )
         self.assertEqual(len(self.uploads), 1)
+        self.assertEqual(
+            self.uploads,
+            [self.data.read_bytes()],
+        )
 
     def test_warning_is_reported(self):
         self.set_data("""
@@ -151,6 +159,32 @@ ex:event1 a ex:Event ;
         self.assertTrue(
             context.exception.report["technical_error"]
         )
+        self.assertEqual(self.uploads, [])
+
+    def test_legacy_without_required_class_cannot_upload(self):
+        self.set_data("""
+ex:event1 a ex:Event ;
+    ex:code "R001" .
+""")
+
+        with self.assertRaises(TypeError):
+            upload_after_assessment(
+                str(self.data),
+                str(self.shapes),
+                self.mock_upload,
+            )
+
+        self.assertEqual(self.uploads, [])
+
+    def test_legacy_missing_target_blocks_upload(self):
+        self.set_data("""
+ex:record1 a ex:OtherClass ;
+    ex:code "R001" .
+""")
+
+        with self.assertRaises(DT3UploadBlocked):
+            self.upload()
+
         self.assertEqual(self.uploads, [])
 
     def test_unmatched_target_is_reported(self):

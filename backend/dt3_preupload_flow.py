@@ -1,4 +1,4 @@
-﻿"""D-T3 combined pre-upload assessment.
+"""D-T3 combined pre-upload assessment.
 
 Combines SHACL validation, explicit target coverage,
 and researcher-readable reporting.
@@ -54,20 +54,23 @@ def assess_rdf_before_upload(data_file, shapes_file):
 
 
 def upload_after_assessment(
-    data_file, shapes_file, upload_function
+    data_file,
+    shapes_file,
+    upload_function,
+    *,
+    required_class_iris,
 ):
-    """Call the supplied uploader only if assessment passes."""
+    """Compatibility wrapper for secure immutable upload.
 
-    report = assess_rdf_before_upload(
-        data_file, shapes_file
+    The callback receives validated RDF bytes, not a file path.
+    Mandatory target configuration cannot be omitted.
+    """
+    # Local import avoids a circular module dependency.
+    from dt3_immutable_upload import upload_validated_bytes
+
+    return upload_validated_bytes(
+        data_file,
+        shapes_file,
+        upload_function,
+        required_class_iris=required_class_iris,
     )
-
-    if report["can_upload"] is not True:
-        raise DT3UploadBlocked(report)
-
-    result = upload_function(data_file)
-
-    return {
-        "upload_result": result,
-        "validation_report": report,
-    }
