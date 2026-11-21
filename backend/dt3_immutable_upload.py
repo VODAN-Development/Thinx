@@ -1,4 +1,4 @@
-﻿"""D-T3: Validate an RDF snapshot before passing its bytes to an uploader.
+"""D-T3: Validate an RDF snapshot before passing its bytes to an uploader.
 
 The uploader receives the same immutable bytes that were validated.
 No database or network access is performed by this module.
@@ -12,9 +12,16 @@ from dt3_preupload_flow import (
     DT3UploadBlocked,
 )
 from dt3_validation_report import build_researcher_report
+from dt3_required_target_guard import check_required_targets
 
 
-def upload_validated_bytes(data_file, shapes_file, upload_bytes_function):
+def upload_validated_bytes(
+    data_file,
+    shapes_file,
+    upload_bytes_function,
+    *,
+    required_class_iris=None,
+):
     """Validate a frozen snapshot, then hand its bytes to the uploader."""
 
     if not callable(upload_bytes_function):
@@ -36,6 +43,28 @@ def upload_validated_bytes(data_file, shapes_file, upload_bytes_function):
                 str(rdf_snapshot),
                 str(shapes_snapshot),
             )
+
+            if (
+                report["can_upload"] is True
+                and required_class_iris is not None
+            ):
+                try:
+                    coverage = check_required_targets(
+                        str(rdf_snapshot),
+                        str(shapes_snapshot),
+                        required_class_iris,
+                    )
+                except Exception as exc:
+                    report = build_researcher_report({
+                        "conforms": False,
+                        "issues": [],
+                        "error": (
+                            "Required target coverage failed: "
+                            + str(exc)
+                        ),
+                    })
+                else:
+                    report["required_target_coverage"] = coverage
 
     except (OSError, ValueError) as exc:
         report = build_researcher_report({
