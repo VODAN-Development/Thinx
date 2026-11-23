@@ -15,7 +15,7 @@
 | Medium | Real risk, but needs a precondition, or the impact is limited or indirect |
 | Low | Quality, maintainability or documentation defect that costs time and causes mistakes |
 
-**Totals:** 3 Critical, 6 High, 8 Medium, 7 Low (24 findings).
+**Totals:** 3 Critical, 6 High, <span style="background-color:#D9D2E9">9 Medium</span>, 7 Low (<span style="background-color:#D9D2E9">25 findings, M9 newly found</span>).
 
 **Update of 2026-09-20.** The system owner granted SSH access to the virtual machine and written
 authorization to test actively against it, and asked for the fixes to be implemented on the fork
@@ -30,11 +30,20 @@ branch **Ali**. Three things follow from that:
 **Update of 2026-09-21.** Querying the imported mock dataset in AllegroGraph showed that no victim
 had an age. The cause is a new finding, **M8**, fixed on branch **Ali** the same day.
 
+<div style="background-color:#D9D2E9; padding:0.4em 0.8em;">
+
+**Update of 2026-11-23 (newly found).** A mock file with deliberate errors made the data preview
+fail. The cause is a new finding, **M9**, fixed on branch **test_Ali_Fix_dashboard_workflow** the
+same day.
+
+</div>
+
 | Status | Findings |
 |---|---|
 | Closed | C1, C2, C3, H2, H3, H4, H5, M2, M4, M6, M8, L1, L5, L7 |
 | Partly closed | H1 (code clean, git history still exposed), H6, M3, L2 |
 | Open | M1, M5, M7, L3, L4, L6 |
+| <span style="background-color:#D9D2E9">Fixed on a test branch, not yet deployed (newly found)</span> | <span style="background-color:#D9D2E9">M9</span> |
 
 ---
 
@@ -330,6 +339,57 @@ as before; only inputs that used to fall through to **"not specified"** now yiel
 
 **Verified:** by running both notebooks and the RDF generation on DT01 before and after the change,
 and by comparing the outputs field by field.
+
+<div style="background-color:#D9D2E9; padding:0.4em 0.8em;">
+
+### M9 - The data preview fails on any file with an empty cell in a number column (Medium) (newly found)
+
+**Evidence:** **backend/app.py:1585-1590** reads the first 10 rows and replaces empty cells with
+**df.where(pd.notna(df), None)**. In a number column pandas turns that **None** straight back into
+**NaN**, and **jsonify** writes it as a bare **NaN**, which is not valid JSON. axios cannot parse the
+reply and passes it on as plain text, so **frontend/src/components/WorkflowManager.vue:1053-1057**
+finds no **success** field and shows "Unable to load preview ... Make sure you have uploaded a file
+in Step 2", although the upload worked. The column preview after a transformation
+(**backend/app.py:1728-1729**) has the same pattern. **/api/validate** (**backend/app.py:1126-1153**)
+passes the same file because it only counts rows, and the warnings it returns are never shown
+(**WorkflowManager.vue:581-595**).
+
+**How it was found:** with **Mock data/MW01_errorsome.xlsx**, a copy of MW01 in which 40% of the
+cells were made empty or invalid on purpose, to test validation. Its **amount** column has empty
+cells in the first 10 rows, and the preview reply held 9 bare NaN values. The alert appeared on the
+running instance (pandas 2.3.3), and the cause was reproduced locally with the route code itself.
+
+**Why it matters:** real interview data nearly always has empty number cells (an unknown age,
+amount or count), so the preview fails on the first real upload. The Data Transformation Tools take
+their column list from the preview, so they cannot be used either. The message sends the user back
+to a step that worked.
+
+**Fix applied** on branch **test_Ali_Fix_dashboard_workflow** (not on **Ali** or **main**, not yet
+deployed):
+
+- **b8d51c7** casts the frame to **object** before the replacement, in both previews, so an empty
+  cell is sent as **null**.
+- **6c900d2** makes **/api/validate** list empty cells per column as warnings, fail on infinite
+  numbers, and check that the records convert to strict JSON. Such a file is now reported before
+  anything reaches the browser.
+- **d1bbe07** shows those validation warnings in Step 3.
+- **d293eaf** names an unreadable reply as such in the preview alert, and keeps the Step 2 hint for
+  a missing file (HTTP 404) only.
+
+The two frontend commits (**d1bbe07**, **d293eaf**) are for Agata to review.
+
+**Found along the way, not caused by the fix:** pandas reads the text **None**, a valid answer in
+**Abuses experienced** and **Abuses seen**, as an empty cell. In the unchanged MW01 that is 20 and
+27 cells, so **processing.ipynb** probably records "no data" where the answer was "no abuse". The
+new validation warnings make this visible.
+
+**Verified:** locally, by running the route functions taken from **backend/app.py** before and
+after the change on MW01 and MW01_errorsome, with **jsonify** replaced by the **json.dumps** call it
+makes. Before: invalid JSON. After: valid JSON with **null** for every empty cell, also for the
+column preview after a Yes/No mapping. A frame with an infinite number fails validation. Run with
+pandas 3.0.1, not yet repeated on the running instance, and the frontend was not built.
+
+</div>
 
 ---
 
