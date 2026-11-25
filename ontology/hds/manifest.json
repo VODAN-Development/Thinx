@@ -1,0 +1,12 @@
+{
+    "source_repository":  "https://github.com/VODAN-Development/HDS-Centralized-Common-Data-Model",
+    "source_commit":  "b9e51dcc65a71054bec7120987033ece63e163a8",
+    "source_version":  "version 3",
+    "source_commit_date":  "2026-11-24",
+    "hash_algorithm":  "SHA256",
+    "files":  {
+                  "hds-cdm.ttl":  "153210b925dd95c1c96c62048b524971935038cd7f4663967dd4508ccdfe3294",
+                  "hds-cdm-shapes.ttl":  "8043e7016b9b42b81b099c746c1f8a46f2e75358c883b61117ca7d68ca0e87b8",
+                  "LICENSE":  "26ed56f0d0a8e91cddb1abf411a6fb7215672b860706fcb668d004b619e85021"
+              }
+}
