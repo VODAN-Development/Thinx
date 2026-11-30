@@ -153,6 +153,10 @@ services:
       # 💡 To use external database:
       #   Set these in .env file or command line:
       #   AGRAPH_HOST=192.168.1.100 docker-compose up
+
+      # Ali begin: Ollama endpoint: lets .env point the backend at an external Ollama, such as the VM host
+      - OLLAMA_HOST=${OLLAMA_HOST:-http://ollama:11434}
+      # Ali end: Ollama endpoint
     volumes:
       # Mount backend code for hot-reload (changes reflect immediately)
       - ./backend:/app
