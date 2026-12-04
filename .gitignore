@@ -62,3 +62,8 @@ Thumbs.db
 
 data_sphere_repo/
 *[Cc][Oo][Dd][Ii][Nn][Gg]*[Ll][Aa][Bb][Ee][Ll][Ll][Ii][Nn][Gg]*.[Xx][Ll][Ss][Xx]
+# Local user accounts (password hashes) - never commit
+backend/data/users.json
+
+# Real interview data (D-S9) - never commit
+real_data/

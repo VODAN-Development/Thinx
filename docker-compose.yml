@@ -28,8 +28,8 @@ services:
   #   - Include with --profile full or --profile no-ai
   #   - Skip with --profile minimal (if you have external database)
   #
-  # Access: http://localhost:10035
-  # Default login: admin / admin123
+  # Access: http://localhost:10035 (only from this computer)
+  # Login: AGRAPH_SUPER_USER / AGRAPH_SUPER_PASSWORD from your .env file
   #
   # ⚠️ SECURITY: Change the default password in production!
   # ===================================================================
@@ -37,14 +37,15 @@ services:
     image: franzinc/agraph:v8.0.1  # Official AllegroGraph image
     container_name: agraph_db        # Name to reference this container
     platform: linux/amd64            # Required for M1/M2 Macs
-    ports:
-      - "${BIND_HOST:-127.0.0.1}:10035:10035"                # Web interface port
-                                     # Format: "your_computer:container"
-                                     # Change first number if port is in use
+    # No published port (D-S6): only reachable on the internal Docker network.
+    # To open the AllegroGraph web interface temporarily on this computer only,
+    # uncomment the next two lines:
+    # ports:
+    #   - "127.0.0.1:10035:10035"
     environment:
       # Database admin credentials - CHANGE THESE FOR PRODUCTION!
-      - AGRAPH_SUPER_USER=admin
-      - AGRAPH_SUPER_PASSWORD=${AGRAPH_SUPER_PASSWORD:?set AGRAPH_SUPER_PASSWORD in .env}
+      - AGRAPH_SUPER_USER=${AGRAPH_SUPER_USER:-admin}
+      - AGRAPH_SUPER_PASSWORD=${AGRAPH_SUPER_PASSWORD:?Set AGRAPH_SUPER_PASSWORD in .env}
     volumes:
       # Save database files so they survive container restarts
       - agraph_data:/data
@@ -94,8 +95,7 @@ services:
     image: ${OLLAMA_IMAGE:-ollama/ollama:0.12.3}   # pinned; 'latest' moves silently (H5).
                                      # Override with OLLAMA_IMAGE where the registry is unreachable.
     container_name: ollama_service   # Name to reference this container
-    ports:
-      - "${BIND_HOST:-127.0.0.1}:11434:11434"                # API port for AI communication
+    # No published port (D-S6): only the backend talks to Ollama, over the internal network.
     volumes:
       # Store downloaded AI models (persist across restarts)
       - ollama_data:/root/.ollama
@@ -129,18 +129,22 @@ services:
       context: ./backend             # Build from ./backend folder
       dockerfile: Dockerfile         # Using Dockerfile in that folder
     container_name: flask_api        # Name to reference this container
-    ports:
-      - "${BIND_HOST:-127.0.0.1}:5000:5000"                  # API port
-                                     # Change first 5000 if port is in use
+    # No published port (D-S6): the browser reaches the API through Caddy at https://localhost/api
+    expose:
+      - "5000"
     environment:
       # Flask configuration
       - FLASK_APP=app.py             # Main application file
-      - FLASK_ENV=${FLASK_ENV:-production}   # production keeps the Werkzeug debugger off (H2)
-      - FLASK_DEBUG=${FLASK_DEBUG:-0}        # never 1 on a reachable host
-      - SECRET_KEY=${SECRET_KEY:?set SECRET_KEY in .env}   # signs the session cookie (C1)
-      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:8080}
-      - ALLOW_REGISTRATION=${ALLOW_REGISTRATION:-true}
-      - SESSION_COOKIE_SECURE=${SESSION_COOKIE_SECURE:-false}
+      - FLASK_ENV=${FLASK_ENV:-production}
+      - FLASK_DEBUG=${FLASK_DEBUG:-false}   # Debug off by default (D-S1)
+      # Secrets (D-S2/D-S3): read from .env, the backend refuses to start without them
+      - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY in .env}
+      - CONNECTION_ENCRYPTION_KEY=${CONNECTION_ENCRYPTION_KEY:?Set CONNECTION_ENCRYPTION_KEY in .env}
+      - INITIAL_ADMIN_USERNAME=${INITIAL_ADMIN_USERNAME:-}
+      - INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD:-}
+      - KEEP_INTERMEDIATE_FILES=${KEEP_INTERMEDIATE_FILES:-false}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://localhost}   # the browser reaches the API through Caddy
+      - ALLOW_REGISTRATION=${ALLOW_REGISTRATION:-true}       # after the first account (the administrator)
       - PYTHONUNBUFFERED=1           # Show Python output immediately
       
       # AllegroGraph connection settings
@@ -148,7 +152,7 @@ services:
       - AGRAPH_HOST=${AGRAPH_HOST:-allegrograph}  # Use 'allegrograph' for Docker, 'localhost' for external
       - AGRAPH_PORT=${AGRAPH_PORT:-10035}
       - AGRAPH_SUPER_USER=${AGRAPH_SUPER_USER:-admin}
-      - AGRAPH_SUPER_PASSWORD=${AGRAPH_SUPER_PASSWORD:?set AGRAPH_SUPER_PASSWORD in .env}
+      - AGRAPH_SUPER_PASSWORD=${AGRAPH_SUPER_PASSWORD:?Set AGRAPH_SUPER_PASSWORD in .env}
       
       # 💡 To use external database:
       #   Set these in .env file or command line:
@@ -207,13 +211,14 @@ services:
       dockerfile: Dockerfile         # Using Dockerfile in that folder
       target: development            # Development build with hot-reload
     container_name: vue_ui           # Name to reference this container
-    ports:
-      - "${BIND_HOST:-127.0.0.1}:8080:80"                      # Web interface port (standard HTTP)
-                                     # 💡 If port 80 is in use, change to "8080:80"
-                                     #    then access at http://localhost:8080
+    # No published port (D-S6): served through Caddy at https://localhost
+    expose:
+      - "80"
     environment:
-      # Tell frontend where to find the backend API
-      - VITE_API_URL=${VITE_API_URL:-http://localhost:5000}
+      # Empty = same origin: the browser calls https://localhost/api, which Caddy forwards to the backend
+      - VITE_API_URL=${VITE_API_URL:-}
+      # Hot reload goes through Caddy on port 443
+      - VITE_HMR_CLIENT_PORT=443
       # Development mode
       - NODE_ENV=development
     volumes:
@@ -244,6 +249,38 @@ services:
       - frontend  # Frontend only
       - no-ai     # Without AI
       - minimal   # Minimal setup
+
+  # ===================================================================
+  # Caddy - HTTPS entry point (D-S6)
+  # ===================================================================
+  # The only service reachable from outside Docker. Serves Thinx at
+  # https://localhost, forwards /api/* to the backend and redirects HTTP to HTTPS.
+  # Configuration: ./Caddyfile. See docs/SECURITY_TLS.md.
+  # ===================================================================
+  caddy:
+    image: caddy:2.8.4-alpine
+    container_name: thinx_caddy
+    ports:
+      # Bound to this computer by default; on a server set THINX_BIND=0.0.0.0 in .env
+      - "${THINX_BIND:-127.0.0.1}:80:80"
+      - "${THINX_BIND:-127.0.0.1}:443:443"
+    environment:
+      - THINX_DOMAIN=${THINX_DOMAIN:-localhost}
+      - THINX_TLS=${THINX_TLS:-internal}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data             # certificates and Caddy's local CA
+      - caddy_config:/config
+    networks:
+      - app_network
+    depends_on:
+      - backend
+      - frontend
+    restart: unless-stopped
+    profiles:
+      - full
+      - no-ai
+      - minimal
 
 # ===================================================================
 # Networks - How Containers Talk to Each Other
@@ -302,6 +339,14 @@ volumes:
   ollama_data:
     driver: local
     name: ollama_data_volume
+
+  # Caddy certificates and local CA (D-S6)
+  caddy_data:
+    driver: local
+    name: caddy_data_volume
+  caddy_config:
+    driver: local
+    name: caddy_config_volume
 
 # ===================================================================
 # USAGE GUIDE - How to Start Thinx

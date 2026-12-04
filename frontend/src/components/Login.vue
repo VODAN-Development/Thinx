@@ -57,6 +57,7 @@
 
 <script>
 import api from '../services/api';
+import { setSession } from '../services/auth';
 
 export default {
   name: 'Login',
@@ -74,24 +75,18 @@ export default {
       this.loading = true;
 
       try {
-        const data = await api.login({
-          username: this.username,
-          password: this.password
-        });
-        const response = { data };
+        const data = await api.login(this.username, this.password);
 
-        if (response.data.success) {
-          // Cache the profile for the header only; the session itself lives in an
-          // HttpOnly cookie that the browser cannot read (finding C1).
-          localStorage.setItem('user', JSON.stringify(response.data.user));
-          
-          // Emit login event to parent
-          this.$emit('login', response.data.user);
+        if (data.success && data.access_token) {
+          setSession(data.user, data.access_token, data.expires_in);
+
+          // Notify the parent (the reactive auth state drives the UI).
+          this.$emit('login', data.user);
           
           // Redirect to home
           this.$router.push('/');
         } else {
-          this.error = response.data.error || 'Login failed';
+          this.error = data.error || 'Login failed';
         }
       } catch (err) {
         console.error('Login error:', err);

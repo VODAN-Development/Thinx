@@ -12,24 +12,21 @@ from typing import List, Dict
 import json
 
 # Configuration
-def _require_password():
-    password = os.getenv("AGRAPH_PASSWORD")
-    if not password:
-        raise SystemExit("AGRAPH_PASSWORD is not set. Export it before running this script.")
-    return password
-
-
 AGRAPH_HOST = os.getenv("AGRAPH_HOST", "localhost")
 AGRAPH_PORT = 10035
 
-# Repositories to query with their credentials
-# Note: Using admin credentials for now
+# Repositories to query. Credentials come from the environment (D-S2):
+# AGRAPH_USER / AGRAPH_PASSWORD, or AGRAPH_SUPER_USER / AGRAPH_SUPER_PASSWORD from .env
+_AGRAPH_USER = os.getenv("AGRAPH_USER") or os.getenv("AGRAPH_SUPER_USER", "admin")
+_AGRAPH_PASSWORD = os.getenv("AGRAPH_PASSWORD") or os.getenv("AGRAPH_SUPER_PASSWORD")
+if not _AGRAPH_PASSWORD:
+    raise SystemExit("Set AGRAPH_PASSWORD (or AGRAPH_SUPER_PASSWORD) in your environment")
+
+# Optional AGRAPH_REPOSITORIES: comma-separated list of repository names.
 REPOSITORIES = [
-    # Credentials come from the environment (finding H1): set AGRAPH_USER and
-    # AGRAPH_PASSWORD, and optionally AGRAPH_REPOSITORIES as a comma-separated list.
-    *[{"name": name, "username": os.getenv("AGRAPH_USER", "admin"),
-       "password": _require_password()}
-      for name in os.getenv("AGRAPH_REPOSITORIES", "danieltesfa,kaismits,morganewirtz").split(",")]
+    {"name": name.strip(), "username": _AGRAPH_USER, "password": _AGRAPH_PASSWORD}
+    for name in os.getenv("AGRAPH_REPOSITORIES", "danieltesfa,kaismits,morganewirtz").split(",")
+    if name.strip()
 ]
 
 # Base URL

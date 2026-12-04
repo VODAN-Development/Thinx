@@ -143,7 +143,7 @@ repo_name = os.getenv("AGRAPH_REPOSITORY", "humantrafficking")
 host = os.getenv("AGRAPH_HOST", "localhost")
 port = int(os.getenv("AGRAPH_PORT", "10035"))
 username = os.getenv("AGRAPH_USER", "admin")
-password = os.getenv("AGRAPH_PASSWORD")
+password = os.getenv("AGRAPH_PASSWORD") or os.getenv("AGRAPH_SUPER_PASSWORD")
 if not password:
     raise SystemExit("AGRAPH_PASSWORD is not set. Export it, or run this through the API, "
                      "which passes the credentials of the selected connection. "
