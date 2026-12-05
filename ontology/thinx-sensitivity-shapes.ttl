@@ -1,0 +1,38 @@
+# Thinx: SHACL checks for the sensitivity marking (run with the D-T3 validator before the upload).
+# A highly sensitive field that must be encrypted fails as a Violation when it holds plain text.
+# The same rule is in backend/sensitivity.py (check_protection) for use inside the ETL.
+
+@prefix sh:     <http://www.w3.org/ns/shacl#> .
+@prefix thinx:  <https://thinx.example/ns#> .
+@prefix tshape: <https://thinx.example/shapes#> .
+@prefix foaf:   <http://xmlns.com/foaf/0.1/> .
+@prefix dpv:    <https://w3id.org/dpv#> .
+@prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .
+
+tshape:EncryptedLiteral a sh:NodeShape ;
+    rdfs:comment "Encrypted value written by data_protection.encrypt_value()."@en ;
+    sh:nodeKind sh:Literal ;
+    sh:pattern "^enc:v1:" .
+
+tshape:TraffickerNameEncrypted a sh:NodeShape ;
+    sh:targetSubjectsOf foaf:name, thinx:alias, thinx:traffickerRaw ;
+    sh:property [ sh:path foaf:name ; sh:node tshape:EncryptedLiteral ; sh:severity sh:Violation ;
+        sh:message "Trafficker name must be encrypted before the upload (highly sensitive)."@en ] ;
+    sh:property [ sh:path thinx:alias ; sh:node tshape:EncryptedLiteral ; sh:severity sh:Violation ;
+        sh:message "Trafficker alias must be encrypted before the upload (highly sensitive)."@en ] ;
+    sh:property [ sh:path thinx:traffickerRaw ; sh:node tshape:EncryptedLiteral ; sh:severity sh:Violation ;
+        sh:message "Raw trafficker value must be encrypted before the upload (highly sensitive)."@en ] .
+
+tshape:InterviewLocationEncrypted a sh:NodeShape ;
+    sh:targetSubjectsOf thinx:interviewLocation, thinx:interviewLocationRaw ;
+    sh:property [ sh:path thinx:interviewLocation ; sh:node tshape:EncryptedLiteral ; sh:severity sh:Violation ;
+        sh:message "Interview location must be encrypted before the upload (highly sensitive)."@en ] ;
+    sh:property [ sh:path thinx:interviewLocationRaw ; sh:node tshape:EncryptedLiteral ; sh:severity sh:Violation ;
+        sh:message "Raw interview location must be encrypted before the upload (highly sensitive)."@en ] .
+
+# Every restricted graph description says what it holds and how it is protected.
+tshape:RestrictedGraphDescribed a sh:NodeShape ;
+    sh:targetClass thinx:RestrictedGraph ;
+    sh:property [ sh:path thinx:sensitivityLevel ; sh:hasValue thinx:HighlySensitive ; sh:severity sh:Violation ] ;
+    sh:property [ sh:path dpv:hasPersonalData ; sh:minCount 1 ; sh:severity sh:Violation ] ;
+    sh:property [ sh:path dpv:hasTechnicalMeasure ; sh:minCount 1 ; sh:severity sh:Violation ] .
