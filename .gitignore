@@ -58,7 +58,10 @@ wheels/
 # OS
 .DS_Store
 Thumbs.db
+# D-T2 mapping decision records (generated locally)
+dt2_runs/
 
-
-data_sphere_repo/
-*[Cc][Oo][Dd][Ii][Nn][Gg]*[Ll][Aa][Bb][Ee][Ll][Ll][Ii][Nn][Gg]*.[Xx][Ll][Ss][Xx]
+# D-T2 local files - do not commit
+backend/data/users.json
+dt2_dataset_A.json
+frontend/node_modules/
