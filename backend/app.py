@@ -17,23 +17,26 @@ import json
 from pathlib import Path
 from datetime import datetime
 from werkzeug.exceptions import HTTPException
-import auth
-from auth import admin_required, current_user, login_required, public
-from models import Connection, ConnectionManager, UserManager, public_connection
+from flask import g
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
+from data_protection import protect_results
+import config
+import hashlib
+import hmac
+from models import Connection, ConnectionManager, UserManager
 from utils.allegrograph import AllegroGraphClient
 from utils.ai_mapper import SmartMapper
 from utils.fair_data_point import FairDataPointClient
 
 app = Flask(__name__)
+app.config['SECRET_KEY'] = config.SECRET_KEY
+_token_signer = URLSafeTimedSerializer(config.SECRET_KEY, salt='thinx-auth-v1')
 
 IS_PRODUCTION = os.getenv('FLASK_ENV', 'production') == 'production'
 
-# Sessions and cookies (finding C1).
-auth.configure(app)
-
 # Enable CORS for the Vue.js frontend. The allowed origins come from the
 # environment so that a deployment on a server does not need a code change
-# (finding L2); credentials are allowed because the session lives in a cookie.
+# (finding L2). Authentication uses a Bearer token in the Authorization header (D-S2, D-A1).
 CORS(app,
      resources={r"/api/*": {
          "origins": [o.strip() for o in os.getenv(
@@ -65,6 +68,101 @@ USERS_FILE = DATA_DIR / 'users.json'
 connection_manager = ConnectionManager(CONNECTIONS_FILE)
 user_manager = UserManager(USERS_FILE)
 
+# Explicit anonymous endpoints; all other /api/* routes require authentication.
+PUBLIC_API_ENDPOINTS = {'health_check', 'register', 'login'}
+# Shared on-disk workspace operations currently have no per-researcher isolation.
+# Deny them to researchers until workspace storage is partitioned by user.
+ADMIN_ONLY_ENDPOINTS = {
+    'get_all_users', 'update_user', 'delete_user', 'debug_types',
+    'upload_file', 'validate_data', 'run_notebook', 'push_to_allegrograph',
+    'get_file_columns', 'pull_model', 'apply_mapping', 'get_data_preview',
+    'transform_column', 'suggest_mapping',
+}
+
+def token_version(user):
+    # Keyed fingerprint: don't expose password hashes in plaintext token payloads.
+    return hmac.new(
+        config.SECRET_KEY.encode(),
+        user['password_hash'].encode(),
+        hashlib.sha256
+    ).hexdigest()
+
+def public_connection(connection):
+    if connection is None:
+        return None
+    return {k: v for k, v in connection.items() if k not in {'password'}}
+
+def owned_connection(connection_id):
+    connection = connection_manager.get_connection(connection_id)
+    if not connection or (not g.current_user.get('is_admin') and
+                          connection.get('user_id') != g.current_user['id']):
+        return None
+    return connection
+
+def chosen_connection(connection_id):
+    if connection_id:
+        return owned_connection(connection_id)
+    # Global active connection is unsafe for multitenant researcher access.
+    # Researchers use an active connection owned by their own account only.
+    if not g.current_user.get('is_admin'):
+        return next((c for c in connection_manager.get_all_connections(
+            user_id=g.current_user['id']) if c.get('is_active')), None)
+    return connection_manager.get_active_connection()
+
+# Files written by the processing and RDF steps; they hold victim data in plaintext (S2).
+INTERMEDIATE_FILES = ('victims.json', 'cleaned_data.json', 'final.json', 'Human_trafficking_output.ttl')
+
+def remove_intermediate_files(base_dir):
+    """Delete the intermediate files after a successful push (D-S5). Returns the removed names."""
+    if config.KEEP_INTERMEDIATE_FILES:
+        return []
+    removed = []
+    for name in INTERMEDIATE_FILES:
+        path = Path(base_dir) / name
+        try:
+            if path.is_file():
+                path.unlink()
+                removed.append(name)
+        except OSError as e:
+            print(f"[Cleanup] Could not delete {path}: {e}")
+    return removed
+
+@app.before_request
+def enforce_authentication():
+    if request.method == 'OPTIONS':
+        return None
+    
+    if not request.path.startswith('/api/') or request.endpoint in PUBLIC_API_ENDPOINTS:
+        return None
+    header = request.headers.get('Authorization', '')
+    
+    if not header.startswith('Bearer '):
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    try:
+        payload = _token_signer.loads(header[7:], max_age=config.AUTH_TOKEN_MAX_AGE)
+    except (BadSignature, SignatureExpired):
+        return jsonify({'success': False, 'error': 'Invalid or expired token'}), 401
+    user = user_manager.get_user(payload.get('sub', '')) if isinstance(payload, dict) else None
+    
+    if not user or not hmac.compare_digest(str(payload.get('v', '')), token_version(user)):
+        return jsonify({'success': False, 'error': 'Invalid session'}), 401
+    g.current_user = user
+    if request.endpoint in ADMIN_ONLY_ENDPOINTS and not user.get('is_admin'):
+        return jsonify({'success': False, 'error': 'Admin privileges required'}), 403
+    
+    # Connection objects must only be addressed by their owner.
+    connection_id = (request.view_args or {}).get('connection_id')
+    if connection_id and not owned_connection(connection_id):
+        return jsonify({'success': False, 'error': 'Connection not found'}), 404
+    
+    # Connection-based data operations require an authorized connection.
+    if request.endpoint in {'execute_query', 'get_data', 'get_statistics'}:
+        data = request.get_json(silent=True) if request.method == 'POST' else None
+        selected = (data or {}).get('connection_id') or request.args.get('connection_id')
+        if selected and not owned_connection(selected):
+            return jsonify({'success': False, 'error': 'Connection not found'}), 404
+        
+    return None
 
 # ============================================================================
 # VALIDATION HELPERS
@@ -187,7 +285,6 @@ def method_not_allowed(error):
 # ============================================================================
 
 @app.route('/api/health', methods=['GET'])
-@public
 def health_check():
     """
     Health check endpoint for Docker container monitoring.
@@ -206,21 +303,7 @@ def health_check():
 
 
 # Authentication endpoints
-@app.route('/api/session', methods=['GET'])
-@public
-def session_state():
-    """Who is signed in, if anyone. The frontend calls this on load."""
-    user = current_user()
-    return jsonify({
-        'success': True,
-        'authenticated': user is not None,
-        'user': user,
-        'setup_required': not user_manager.has_users(),
-    }), 200
-
-
 @app.route('/api/register', methods=['POST'])
-@public
 def register():
     """
     Register a new user account.
@@ -299,7 +382,6 @@ def register():
 
 
 @app.route('/api/login', methods=['POST'])
-@public
 def login():
     """
     Authenticate user with username and password.
@@ -320,11 +402,12 @@ def login():
         
     Note:
         All authentication is local. No external services involved.
-        A successful login opens a server-side session held in a signed, HttpOnly
-        cookie; the browser no longer decides who is logged in (finding C1).
+        A successful login returns a signed, expiring Bearer token (D-S2). The token
+        is checked on every request by enforce_authentication(); it becomes invalid
+        when the password changes.
     """
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         username = data.get('username', '').strip()
         password = data.get('password', '')
         
@@ -337,13 +420,15 @@ def login():
         user = user_manager.authenticate(username, password)
         
         if user:
-            auth.start_session(user)
             app.logger.info("login succeeded for '%s' from %s", username, request.remote_addr)
             # Remove password hash from response
             user_data = {k: v for k, v in user.items() if k != 'password_hash'}
             return jsonify({
                 'success': True,
                 'user': user_data,
+                'access_token': _token_signer.dumps({'sub': user['id'], 'v': token_version(user)}),
+                'token_type': 'Bearer',
+                'expires_in': config.AUTH_TOKEN_MAX_AGE,
                 'message': 'Login successful'
             }), 200
         else:
@@ -357,20 +442,8 @@ def login():
         return jsonify(safe_error(e, 'Login failed')), 500
 
 
-@app.route('/api/logout', methods=['POST'])
-@public
-def logout():
-    """Log out: the server-side session is destroyed."""
-    auth.end_session()
-    return jsonify({
-        'success': True,
-        'message': 'Logout successful'
-    }), 200
-
-
 # Admin endpoints
 @app.route('/api/admin/users', methods=['GET'])
-@admin_required
 def get_all_users():
     """Get all users (admin only)"""
     try:
@@ -388,7 +461,6 @@ def get_all_users():
 
 
 @app.route('/api/admin/users/<user_id>', methods=['PUT'])
-@admin_required
 def update_user(user_id):
     """Update user details (admin only)"""
     try:
@@ -414,7 +486,6 @@ def update_user(user_id):
 
 
 @app.route('/api/admin/users/<user_id>', methods=['DELETE'])
-@admin_required
 def delete_user(user_id):
     """Delete user (admin only)"""
     try:
@@ -520,11 +591,17 @@ def get_connections():
         }
         
     Note:
-        Connection credentials stored locally in encrypted format.
+        Connection passwords are stored encrypted and never returned (D-S3).
     """
     try:
-        user_id = request.args.get('user_id')
-        connections = connection_manager.get_all_connections(user_id=user_id)
+        user = g.current_user
+
+        if user.get('is_admin'):
+            connections = connection_manager.get_all_connections()
+        else:
+            connections = connection_manager.get_all_connections(
+                user_id=user['id']
+    )
         return jsonify({
             'success': True,
             'connections': [public_connection(c) for c in connections],
@@ -572,7 +649,7 @@ def create_connection():
         
         # Validate required fields
         connection_type = data.get('type', 'allegrograph')
-        user_id = data.get('user_id')  # Required for user ownership
+        user_id = g.current_user['id']  # Required for user ownership
         
         if not user_id:
             return jsonify({
@@ -826,7 +903,7 @@ def execute_query():
             connection['password']
         )
         
-        results = ag_client.execute_query(query)
+        results = protect_results(ag_client.execute_query(query), g.current_user)
         
         return jsonify({
             'success': True,
@@ -884,34 +961,16 @@ def get_data():
         OFFSET {offset}
         """
         
-        results = ag_client.execute_query(query)
+        results = protect_results(ag_client.execute_query(query), g.current_user)
         
+        # Only counts and types are logged, never data values (D-S9).
         print(f"[Data] Query returned {len(results)} results")
-        if len(results) > 0:
-            print(f"[Data] First result: {results[0]}")
-        else:
+        if len(results) == 0:
             # Debug: Check what's actually in the repository
             try:
-                # Get all types
                 debug_query = "SELECT DISTINCT ?type WHERE { ?s a ?type } LIMIT 20"
                 types = ag_client.execute_query(debug_query)
                 print(f"[Data] Types found in repository: {types}")
-                
-                # Get sample triples
-                sample_query = "SELECT ?s ?p ?o WHERE { ?s ?p ?o } LIMIT 10"
-                samples = ag_client.execute_query(sample_query)
-                print(f"[Data] Sample triples: {samples}")
-                
-                # Check for any victims with any predicate
-                victim_check = """
-                PREFIX hds: <http://example.org/hds#>
-                SELECT ?s ?p ?o WHERE { 
-                    ?s a hds:Victim .
-                    ?s ?p ?o 
-                } LIMIT 5
-                """
-                victim_data = ag_client.execute_query(victim_check)
-                print(f"[Data] Sample victim data: {victim_data}")
             except Exception as debug_error:
                 print(f"[Data] Debug query failed: {debug_error}")
         
@@ -1421,10 +1480,14 @@ def push_to_allegrograph():
                     'output': output
                 }), 500
             
+            removed = remove_intermediate_files(base_dir)
+            if removed:
+                output += '\n[Cleanup] Removed intermediate files: ' + ', '.join(removed)
             return jsonify({
                 'success': True,
                 'message': f'Data successfully pushed to AllegroGraph ({connection["name"]})!',
-                'output': output
+                'output': output,
+                'removed_intermediate_files': removed
             })
         else:
             error_msg = result.stderr if result.stderr else result.stdout
@@ -1994,8 +2057,8 @@ def get_fair_data_point_info():
         information for requesting access to datasets.
     """
     try:
-        # Use verify_ssl=False to handle expired/self-signed certificates
-        fdp_client = FairDataPointClient(verify_ssl=False)
+        # Certificates are verified (D-S6); FDP_VERIFY_SSL=false only for a known self-signed test server
+        fdp_client = FairDataPointClient(verify_ssl=config.FDP_VERIFY_SSL)
         fdp_info = fdp_client.get_fdp_metadata()
         
         if not fdp_info:
@@ -2048,8 +2111,8 @@ def get_fair_catalogs():
         requesting access credentials from the data owner.
     """
     try:
-        # Use verify_ssl=False to handle expired/self-signed certificates
-        fdp_client = FairDataPointClient(verify_ssl=False)
+        # Certificates are verified (D-S6); FDP_VERIFY_SSL=false only for a known self-signed test server
+        fdp_client = FairDataPointClient(verify_ssl=config.FDP_VERIFY_SSL)
         
         # Get FDP info for contact information
         fdp_info = fdp_client.get_fdp_metadata()
@@ -2098,8 +2161,8 @@ def get_fair_catalog_details(catalog_id: str):
         import urllib.parse
         catalog_url = urllib.parse.unquote(catalog_id)
         
-        # Use verify_ssl=False to handle expired/self-signed certificates
-        fdp_client = FairDataPointClient(verify_ssl=False)
+        # Certificates are verified (D-S6); FDP_VERIFY_SSL=false only for a known self-signed test server
+        fdp_client = FairDataPointClient(verify_ssl=config.FDP_VERIFY_SSL)
         catalog = fdp_client.get_catalog_details(catalog_url)
         
         if not catalog:
@@ -2124,18 +2187,14 @@ def get_fair_catalog_details(catalog_id: str):
         }), 500
 
 
-# Close every route that is not explicitly marked @public, including any route
-# added in future (finding C1). This must run after all routes are registered.
-auth.install_guard(app)
+
 
 
 if __name__ == '__main__':
     # Finding H2: debug mode is off unless it is asked for explicitly. With
     # FLASK_ENV=production (the default) the Werkzeug debugger is never exposed.
-    debug = os.getenv('FLASK_DEBUG', '0').lower() in ('1', 'true', 'yes') and not IS_PRODUCTION
+    debug = config.FLASK_DEBUG and not IS_PRODUCTION
     if debug:
         app.logger.warning("Starting with the Werkzeug debugger enabled. "
                            "Never do this on a shared or reachable host.")
-    app.run(host=os.getenv('FLASK_HOST', '0.0.0.0'),
-            port=int(os.getenv('FLASK_PORT', 5000)),
-            debug=debug)
+    app.run(host=config.FLASK_HOST, port=config.FLASK_PORT, debug=debug)
