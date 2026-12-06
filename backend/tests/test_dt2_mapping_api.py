@@ -469,3 +469,69 @@ def test_record_failure_rolls_back_dataset(
 
     assert response.status_code == 500
     assert w["path"].read_bytes() == before
+
+
+def applied_record_id(w):
+    payload = approved_payload(w)
+    response = post(w, "/api/apply-mapping", payload)
+    assert response.status_code == 200, response.get_json()
+    return response.get_json()["decision_record_id"]
+
+
+def test_pipeline_consumes_approved_mapping(workflow):
+    from dt2_pipeline_input import load_approved_pipeline_input
+
+    w = workflow
+    record_id = applied_record_id(w)
+
+    result = load_approved_pipeline_input(
+        w["workspace"], record_id, w["researcher_id"]
+    )
+
+    assert result["date_kind"] == "event"
+    assert result["rows"] == [{
+        "TraffickingEvent.date": "2024",
+        "Location.name": "MockTown",
+        "Agent.alias": "MockAlias",
+        "Interviewee.id": "P001",
+        "Ransom.amount": 500,
+    }]
+
+
+def test_pipeline_rejects_modified_dataset(workflow):
+    from dt2_pipeline_input import load_approved_pipeline_input
+
+    w = workflow
+    record_id = applied_record_id(w)
+
+    workbook = load_workbook(w["path"])
+    workbook.active["E2"] = 999
+    workbook.save(w["path"])
+
+    with pytest.raises(ValueError, match="Mapped dataset changed"):
+        load_approved_pipeline_input(
+            w["workspace"], record_id, w["researcher_id"]
+        )
+
+
+def test_pipeline_rejects_other_researcher(workflow):
+    from dt2_pipeline_input import load_approved_pipeline_input
+
+    w = workflow
+    record_id = applied_record_id(w)
+
+    with pytest.raises(ValueError, match="another researcher"):
+        load_approved_pipeline_input(
+            w["workspace"], record_id, "other-researcher"
+        )
+
+
+def test_pipeline_requires_valid_record_id(workflow):
+    from dt2_pipeline_input import load_approved_pipeline_input
+
+    w = workflow
+
+    with pytest.raises(ValueError, match="Invalid mapping"):
+        load_approved_pipeline_input(
+            w["workspace"], "../invalid", w["researcher_id"]
+        )
