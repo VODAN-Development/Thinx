@@ -423,3 +423,197 @@ def test_unsupported_field_is_not_silently_discarded(
 
     with pytest.raises(ValueError, match="unsupported approved target"):
         generate_for_test(generated_input)
+
+
+def test_sensitive_triples_are_in_restricted_graph(
+    generated_input,
+):
+    from thinx_named_graph_pipeline import prepare_named_graphs
+    from sensitivity import Classification
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    dataset = prepare_named_graphs(graph, str(VERSION))
+
+    restricted = Classification.restricted_graph(VERSION)
+
+    actor = next(
+        graph.subjects(RDF.type, THINX.Trafficker)
+    )
+
+    ciphertext = graph.value(actor, THINX.alias)
+
+    assert (
+        actor, THINX.alias, ciphertext
+    ) in dataset.graph(restricted)
+
+    assert (
+        actor, THINX.alias, ciphertext
+    ) not in dataset.graph(VERSION)
+
+
+def test_event_location_remains_in_version_graph(
+    generated_input,
+):
+    from thinx_named_graph_pipeline import prepare_named_graphs
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    dataset = prepare_named_graphs(graph, str(VERSION))
+
+    event = next(
+        graph.subjects(RDF.type, HDS.Incident)
+    )
+
+    location = graph.value(event, SCHEMA.location)
+
+    assert (
+        event, SCHEMA.location, location
+    ) in dataset.graph(VERSION)
+
+    assert (
+        location, RDFS.label, Literal("MockTown")
+    ) in dataset.graph(VERSION)
+
+
+def test_restricted_graph_has_dpv_metadata(
+    generated_input,
+):
+    from thinx_named_graph_pipeline import prepare_named_graphs
+    from sensitivity import Classification
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    dataset = prepare_named_graphs(graph, str(VERSION))
+
+    restricted = Classification.restricted_graph(VERSION)
+
+    public = dataset.graph(VERSION)
+
+    assert (
+        restricted,
+        RDF.type,
+        THINX.RestrictedGraph,
+    ) in public
+
+    assert (
+        restricted,
+        THINX.sensitivityLevel,
+        THINX.HighlySensitive,
+    ) in public
+
+    assert list(
+        public.objects(restricted, DPV.hasPersonalData)
+    )
+
+    assert list(
+        public.objects(restricted, DPV.hasTechnicalMeasure)
+    )
+
+
+def test_validated_nquads_upload(generated_input):
+    import hashlib
+
+    from rdflib import Dataset
+
+    from thinx_named_graph_pipeline import (
+        validated_named_graph_upload,
+    )
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    _, _, profile, _ = generated_input
+
+    calls = []
+
+    def upload(payload):
+        calls.append(payload)
+        return {"success": True}
+
+    result = validated_named_graph_upload(
+        graph,
+        profile,
+        upload,
+        version_uri=str(VERSION),
+    )
+
+    assert len(calls) == 1
+
+    assert result["validation_report"]["can_upload"] is True
+
+    assert result["named_graph_counts"][
+        "restricted_graph_triples"
+    ] > 0
+
+    assert result["payload_sha256"] == hashlib.sha256(
+        calls[0]
+    ).hexdigest()
+
+    dataset = Dataset()
+    dataset.parse(data=calls[0], format="nquads")
+
+    assert len(dataset) > 0
+
+    assert b"SyntheticActor987" not in calls[0]
+
+
+def test_plaintext_blocks_named_graph_upload(
+    generated_input,
+):
+    from thinx_named_graph_pipeline import (
+        validated_named_graph_upload,
+    )
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    _, _, profile, _ = generated_input
+
+    actor = next(
+        graph.subjects(RDF.type, THINX.Trafficker)
+    )
+
+    graph.add((
+        actor, THINX.alias, Literal("Plaintext actor")
+    ))
+
+    calls = []
+
+    with pytest.raises(
+        ValueError, match="Unprotected sensitive"
+    ):
+        validated_named_graph_upload(
+            graph,
+            profile,
+            calls.append,
+            version_uri=str(VERSION),
+        )
+
+    assert not calls
+
+
+def test_invalid_consent_blocks_named_graph_upload(
+    generated_input,
+):
+    from thinx_named_graph_pipeline import (
+        validated_named_graph_upload,
+    )
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    _, _, profile, _ = generated_input
+
+    graph.remove((
+        VERSION, THINX.underConsent, CONSENT
+    ))
+
+    calls = []
+
+    with pytest.raises(DT3UploadBlocked):
+        validated_named_graph_upload(
+            graph,
+            profile,
+            calls.append,
+            version_uri=str(VERSION),
+        )
+
+    assert not calls
