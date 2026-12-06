@@ -40,7 +40,7 @@ DRAFT_CDM_SCHEMA = {
 
     "Agent": make_class(
         "An actor involved in the event",
-        ["id", "role", "alias", "contact_tool"]
+        ["id", "role", "name", "alias", "contact_tool"]
     ),
 
     "Ransom": make_class(
@@ -49,8 +49,8 @@ DRAFT_CDM_SCHEMA = {
     ),
 
     "Interviewee": make_class(
-        "A victim, witness, or professional interviewee",
-        ["id", "type"]
+        "A neutral interview participant identified by an interviewee number",
+        ["id"]
     )
 }
 

@@ -1,4 +1,4 @@
-﻿"""D-T2 draft value validation; no ETL or file modifications."""
+"""D-T2 draft value validation; no ETL or file modifications."""
 
 ATTRIBUTE_TYPES = {
     "detention",
@@ -10,12 +10,6 @@ ATTRIBUTE_TYPES = {
     "shooting",
     "tying",
     "phone confiscation",
-}
-
-INTERVIEWEE_TYPES = {
-    "victim",
-    "witness",
-    "professional",
 }
 
 AGENT_ROLES = {
@@ -44,7 +38,6 @@ DATE_KINDS = {
 
 ALLOWED_VALUES = {
     ("Attribute", "type"): ATTRIBUTE_TYPES,
-    ("Interviewee", "type"): INTERVIEWEE_TYPES,
     ("Agent", "role"): AGENT_ROLES,
     ("Location", "level"): LOCATION_LEVELS,
     ("Location", "role"): LOCATION_ROLES,
