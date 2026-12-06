@@ -1,4 +1,4 @@
-﻿"""Thinx semantic ingestion service.
+"""Thinx semantic ingestion service.
 
 Only approved dataset snapshots enter RDF generation.
 Only validated RDF snapshots enter the upload transport.
@@ -26,12 +26,18 @@ def ingest_approved_dataset(
     base_uri,
     dataset_scope,
     version_uri,
+    expected_source_sha256,
 ):
     approved = load_approved_pipeline_input(
         workspace,
         decision_record_id,
         researcher_id,
     )
+
+    if approved["source_sha256"] != expected_source_sha256:
+        raise ValueError(
+            "Dataset does not match ingestion manifest."
+        )
 
     bundle, shapes = load_semantic_profile()
 

@@ -1,4 +1,4 @@
-﻿"""Shared configuration for Thinx semantic validation.
+"""Shared configuration for Thinx semantic validation.
 
 HDS terms are taken from the pinned official CDM.
 Thinx-specific terms are local integration mappings.
@@ -9,11 +9,11 @@ from pathlib import Path
 from rdflib import Graph, Namespace
 from rdflib.namespace import DCTERMS, FOAF
 
-from hds_cdm_loader import load_hds_cdm
+from hds_cdm_loader import load_hds_cdm, DEFAULT_BUNDLE
 from dt3_full_profile import build_full_dt3_profile
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = DEFAULT_BUNDLE.parents[1]
 
 HDS = Namespace(
     "https://vodan-development.github.io/"

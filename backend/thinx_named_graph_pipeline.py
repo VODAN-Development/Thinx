@@ -1,4 +1,4 @@
-﻿"""D-T3: secure named graph preparation and pre-upload gate."""
+"""D-T3: secure named graph preparation and pre-upload gate."""
 
 import hashlib
 from pathlib import Path
@@ -10,7 +10,7 @@ from rdflib.namespace import RDF
 from sensitivity import Classification
 
 from thinx_semantic_profile import (
-    HDS, THINX, DPV, SCHEMA, required_classes,
+    HDS, THINX, DPV, SCHEMA, required_classes, ROOT,
 )
 
 from thinx_rdf_generator import resource_base
@@ -21,7 +21,7 @@ PD = Namespace("https://w3id.org/dpv/pd#")
 
 
 def load_classification():
-    rules = Classification.load()
+    rules = Classification.load(ROOT / "ontology" / "thinx-sensitivity.ttl")
 
     # Local integration policy: unparsed dates may contain
     # sensitive free text and must remain protected.

@@ -1387,120 +1387,128 @@ def run_notebook():
 
 @app.route('/api/push-to-allegrograph', methods=['POST'])
 def push_to_allegrograph():
-    """Push generated RDF to AllegroGraph using selected connection"""
-    import subprocess
-    import sys
-    from pathlib import Path
-    
-    try:
-        data = request.get_json()
-        connection_id = data.get('connection_id')
-        
-        if not connection_id:
-            return jsonify({
-                'success': False,
-                'error': 'No connection specified'
-            }), 400
-        
-        # Get the connection details
-        connection = connection_manager.get_connection(connection_id)
-        if not connection:
-            return jsonify({
-                'success': False,
-                'error': 'Connection not found'
-            }), 404
-        
-        # Use /workspace which is mounted from root directory in docker-compose
-        base_dir = Path('/workspace')
-        
-        # Check if cleaned_data.json exists (required for RDF generation)
-        cleaned_data = base_dir / 'cleaned_data.json'
-        if not cleaned_data.exists():
-            return jsonify({
-                'success': False,
-                'error': 'cleaned_data.json not found. Please run data processing first (Step 4).'
-            }), 400
-        
-        # Run the push_to_allegrograph.py script (which generates RDF from cleaned_data.json and pushes it)
-        python_executable = sys.executable
-        push_script = base_dir / 'push_to_allegrograph.py'
-        
-        if not push_script.exists():
-            return jsonify({
-                'success': False,
-                'error': 'push_to_allegrograph.py script not found'
-            }), 500
-        
-        print(f"[Push] Running push_to_allegrograph.py from {base_dir}")
-        print(f"[Push] Using connection: {connection['name']} at {connection['host']}:{connection['port']}")
-        
-        # Set environment variables for the script to use
-        env = {
-            **dict(os.environ),
-            'AGRAPH_HOST': connection['host'],
-            'AGRAPH_PORT': str(connection['port']),
-            'AGRAPH_REPOSITORY': connection['repository'],
-            'AGRAPH_USER': connection['username'],
-            'AGRAPH_PASSWORD': connection['password']
-        }
-        
-        result = subprocess.run(
-            [python_executable, str(push_script)],
-            capture_output=True,
-            text=True,
-            cwd=base_dir,
-            timeout=120,
-            env=env
-        )
-        
-        print(f"[Push] Script return code: {result.returncode}")
-        print(f"[Push] Script stdout: {result.stdout}")
-        print(f"[Push] Script stderr: {result.stderr}")
-        
-        if result.returncode == 0:
-            # Check if the output indicates actual success
-            output = result.stdout + result.stderr
-            
-            # Check for actual success indicators first
-            has_success = 'SUCCESS' in output or 'successfully' in output.lower() or 'Triples added:' in output
-            
-            # D-T1: Do not hide ontology errors.
-            if 'Error loading ontology' in output or 'Ontology loading failed' in output:
-                return jsonify({
-                    'success': False,
-                    'error': 'Ontology loading failed. RDF upload blocked.',
-                    'output': output
-                }), 500
+    """Ingest only approved and semantically validated datasets."""
 
-            # Check for critical errors (not ontology warnings)
-            critical_errors = ['MALFORMED DATA', 'Upload failed', 'Failed to create repository']
-            if any(err in output for err in critical_errors):
-                return jsonify({
-                    'success': False,
-                    'error': 'RDF generation or upload failed. Check logs.',
-                    'output': output
-                }), 500
-            
-            removed = remove_intermediate_files(base_dir)
-            if removed:
-                output += '\n[Cleanup] Removed intermediate files: ' + ', '.join(removed)
-            return jsonify({
-                'success': True,
-                'message': f'Data successfully pushed to AllegroGraph ({connection["name"]})!',
-                'output': output,
-                'removed_intermediate_files': removed
-            })
-        else:
-            error_msg = result.stderr if result.stderr else result.stdout
-            return jsonify({
-                'success': False,
-                'error': f'Error: {error_msg}'
-            }), 500
-    
-    except subprocess.TimeoutExpired:
-        return jsonify({'success': False, 'error': 'Operation timed out'}), 500
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
+    from thinx_ingestion_service import ingest_approved_dataset
+    from thinx_ingestion_metadata import load_ingestion_manifest
+
+    from thinx_allegrograph_transport import (
+        AllegroGraphUploadError,
+        VersionAlreadyExists,
+    )
+
+    from dt3_preupload_flow import DT3UploadBlocked
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "success": False,
+            "error": "Invalid ingestion request.",
+        }), 400
+
+    connection_id = data.get("connection_id")
+    record_id = data.get("decision_record_id")
+
+    if (
+        not isinstance(connection_id, str)
+        or not connection_id
+        or not isinstance(record_id, str)
+        or not record_id
+    ):
+        return jsonify({
+            "success": False,
+            "error": (
+                "Connection and approved mapping "
+                "decision record are required."
+            ),
+        }), 400
+
+    connection = owned_connection(connection_id)
+
+    if not connection:
+        return jsonify({
+            "success": False,
+            "error": "Connection not found.",
+        }), 404
+
+    manifest_path = app.config.get(
+        "THINX_INGESTION_MANIFEST"
+    ) or os.getenv("THINX_INGESTION_MANIFEST")
+
+    if not manifest_path:
+        return jsonify({
+            "success": False,
+            "error": "Trusted ingestion metadata is not configured.",
+        }), 503
+
+    try:
+        manifest, metadata = load_ingestion_manifest(
+            manifest_path,
+            connection_id,
+            connection,
+        )
+
+        workspace = app.config.get(
+            "DT2_WORKSPACE", "/workspace"
+        )
+
+        result = ingest_approved_dataset(
+            workspace,
+            record_id,
+            g.current_user["id"],
+            metadata,
+            connection,
+            base_uri=manifest["base_uri"],
+            dataset_scope=manifest["dataset_scope"],
+            version_uri=manifest["version_uri"],
+            expected_source_sha256=manifest["source_sha256"],
+        )
+
+        if result["upload_result"].get("verified") is not True:
+            raise AllegroGraphUploadError(
+                "Upload verification failed."
+            )
+
+        return jsonify({
+            "success": True,
+            "message": "Validated RDF upload verified.",
+            "output": "Semantic validation and upload completed.",
+            "result": result,
+        }), 200
+
+    except DT3UploadBlocked:
+        return jsonify({
+            "success": False,
+            "error": "SHACL validation failed. Upload blocked.",
+        }), 422
+
+    except VersionAlreadyExists:
+        return jsonify({
+            "success": False,
+            "error": "Dataset version already exists.",
+        }), 409
+
+    except AllegroGraphUploadError as exc:
+        return jsonify({
+            "success": False,
+            "error": str(exc),
+        }), 502
+
+    except ValueError:
+        return jsonify({
+            "success": False,
+            "error": (
+                "Dataset approval, metadata or RDF "
+                "generation checks failed."
+            ),
+        }), 400
+
+    except Exception:
+        return jsonify({
+            "success": False,
+            "error": "Semantic ingestion could not be completed.",
+        }), 500
 
 
 @app.route('/api/ai-status', methods=['GET'])
