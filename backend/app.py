@@ -1100,8 +1100,8 @@ def get_ontology():
 def get_schema():
     """Get the CDM schema"""
     try:
-        from models import get_cdm_schema
-        schema = get_cdm_schema()
+        from dt2_schema_draft import DRAFT_CDM_SCHEMA
+        schema = DRAFT_CDM_SCHEMA
         
         return jsonify({
             'success': True,
@@ -1669,188 +1669,126 @@ def pull_model():
 
 @app.route('/api/apply-mapping', methods=['POST'])
 def apply_mapping():
-    """Apply column mapping to the uploaded file"""
-    import pandas as pd
+    """Apply an approved researcher-first mapping."""
+    from dt2_mapping_contract import (
+        validate_reviewed_mapping,
+        validate_source_columns,
+        validate_rename,
+    )
+    from dt2_approval import (
+        read_source_snapshot,
+        verify_approval_token,
+    )
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "success": False,
+            "error": "Invalid mapping request.",
+        }), 400
+
+    if data.get("researcher_approved") is not True:
+        return jsonify({
+            "success": False,
+            "error": "Researcher approval required.",
+        }), 403
+
     try:
-        data = request.get_json(silent=True) or {}
-        mapping = data.get('mapping')
-        
-        # D-T2: Require explicit researcher approval
-        if data.get('researcher_approved') is not True:
-            return jsonify({
-                'success': False,
-                'error': 'Researcher approval required before applying mappings.'
-            }), 403
-        if not isinstance(mapping, dict) or not mapping:
-            return jsonify({
-                'success': False,
-                'error': 'A valid mapping object is required.'
-            }), 400
+        plan = validate_reviewed_mapping(data)
 
-        # D-T2: Validate date type and require separate stand-in approval
-        date_kind = data.get('date_kind', 'unknown')
+        snapshot = read_source_snapshot(
+            app.config.get("DT2_WORKSPACE", "/workspace")
+        )
 
-        if date_kind not in ('event', 'interview', 'unknown'):
-            return jsonify({
-                'success': False,
-                'error': 'Invalid date_kind value.'
-            }), 400
+        validate_source_columns(plan, snapshot["columns"])
 
-        if date_kind == 'interview':
-            if 'TraffickingEvent.date' not in mapping.values():
-                return jsonify({
-                    'success': False,
-                    'error': 'Interview date requires a TraffickingEvent.date mapping.'
-                }), 400
+        context = verify_approval_token(
+            data.get("approval_token"),
+            plan,
+            snapshot,
+            g.current_user["id"],
+            config.SECRET_KEY,
+        )
 
-            if data.get('interview_date_approved') is not True:
-                return jsonify({
-                    'success': False,
-                    'error': 'Explicit researcher approval required for interview-date stand-in.'
-                }), 403
-
-
-        # D-T2: Validate mapping targets against the current CDM
-        from models import get_cdm_schema
-
-        cdm_schema = get_cdm_schema()
-        allowed_targets = {
-            f"{entity_name}.{field['name']}"
-            for entity_name, entity in cdm_schema.items()
-            for field in entity['fields']
+        mapping = {
+            source: target
+            for source, target in data["mapping"].items()
+            if target
         }
 
-        selected_targets = [
-            target for target in mapping.values() if target
-        ]
+        validate_rename(mapping, snapshot["columns"])
 
-        if any(
-            not isinstance(target, str) or target not in allowed_targets
-            for target in selected_targets
-        ):
-            return jsonify({
-                'success': False,
-                'error': 'Mapping contains an invalid CDM target.'
-            }), 400
+        context.update({
+            "fixed_mapping": plan["fixed_mapping"],
+            "missing_concepts": plan["missing_concepts"],
+            "warnings": plan["warnings"],
+            "mandatory_mode": plan["mandatory_mode"],
+            "require_interviewee": plan["require_interviewee"],
+        })
 
-        if len(selected_targets) != len(set(selected_targets)):
-            return jsonify({
-                'success': False,
-                'error': 'Multiple source columns cannot map to the same CDM target.'
-            }), 400
-            
-        # Filter out nulls/empty mappings
-        rename_dict = {k: v for k, v in mapping.items() if v}
-        
-        if not rename_dict:
-            return jsonify({'success': True, 'message': 'No changes needed'})
-            
-        base_dir = Path('/workspace')
-        excel_path = base_dir / 'data.xlsx'
-        
-        if excel_path.exists():
-            df = pd.read_excel(excel_path)
-            # D-T2: Reject mappings with missing source columns
-            missing_sources = [
-                source for source in rename_dict
-                if source not in df.columns
-            ]
-            if missing_sources:
-                return jsonify({
-                    'success': False,
-                    'error': 'Mapping contains source columns not found in the dataset.',
-                    'missing_sources': missing_sources
-                }), 400
+        source_path = snapshot["path"]
+        document = snapshot["document"]
 
-            df.rename(columns=rename_dict, inplace=True)
+        def write_staged_file(staged_path):
+            if source_path.suffix.lower() == ".xlsx":
+                sheet = document.worksheets[0]
 
-            # D-T2: Stage the Excel update and save the approved decision.
-            def write_staged_excel(staged_path):
-                df.to_excel(staged_path, index=False)
-
-            record_id = apply_with_decision_record(
-                source_path=excel_path,
-                write_staged_file=write_staged_excel,
-                mapping=rename_dict,
-                date_kind=date_kind,
-                researcher_approved=data.get('researcher_approved'),
-                interview_date_approved=data.get('interview_date_approved')
-            )
-
-            return jsonify({
-                'success': True,
-                'message': 'Excel file updated',
-                'decision_record_id': record_id
-            })
-
-            
-        # Check JSON
-        uploads_dir = base_dir / 'uploads'
-        if uploads_dir.exists():
-            json_files = list(uploads_dir.glob('*.json'))
-            if json_files:
-                file_path = json_files[0]
-                with open(file_path, 'r') as f:
-                    json_data = json.load(f)
-                # D-T2: Validate JSON records before applying mappings
-                if (
-                    not isinstance(json_data, list)
-                    or not json_data
-                    or not all(isinstance(record, dict) for record in json_data)
+                for index, column in enumerate(
+                    snapshot["columns"], start=1
                 ):
-                    return jsonify({
-                        'success': False,
-                        'error': 'JSON data must be a non-empty list of records.'
-                    }), 400
+                    if column in mapping:
+                        sheet.cell(row=1, column=index).value = mapping[column]
 
-                # D-T2: Reject mappings with missing source columns
-                missing_sources = [
-                    source for source in rename_dict
-                    if any(source not in record for record in json_data)
+                document.save(staged_path)
+
+            else:
+                mapped_records = [
+                    {
+                        mapping.get(key, key): value
+                        for key, value in record.items()
+                    }
+                    for record in document
                 ]
 
-                if missing_sources:
-                    return jsonify({
-                        'success': False,
-                        'error': 'Mapping contains source columns not found in the dataset.',
-                        'missing_sources': missing_sources
-                    }), 400
-                
-                # Update keys in all records
-                new_data = []
-                for record in json_data:
-                    new_record = {}
-                    for k, v in record.items():
-                        new_key = rename_dict.get(k, k)
-                        new_record[new_key] = v
-                    new_data.append(new_record)
-                    
+                with open(staged_path, "w", encoding="utf-8") as file:
+                    json.dump(mapped_records, file, indent=2)
 
-                # D-T2: Stage the JSON update and record the approved decision.
-                def write_staged_json(staged_path):
-                    with open(staged_path, 'w', encoding='utf-8') as f:
-                        json.dump(new_data, f, indent=2)
+        record_id = apply_with_decision_record(
+            source_path=source_path,
+            write_staged_file=write_staged_file,
+            mapping=mapping,
+            date_kind=plan["date_kind"],
+            researcher_approved=True,
+            interview_date_approved=plan["interview_date_approved"],
+            approval_context=context,
+            expected_source_sha256=snapshot["sha256"],
+        )
 
-                record_id = apply_with_decision_record(
-                    source_path=file_path,
-                    write_staged_file=write_staged_json,
-                    mapping=rename_dict,
-                    date_kind=date_kind,
-                    researcher_approved=data.get('researcher_approved'),
-                    interview_date_approved=data.get('interview_date_approved')
-                )
+        return jsonify({
+            "success": True,
+            "message": "Approved mapping applied.",
+            "decision_record_id": record_id,
+            "warnings": plan["warnings"],
+        })
 
-                return jsonify({
-                    'success': True,
-                    'message': 'JSON file updated',
-                    'decision_record_id': record_id
-                })
+    except FileNotFoundError as exc:
+        return jsonify({
+            "success": False,
+            "error": str(exc),
+        }), 404
 
-                
-        return jsonify({'success': False, 'error': 'No file found to update'}), 404
-        
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
+    except ValueError as exc:
+        return jsonify({
+            "success": False,
+            "error": str(exc),
+        }), 400
+
+    except Exception:
+        return jsonify({
+            "success": False,
+            "error": "Mapping application failed.",
+        }), 500
 
 
 @app.route('/api/data-preview', methods=['GET'])
@@ -2024,142 +1962,83 @@ def transform_column():
 
 @app.route('/api/suggest-mapping', methods=['POST'])
 def suggest_mapping():
-    """
-    Use local AI to intelligently map source columns to CDM schema.
-    
-    This endpoint uses a local LLM to analyze source data column names
-    and suggest appropriate mappings to the Common Data Model schema.
-    The AI is strictly constrained to only suggest fields that actually
-    exist in models.CDM_SCHEMA, preventing hallucination.
-    
-    Request JSON:
-        {
-            "columns": [array of source column names],
-            "model": str (optional, default 'llama3'),
-            "auto_transform": bool (optional, default true)
-        }
-        
-    Returns:
-        JSON response:
-        {
-            "success": true,
-            "mapping": {source_col: "Entity.field" or null},
-            "transformations_applied": [{"column": str, "transformation": str}]
-        }
-        
-    Note:
-        - All AI inference happens locally - GDPR compliant
-        - Requires Ollama service running (docker-compose --profile ai up)
-        - AI cannot suggest fields not defined in CDM schema
-        - Auto-transformation applies recommended data cleaning
-        - Processing time: 30s-5min depending on model size
-    """
-    import pandas as pd
-    import re
-    from datetime import datetime as dt
-    
+    """Suggest mappings only for columns not fixed by the researcher."""
+    from dt2_mapping_contract import build_mapping_plan, schema_for_ai
+    from dt2_mandatory_mapping import merge_ai_mapping
+    from dt2_mapping_contract import validate_source_columns
+    from dt2_approval import read_source_snapshot, issue_approval_token
+
+    data = request.get_json(silent=True)
+
     try:
-        data = request.get_json()
-        source_columns = data.get('columns', [])
-        model = data.get('model', 'llama3')
-        # D-T2: Suggestions must not modify source data before researcher approval.
-        auto_transform = False
-        
-        # Get CDM schema from models
-        from models import get_cdm_schema
-        
-        mapper = SmartMapper()
-        if not mapper.is_available():
-            return jsonify({
-                'success': False,
-                'error': 'Ollama AI service is not available. Please start it with: docker-compose --profile ai up'
-            }), 503
-            
-        result = mapper.suggest_mapping(source_columns, get_cdm_schema(), model=model)
-        
-        # Extract mapping and transformations from AI response
-        if isinstance(result, dict) and 'mapping' in result:
-            mapping = result.get('mapping', {})
-            transformations = result.get('transformations', {})
-        else:
-            # Fallback for old format (just mapping)
-            mapping = result
-            transformations = {}
-        
-        # Apply transformations automatically if requested
-        applied_transformations = []
-        if auto_transform and transformations:
-            base_dir = Path('/workspace')
-            excel_path = base_dir / 'data.xlsx'
-            
-            if excel_path.exists():
-                df = pd.read_excel(excel_path)
-                
-                for column_name, transform_type in transformations.items():
-                    if column_name not in df.columns:
-                        continue
-                        
-                    try:
-                        # Apply the transformation (all 6 types)
-                        if transform_type == 'fill_missing':
-                            df[column_name] = df[column_name].fillna('Unknown')
-                            df[column_name] = df[column_name].replace('', 'Unknown')
-                            df[column_name] = df[column_name].replace('nan', 'Unknown')
-                            df[column_name] = df[column_name].replace('None', 'Unknown')
-                            
-                        elif transform_type == 'normalize_case':
-                            mask = df[column_name].notna()
-                            df.loc[mask, column_name] = df.loc[mask, column_name].astype(str).str.title()
-                            
-                        elif transform_type == 'format_date':
-                            df[column_name] = pd.to_datetime(df[column_name], errors='coerce').dt.strftime('%Y-%m-%d')
-                            
-                        elif transform_type == 'clean_text':
-                            df[column_name] = df[column_name].fillna('').astype(str).apply(
-                                lambda x: re.sub(r'[^\w\s-]', '', x).strip() if x not in ['nan', 'None', ''] else ''
-                            )
-                            
-                        elif transform_type == 'to_numerical':
-                            # Convert Yes/No and other categorical to numbers
-                            unique_vals = df[column_name].dropna().unique()
-                            if len(unique_vals) <= 2:
-                                unique_lower = [str(v).lower() for v in unique_vals]
-                                if 'yes' in unique_lower or 'no' in unique_lower:
-                                    df[column_name] = df[column_name].apply(
-                                        lambda x: 1 if str(x).lower() in ['yes', 'y', 'true', '1'] else 0 if str(x).lower() in ['no', 'n', 'false', '0'] else None
-                                    )
-                                else:
-                                    df[column_name] = df[column_name].map({unique_vals[0]: 0, unique_vals[1]: 1})
-                            else:
-                                df[column_name] = pd.Categorical(df[column_name]).codes
-                                
-                        elif transform_type == 'to_categorical':
-                            # Only apply to numerical columns
-                            if pd.api.types.is_numeric_dtype(df[column_name]):
-                                df[column_name] = pd.cut(df[column_name], bins=[0, 18, 35, 60, 100], 
-                                                        labels=['Child', 'Young Adult', 'Adult', 'Senior'], 
-                                                        include_lowest=True)
-                        
-                        applied_transformations.append({
-                            'column': column_name,
-                            'transformation': transform_type
-                        })
-                    except Exception as e:
-                        # Log but don't fail the whole process
-                        print(f"Warning: Failed to apply {transform_type} to {column_name}: {e}")
-                
-                # Save if any transformations were applied
-                if applied_transformations:
-                    df.to_excel(excel_path, index=False)
-        
+        plan = build_mapping_plan(data)
+        snapshot = read_source_snapshot(
+            app.config.get("DT2_WORKSPACE", "/workspace")
+        )
+        validate_source_columns(plan, snapshot["columns"])
+
+        approval_token = issue_approval_token(
+            plan, snapshot, g.current_user["id"],
+            config.SECRET_KEY
+        )
+    except FileNotFoundError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 404
+    except ValueError as exc:
         return jsonify({
-            'success': True,
-            'mapping': mapping,
-            'transformations_applied': applied_transformations
+            "success": False,
+            "error": str(exc),
+        }), 400
+
+    try:
+        remaining = plan["remaining_columns"]
+
+        if remaining:
+            mapper = SmartMapper()
+
+            if not mapper.is_available():
+                return jsonify({
+                    "success": False,
+                    "error": "Ollama AI service is not available.",
+                }), 503
+
+            result = mapper.suggest_mapping(
+                remaining,
+                schema_for_ai(),
+                model=data.get("model", "llama3"),
+            )
+
+            if isinstance(result, dict) and "mapping" in result:
+                suggestions = result["mapping"]
+            else:
+                suggestions = result
+        else:
+            suggestions = {}
+
+        mapping = merge_ai_mapping(plan, suggestions)
+
+        return jsonify({
+            "success": True,
+            "mapping": mapping,
+            "fixed_mapping": plan["fixed_mapping"],
+            "approval_token": approval_token,
+            "remaining_columns": remaining,
+            "missing_concepts": plan["missing_concepts"],
+            "warnings": plan["warnings"],
+            "date_kind": plan["date_kind"],
+            "transformations_applied": [],
         })
-        
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
+
+    except ValueError as exc:
+        return jsonify({
+            "success": False,
+            "error": str(exc),
+        }), 422
+
+    except Exception:
+        return jsonify({
+            "success": False,
+            "error": "Mapping suggestion failed.",
+        }), 500
 
 
 # ============================================================================
