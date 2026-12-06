@@ -1,4 +1,4 @@
-﻿"""Integration tests for the pinned HDS and combined SHACL profile."""
+"""Integration tests for the pinned HDS and combined SHACL profile."""
 
 import pytest
 
@@ -226,3 +226,200 @@ def test_missing_required_actor_blocks_upload(
         assess(valid_graph, profile, tmp_path, calls)
 
     assert not calls
+
+
+@pytest.fixture
+def generated_input(semantic_profile, valid_graph, monkeypatch):
+    from cryptography.fernet import Fernet
+    import data_protection
+
+    monkeypatch.setenv(
+        "DATA_ENCRYPTION_KEY",
+        Fernet.generate_key().decode()
+    )
+
+    monkeypatch.setenv(
+        "ID_HMAC_KEY",
+        "synthetic-test-key-not-for-production-12345"
+    )
+
+    monkeypatch.setattr(data_protection, "_fernet", None)
+
+    bundle, profile = semantic_profile
+
+    metadata = Graph()
+
+    for subject in (VERSION, CONSENT, OWNER, PURPOSE):
+        for triple in valid_graph.triples((subject, None, None)):
+            metadata.add(triple)
+
+    approved = {
+        "mandatory_mode": "strict",
+        "require_interviewee": False,
+        "date_kind": "event",
+        "interview_date_approved": False,
+        "rows": [{
+            "TraffickingEvent.date": "2024",
+            "Location.name": "MockTown",
+            "Agent.alias": "SyntheticActor987",
+            "Interviewee.id": "SyntheticParticipant123",
+            "Ransom.amount": 500,
+        }],
+    }
+
+    return approved, bundle, profile, metadata
+
+
+def generate_for_test(inputs):
+    from thinx_rdf_generator import generate_rdf
+
+    approved, bundle, _, metadata = inputs
+
+    return generate_rdf(
+        approved,
+        bundle,
+        metadata,
+        base_uri=BASE,
+        dataset_scope="synthetic-dataset-001",
+        version_uri=str(VERSION),
+    )
+
+
+def test_generated_rdf_passes_combined_gate(
+    generated_input, tmp_path
+):
+    result = generate_for_test(generated_input)
+    _, _, profile, _ = generated_input
+
+    calls = []
+
+    upload = assess(
+        result["graph"], profile, tmp_path, calls
+    )
+
+    assert upload["validation_report"]["can_upload"] is True
+    assert len(calls) == 1
+    assert result["row_count"] == 1
+
+
+def test_sensitive_values_are_encrypted(generated_input):
+    from data_protection import decrypt_value
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    actor = next(
+        graph.subjects(RDF.type, THINX.Trafficker)
+    )
+
+    ciphertext = str(graph.value(actor, THINX.alias))
+
+    assert ciphertext.startswith("enc:v1:gAAAA")
+    assert decrypt_value(ciphertext) == "SyntheticActor987"
+
+    serialized = graph.serialize(format="turtle")
+
+    assert "SyntheticActor987" not in serialized
+    assert "SyntheticParticipant123" not in serialized
+    assert "MockTown" in serialized
+
+
+def test_actor_identifier_is_stable(generated_input):
+    first = generate_for_test(generated_input)["graph"]
+    second = generate_for_test(generated_input)["graph"]
+
+    actors1 = set(first.subjects(RDF.type, THINX.Trafficker))
+    actors2 = set(second.subjects(RDF.type, THINX.Trafficker))
+
+    assert actors1 == actors2
+    assert len(actors1) == 1
+
+    actor = str(next(iter(actors1)))
+    assert "/actor/actor-" in actor
+
+
+def test_interviewee_remains_neutral(generated_input):
+    graph = generate_for_test(generated_input)["graph"]
+
+    interviewee = next(
+        graph.subjects(RDF.type, THINX.Interviewee)
+    )
+
+    assert (interviewee, RDF.type, PROV.Agent) in graph
+    assert not list(graph.subjects(HDS.reportedBy, interviewee))
+
+
+def test_interview_date_is_not_event_date(generated_input):
+    approved, _, _, _ = generated_input
+
+    approved["date_kind"] = "interview"
+    approved["interview_date_approved"] = True
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    event = next(graph.subjects(RDF.type, HDS.Incident))
+
+    assert graph.value(
+        event, THINX.interviewDate
+    ) == Literal("2024", datatype=XSD.gYear)
+
+    assert graph.value(event, THINX.eventDate) is None
+    assert graph.value(event, SCHEMA.startDate) is None
+
+
+@pytest.mark.parametrize("target", [
+    "TraffickingEvent.date",
+    "Location.name",
+    "Agent.alias",
+])
+def test_strict_row_rejects_missing_value(
+    generated_input, target
+):
+    approved, _, _, _ = generated_input
+
+    approved["rows"][0][target] = None
+
+    with pytest.raises(ValueError, match="missing"):
+        generate_for_test(generated_input)
+
+
+def test_marked_row_preserves_missing_information(
+    generated_input,
+):
+    approved, _, _, _ = generated_input
+
+    approved["mandatory_mode"] = "marked"
+    approved["rows"][0]["Location.name"] = None
+
+    result = generate_for_test(generated_input)
+
+    assert any(
+        warning["concept"] == "incident_location"
+        for warning in result["warnings"]
+    )
+
+    graph = result["graph"]
+
+    incidents = list(graph.subjects(RDF.type, HDS.Incident))
+
+    assert len(incidents) == 1
+
+    event = incidents[0]
+
+    assert not list(graph.objects(event, SCHEMA.location))
+
+    assert (
+        event,
+        THINX.missingConcept,
+        Literal("incident_location"),
+    ) in graph
+
+
+def test_unsupported_field_is_not_silently_discarded(
+    generated_input,
+):
+    approved, _, _, _ = generated_input
+
+    approved["rows"][0]["Attribute.type"] = "detention"
+
+    with pytest.raises(ValueError, match="unsupported approved target"):
+        generate_for_test(generated_input)
