@@ -1,0 +1,115 @@
+﻿"""Shared configuration for Thinx semantic validation.
+
+HDS terms are taken from the pinned official CDM.
+Thinx-specific terms are local integration mappings.
+"""
+
+from pathlib import Path
+
+from rdflib import Graph, Namespace
+from rdflib.namespace import DCTERMS, FOAF
+
+from hds_cdm_loader import load_hds_cdm
+from dt3_full_profile import build_full_dt3_profile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+HDS = Namespace(
+    "https://vodan-development.github.io/"
+    "HDS-Centralized-Common-Data-Model/hds-cdm.ttl#"
+)
+
+THINX = Namespace("https://thinx.example/ns#")
+SCHEMA = Namespace("http://schema.org/")
+DPV = Namespace("https://w3id.org/dpv#")
+PROV = Namespace("http://www.w3.org/ns/prov#")
+DCAT = Namespace("http://www.w3.org/ns/dcat#")
+
+COERCION = Namespace("https://thinx.example/coercion/")
+
+
+PROFILE_CONFIG = {
+    "actor_class": str(THINX.Trafficker),
+
+    "actor_sensitive_properties": [
+        str(FOAF.name),
+        str(THINX.alias),
+        str(THINX.traffickerRaw),
+    ],
+
+    "interview_place_property": str(THINX.interviewPlace),
+
+    "dataset_version_class": str(THINX.DatasetVersion),
+
+    "consent_class": str(DPV.Consent),
+    "under_consent_property": str(THINX.underConsent),
+    "data_owner_property": str(THINX.dataOwner),
+    "purpose_property": str(DPV.hasPurpose),
+    "restriction_property": str(THINX.restriction),
+
+    "event_class": str(HDS.Incident),
+
+    # Local flexible date properties until the official
+    # HDS partial-date profile is available.
+    "start_date_property": str(THINX.eventDate),
+    "end_date_property": str(THINX.eventEndDate),
+    "raw_date_property": str(THINX.rawDate),
+    "earliest_property": str(THINX.earliestDate),
+    "latest_property": str(THINX.latestDate),
+    "date_precision_property": str(THINX.datePrecision),
+}
+
+
+def load_semantic_profile(bundle_dir=None):
+    """Load verified ontology and all validation profiles."""
+
+    bundle = load_hds_cdm(bundle_dir)
+
+    combined = Graph()
+    combined += bundle.shapes
+
+    combined += build_full_dt3_profile(
+        PROFILE_CONFIG,
+        ROOT / "backend" / "dt3_on_top_vocab_reference.json",
+        thinx_namespace=str(THINX),
+        coercion_concept_namespace=str(COERCION),
+        hds_namespace=str(HDS),
+        hdsdom_namespace=str(HDS),
+    )
+
+    combined.parse(
+        ROOT / "ontology" / "thinx-sensitivity-shapes.ttl",
+        format="turtle",
+    )
+
+    return bundle, combined
+
+
+def required_classes(
+    mandatory_mode="strict",
+    missing_concepts=(),
+):
+    """Required RDF targets for this validation run."""
+
+    if mandatory_mode not in ("strict", "marked"):
+        raise ValueError("Invalid mandatory policy.")
+
+    required = [
+        str(HDS.Incident),
+        str(THINX.DatasetVersion),
+    ]
+
+    if (
+        mandatory_mode == "strict"
+        or "trafficker" not in missing_concepts
+    ):
+        required.append(str(THINX.Trafficker))
+
+    if (
+        mandatory_mode == "strict"
+        or "incident_location" not in missing_concepts
+    ):
+        required.append(str(DCTERMS.Location))
+
+    return required
