@@ -699,6 +699,77 @@ def test_live_allegrograph_ingestion(
         "standardised": 1,
     }
 
+    # Search by a server-side HMAC identifier rather than
+    # comparing encrypted aliases or sending plaintext.
+    from data_protection import stable_id
+
+    search_evidence = []
+
+    for search_value, expected_count in [
+        ("MockAlias", 2),
+        (" mockalias ", 2),
+        ("DifferentSyntheticAlias", 0),
+    ]:
+        actor_uri = URIRef(
+            w["manifest"]["base_uri"].rstrip("/")
+            + "/actor/"
+            + stable_id("actor", search_value)
+        )
+
+        search_query = cross_query.replace(
+            "WHERE {",
+            "WHERE {\n        VALUES ?actor { "
+            + actor_uri.n3()
+            + " }",
+            1,
+        )
+
+        assert search_value.strip().casefold() not in (
+            search_query.casefold()
+        )
+
+        search_response = request(
+            "GET",
+            params={"query": search_query},
+            headers={
+                "Accept": "application/sparql-results+json"
+            },
+        )
+
+        assert search_response.status_code == 200
+
+        matches = search_response.json()[
+            "results"
+        ]["bindings"]
+
+        assert len(matches) == expected_count
+
+        if expected_count:
+            assert {
+                row["version"]["value"]
+                for row in matches
+            } == {VERSION, second_version}
+
+            assert {
+                row["actor"]["value"]
+                for row in matches
+            } == {str(actor_uri)}
+
+        search_evidence.append({
+            "expected_matches": expected_count,
+            "actual_matches": len(matches),
+            "plaintext_in_sparql": False,
+        })
+
+    print("\n===== HMAC ACTOR SEARCH EVIDENCE =====")
+
+    print(json.dumps({
+        "synthetic_only": True,
+        "search_method": "server-side HMAC exact match",
+        "dataset_scope": "two explicit version graphs",
+        "cases": search_evidence,
+    }, indent=2))
+
     final_size_response = request("GET", "/size")
 
     assert final_size_response.status_code == 200
