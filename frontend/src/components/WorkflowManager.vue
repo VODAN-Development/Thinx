@@ -104,12 +104,14 @@
           <div v-if="uploadedFile" class="ai-mapping-section cdm-mapping-section mb-4">
             <div class="card cdm-mapping-card">
               <div class="card-header cdm-mapping-header">
-                <div class="cdm-header-title"><h5>Researcher-first CDM Mapping</h5><p>Select and confirm the required ontology concepts</p></div>
+                <div class="cdm-header-title">
+                  <h5>CDM Mapping</h5>
+                  <p>Required Mapping Decisions</p>
+                </div>
               </div>
               <div class="card-body">
                 <fieldset class="cdm-decisions" :disabled="mappingLoading || applyingMapping || !!decisionRecordId">
-                  <h6 class="cdm-subtitle">Required mapping decisions</h6>
-                  <p class="text-muted">Select a source column for each concept, or explicitly mark it unavailable. Server policy determines whether missing concepts are allowed.</p>
+                  <p class="cdm-mapping-description">Select a source column for each concept, or explicitly mark it unavailable.</p>
                   <button type="button" class="btn btn-secondary btn-lg cdm-action mb-3" @click="loadMappingColumns"><i class="fas fa-sync-alt me-2" aria-hidden="true"></i>Load source columns</button>
                   <div class="cdm-concept-grid">
                   <div v-for="concept in mandatoryConcepts" :key="concept.key" class="cdm-concept">
@@ -138,7 +140,7 @@
                       <input v-model="interviewDateApproved" type="checkbox" class="form-check-input" @change="invalidateMapping"> I approve using the interview date as a stand-in.
                     </label>
                   </div>
-                  <label class="form-check-label cdm-confirmation mb-3">
+                  <label class="form-check-label cdm-confirmation">
                     <input v-model="mandatoryApproved" type="checkbox" class="form-check-input" @change="clearMappingReview"> I confirm these four decisions.
                   </label>
                 </fieldset>
@@ -593,7 +595,7 @@
         </div>
 
         <!-- Validation Section -->
-        <div class="validation-section mt-5 pt-4">
+        <div class="validation-section">
           
           <button class="btn btn-primary mb-4" @click="runValidation" :disabled="validating || !uploadedFile">
             <i :class="['fas', validating ? 'fa-spinner fa-spin' : 'fa-play-circle', 'me-2']"></i>
@@ -1666,7 +1668,8 @@ export default {
 }
 
 .validation-section {
-  border-top: 3px solid #e5e7eb;
+  border-top: none;
+  margin-top: 28px;
 }
 
 .validation-panel {
@@ -1968,15 +1971,16 @@ export default {
   border-radius: 8px;
 }
 .cdm-mapping-header { background: transparent; border: 0; padding: 0; color: #2c3e50; }
-.cdm-header-title h5, .cdm-header-title p { color: #2c3e50; font-size: 1.25rem; font-weight: 700; margin: 0 0 .65rem; }
-.cdm-mapping-card > .card-body { padding: 1rem 0 0; }
+.cdm-header-title h5, .cdm-header-title p { color: #2c3e50; font-size: 1.25rem; font-weight: 700; line-height: 1.4; margin: 0; }
+.cdm-header-title p { margin-top: .5rem; }
+.cdm-mapping-card > .card-body { padding: .25rem 0 0; }
 .cdm-decisions { border: 0; padding: 0; margin: 0; min-width: 0; }
-.cdm-subtitle { color: #2c3e50; font-weight: 600; }
-.cdm-concept-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1.5rem; margin-bottom: 1.25rem; }
+.cdm-mapping-description { color: #333; font-size: 1rem; font-weight: 400; line-height: 1.6; margin: 0 0 .5rem; padding: 0; }
+.cdm-concept-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin-top: 1.75rem; margin-bottom: 1.25rem; }
 .cdm-concept, .cdm-date-panel { background: transparent; border: 0; box-shadow: none; padding: 0; min-width: 0; }
 .cdm-target { display: block; color: #64748b; font-size: .875rem; margin-top: .5rem; overflow-wrap: anywhere; }
-.cdm-confirmation { display: flex; align-items: flex-start; gap: .65rem; padding: 0; border: 0; background: transparent; color: #2c3e50; }
-.cdm-confirmation .form-check-input { flex-shrink: 0; }
+.cdm-confirmation { display: flex; align-items: center; gap: .65rem; margin-bottom: 1.5rem; padding: 0; border: 0; background: transparent; color: #2c3e50; }
+.cdm-confirmation .form-check-input { flex-shrink: 0; margin: 0; float: none; }
 .cdm-decisions .form-select { padding-right: 2rem; appearance: auto; border: 1px solid #e2e8f0; box-sizing: border-box; }
 .cdm-decisions .form-select:focus-visible { outline: 2px solid #667eea; outline-offset: 2px; }
 .cdm-mapping-section .cdm-action { background: #e2e2e2; color: #222; border: 0; box-shadow: none; transform: none; }
