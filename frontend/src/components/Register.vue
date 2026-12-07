@@ -116,13 +116,9 @@ export default {
       this.loading = true;
 
       try {
-        const data = await api.register({
-          username: this.username,
-          password: this.password
-        });
-        const response = { data };
+        const data = await api.register(this.username, this.password);
 
-        if (response.data.success) {
+        if (data.success) {
           this.success = 'Account created successfully! Redirecting to login...';
           
           // Redirect to login after 2 seconds
@@ -130,12 +126,12 @@ export default {
             this.$router.push('/login');
           }, 2000);
         } else {
-          this.error = response.data.error || 'Registration failed';
+          this.error = data.error || 'Registration failed';
         }
       } catch (err) {
         console.error('Registration error:', err);
         if (err.response && err.response.data) {
-          this.error = err.response.data.error || 'Registration failed';
+          this.error = err.data.error || 'Registration failed';
         } else {
           this.error = 'Unable to connect to server';
         }

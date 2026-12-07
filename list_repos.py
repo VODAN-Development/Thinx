@@ -7,15 +7,14 @@ import os
 import requests
 from requests.auth import HTTPBasicAuth
 
-# Finding H1: this file used to carry a hosted AllegroGraph endpoint and a live
-# password. Everything now comes from the environment, and the script refuses to
-# run rather than falling back to a default credential.
+# Finding H1 / D-S2: no endpoint or password in this file. Everything comes from the
+# environment, and the script refuses to run without a password.
 AGRAPH_HOST = os.getenv("AGRAPH_HOST", "localhost")
 AGRAPH_PORT = int(os.getenv("AGRAPH_PORT", 10035))
-AGRAPH_USER = os.getenv("AGRAPH_USER", "admin")
-AGRAPH_PASSWORD = os.getenv("AGRAPH_PASSWORD")
+AGRAPH_USER = os.getenv("AGRAPH_USER") or os.getenv("AGRAPH_SUPER_USER", "admin")
+AGRAPH_PASSWORD = os.getenv("AGRAPH_PASSWORD") or os.getenv("AGRAPH_SUPER_PASSWORD")
 if not AGRAPH_PASSWORD:
-    raise SystemExit("AGRAPH_PASSWORD is not set. Export it before running this script.")
+    raise SystemExit("Set AGRAPH_PASSWORD (or AGRAPH_SUPER_PASSWORD) in your environment.")
 
 BASE_URL = f"http://{AGRAPH_HOST}:{AGRAPH_PORT}"
 

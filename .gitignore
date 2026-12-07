@@ -65,3 +65,9 @@ dt2_runs/
 backend/data/users.json
 dt2_dataset_A.json
 frontend/node_modules/
+
+data_sphere_repo/
+*[Cc][Oo][Dd][Ii][Nn][Gg]*[Ll][Aa][Bb][Ee][Ll][Ll][Ii][Nn][Gg]*.[Xx][Ll][Ss][Xx]
+
+# Real interview data (D-S9) - never commit
+real_data/
