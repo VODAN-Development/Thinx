@@ -101,13 +101,49 @@
         <!-- Schema Visualization -->
         <div v-if="schema" class="schema-container mb-4">
           <!-- AI Mapping Suggestion -->
-          <div v-if="aiAvailable" class="ai-mapping-section mb-4">
-            <div class="card border-primary">
-              <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-                <span><i class="fas fa-robot me-2"></i> AI Smart Mapper</span>
-                <span class="badge bg-light text-primary">Experimental</span>
+          <div v-if="uploadedFile" class="ai-mapping-section cdm-mapping-section mb-4">
+            <div class="card cdm-mapping-card">
+              <div class="card-header cdm-mapping-header">
+                <div class="cdm-header-title"><h5>Researcher-first CDM Mapping</h5><p>Select and confirm the required ontology concepts</p></div>
               </div>
               <div class="card-body">
+                <fieldset class="cdm-decisions" :disabled="mappingLoading || applyingMapping || !!decisionRecordId">
+                  <h6 class="cdm-subtitle">Required mapping decisions</h6>
+                  <p class="text-muted">Select a source column for each concept, or explicitly mark it unavailable. Server policy determines whether missing concepts are allowed.</p>
+                  <button type="button" class="btn btn-secondary btn-lg cdm-action mb-3" @click="loadMappingColumns"><i class="fas fa-sync-alt me-2" aria-hidden="true"></i>Load source columns</button>
+                  <div class="cdm-concept-grid">
+                  <div v-for="concept in mandatoryConcepts" :key="concept.key" class="cdm-concept">
+                    <label :for="'source-' + concept.key" class="form-label fw-bold">{{ concept.label }}</label>
+                    <select :id="'source-' + concept.key" v-model="mandatorySources[concept.key]" class="form-select" @change="invalidateMapping">
+                      <option :value="undefined" disabled>Select source column</option>
+                      <option :value="null">Not available in dataset</option>
+                      <option v-for="column in mappingColumns" :key="column" :value="column" :disabled="Object.entries(mandatorySources).some(([key, value]) => key !== concept.key && value === column)">{{ column }}</option>
+                    </select>
+                    <select v-if="concept.key === 'trafficker' && mandatorySources.trafficker != null" v-model="traffickerTarget" class="form-select mt-2" aria-label="Trafficker identity property" @change="invalidateMapping">
+                      <option value="Agent.name">Agent.name</option>
+                      <option value="Agent.alias">Agent.alias</option>
+                      <option value="Agent.id">Agent.id</option>
+                    </select>
+                    <small v-else class="cdm-target">{{ concept.target }}</small>
+                  </div>
+                  </div>
+                  <div v-if="mandatorySources.incident_date != null" class="cdm-date-panel mb-3">
+                    <label for="mandatory-date-kind" class="form-label">Date meaning</label>
+                    <select id="mandatory-date-kind" v-model="dateKind" class="form-select" @change="interviewDateApproved = false; invalidateMapping()">
+                      <option value="unknown" disabled>Select date meaning</option>
+                      <option value="event">Actual incident date</option>
+                      <option value="interview">Interview date (stand-in, not actual incident date)</option>
+                    </select>
+                    <label v-if="dateKind === 'interview'" class="form-check-label mt-2">
+                      <input v-model="interviewDateApproved" type="checkbox" class="form-check-input" @change="invalidateMapping"> I approve using the interview date as a stand-in.
+                    </label>
+                  </div>
+                  <label class="form-check-label cdm-confirmation mb-3">
+                    <input v-model="mandatoryApproved" type="checkbox" class="form-check-input" @change="clearMappingReview"> I confirm these four decisions.
+                  </label>
+                </fieldset>
+                <div v-if="!aiAvailable && remainingColumnCount > 0" class="alert alert-warning">Ollama is unavailable. The backend requires AI for remaining columns; use a synthetic dataset with only the four mapped source columns to test without AI.</div>
+                <div v-if="aiAvailable">
                 <!-- Information Section -->
                 <div class="alert alert-info mb-3">
                   <h6 class="alert-heading"><i class="fas fa-info-circle me-2"></i>About AI Smart Mapper</h6>
@@ -198,14 +234,15 @@
                   <strong>No models found.</strong> Download a model using the form above to get started.
                 </div>
 
+                </div>
                 <div class="d-flex gap-2">
                   <button 
-                    class="btn btn-outline-primary flex-grow-1" 
+                    class="btn btn-outline-primary flex-grow-1 cdm-action" 
                     @click="runSmartMapping"
-                    :disabled="mappingLoading || !selectedModel"
+                    :disabled="!canRequestMapping"
                   >
                     <i :class="['fas', mappingLoading ? 'fa-spinner fa-spin' : 'fa-magic', 'me-2']"></i>
-                    {{ mappingLoading ? 'Analyzing... (30+ seconds)' : 'Suggest Mappings' }}
+                    {{ mappingLoading ? 'Requesting mapping...' : 'Prepare Mapping for Review' }}
                   </button>
                   <button 
                     class="btn btn-info" 
@@ -239,71 +276,9 @@
                         <strong>Use this reference to verify AI suggestions.</strong> The AI should only suggest fields from these valid CDM categories.
                       </div>
                       
-                      <!-- Victim Fields -->
-                      <div class="schema-ref-section mb-3">
-                        <h6 class="text-primary"><i class="fas fa-user me-2"></i>Victim</h6>
-                        <div class="schema-fields-list">
-                          <span class="badge bg-light text-dark me-2 mb-2">id</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">age</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">ageGroup</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">gender</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">nationality</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">ethnicity</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">maritalStatus</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">parentalStatus</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">name</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">description</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">displacementStatus</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">captivityStatus</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">category</span>
-                        </div>
-                      </div>
-                      
-                      <!-- Incident Fields -->
-                      <div class="schema-ref-section mb-3">
-                        <h6 class="text-danger"><i class="fas fa-exclamation-triangle me-2"></i>Incident</h6>
-                        <div class="schema-fields-list">
-                          <span class="badge bg-light text-dark me-2 mb-2">id</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">date</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">type</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">description</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">timeRange</span>
-                        </div>
-                      </div>
-                      
-                      <!-- Location Fields -->
-                      <div class="schema-ref-section mb-3">
-                        <h6 class="text-success"><i class="fas fa-map-marker-alt me-2"></i>Location</h6>
-                        <div class="schema-fields-list">
-                          <span class="badge bg-light text-dark me-2 mb-2">id</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">description</span>
-                        </div>
-                      </div>
-                      
-                      <!-- Trafficker Fields -->
-                      <div class="schema-ref-section mb-3">
-                        <h6 class="text-warning"><i class="fas fa-user-secret me-2"></i>Trafficker</h6>
-                        <div class="schema-fields-list">
-                          <span class="badge bg-light text-dark me-2 mb-2">age</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">ageGroup</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">gender</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">nationality</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">ethnicity</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">category</span>
-                        </div>
-                      </div>
-                      
-                      <!-- Record Fields -->
-                      <div class="schema-ref-section mb-3">
-                        <h6 class="text-info"><i class="fas fa-file-alt me-2"></i>Record (Metadata)</h6>
-                        <div class="schema-fields-list">
-                          <span class="badge bg-light text-dark me-2 mb-2">id</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">date</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">inputBy</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">source</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">updatedAt</span>
-                          <span class="badge bg-light text-dark me-2 mb-2">timeRange</span>
-                        </div>
+                      <div v-for="(entity, name) in schema" :key="name" class="mb-3">
+                        <h6>{{ name }}</h6>
+                        <span v-for="field in entity.fields" :key="field.name" class="badge bg-light text-dark me-2 mb-2">{{ field.name }}</span>
                       </div>
                     </div>
                   </div>
@@ -336,6 +311,9 @@
                   </small>
                 </div>
                 
+                <div v-if="mappingError" class="alert alert-danger mt-3" role="alert">{{ mappingError }}</div>
+                <div v-if="decisionRecordId" class="alert alert-success mt-3">Mapping approved and applied. Upload a fresh dataset to change the mapping.</div>
+                <div v-if="mappingWarnings.length" class="alert alert-warning mt-3"><div v-for="(warning, index) in mappingWarnings" :key="index">{{ warning }}</div></div>
                 <div v-if="suggestedMapping" class="mt-3">
                   <h6>Suggested Mappings:</h6>
                   <div class="table-responsive">
@@ -357,9 +335,10 @@
                           <td>
                           <select
                           v-if="reviewedMapping"
+                          :disabled="applyingMapping || Object.prototype.hasOwnProperty.call(fixedMapping, source)"
                           v-model="reviewedMapping[source]"
                           class="form-select form-select-sm"
-                          @change="mappingApproved = false; interviewDateApproved = false"
+                          @change="mappingApproved = false"
                         >
                           <option :value="null">No match - leave unmapped</option>
 
@@ -372,8 +351,9 @@
                           v-for="field in entity.fields"
                           :key="field.name"
                           :value="`${entityName}.${field.name}`"
+                          :disabled="!optionalTargetAllowed(`${entityName}.${field.name}`, source)"
                          >
-                          {{ entityName }}.{{ field.name }}
+                          {{ entityName }}.{{ field.name }}{{ supportedTargets.includes(`${entityName}.${field.name}`) ? '' : ' (ETL pending)' }}
                          </option>
                         </optgroup>
                        </select>
@@ -400,48 +380,10 @@
                       and approve applying them to the dataset.
                     </label>
                   </div>
-                  <!-- D-T2: Separate confirmation for interview-date stand-ins -->
-                  <div
-                    v-if="reviewedMapping && Object.values(reviewedMapping).includes('TraffickingEvent.date')"
-                    class="mt-3 mb-3"
-                  >
-                    <label for="dt2DateKind" class="form-label">
-                      <strong>Date Type</strong>
-                    </label>
-
-                    <select
-                      id="dt2DateKind"
-                      v-model="dateKind"
-                      class="form-select"
-                      @change="interviewDateApproved = false; mappingApproved = false"
-                    >
-                      <option value="unknown">Unknown</option>
-                      <option value="event">Actual event date</option>
-                      <option value="interview">Interview date used as a stand-in</option>
-                    </select>
-
-                    <div v-if="dateKind === 'interview'" class="form-check mt-3">
-                      <input
-                        id="dt2InterviewDateApproval"
-                        v-model="interviewDateApproved"
-                        class="form-check-input"
-                        type="checkbox"
-                      />
-                      <label
-                        class="form-check-label"
-                        for="dt2InterviewDateApproval"
-                      >
-                        I explicitly approve using the interview date as a stand-in
-                        for the missing event date.
-                      </label>
-                    </div>
-                  </div>
-
-
                   <button 
                     class="btn btn-success mt-2" 
                     @click="applyMapping"
-                    :disabled="applyingMapping || !mappingApproved || !reviewedMapping"
+                    :disabled="applyingMapping || !mappingApproved || !reviewedMapping || !approvalToken"
                   >
                     <i :class="['fas', applyingMapping ? 'fa-spinner fa-spin' : 'fa-check', 'me-2']"></i>
                     Apply Mapping to File
@@ -452,7 +394,7 @@
           </div>
 
           <!-- Data Transformation Tools -->
-          <div class="transformation-tools-section mb-4">
+          <div v-if="!decisionRecordId && !approvalToken && !mappingLoading && !applyingMapping" class="transformation-tools-section mb-4">
             <div class="card border-info">
               <div class="card-header bg-info text-white">
                 <div class="d-flex justify-content-between align-items-center">
@@ -652,7 +594,6 @@
 
         <!-- Validation Section -->
         <div class="validation-section mt-5 pt-4">
-          <h3 class="mb-4"><i class="fas fa-check-double me-2"></i> Data Validation</h3>
           
           <button class="btn btn-primary mb-4" @click="runValidation" :disabled="validating || !uploadedFile">
             <i :class="['fas', validating ? 'fa-spinner fa-spin' : 'fa-play-circle', 'me-2']"></i>
@@ -689,89 +630,16 @@
           <button class="btn btn-secondary" @click="previousStep">
             <i class="fas fa-arrow-left me-2"></i> Back
           </button>
-          <button class="btn btn-primary btn-lg" @click="nextStep">
+          <button class="btn btn-primary btn-lg" @click="nextStep" :disabled="!decisionRecordId">
             Continue to Processing <i class="fas fa-arrow-right ms-2"></i>
           </button>
         </div>
       </div>
 
-      <!-- Step 4: Process & Clean Data -->
       <div v-show="currentStep === 4" class="workflow-section">
-        <div class="section-header">
-          <i class="fas fa-cogs"></i>
-          <div>
-            <h2>Step 4: Process & Clean Data</h2>
-            <p class="text-muted mb-0">Clean data, merge duplicates, and prepare final JSON output</p>
-          </div>
-        </div>
-
-        <div class="alert alert-info">
-          <i class="fas fa-info-circle me-2"></i>
-          This step executes the data processing pipeline, which includes: data cleaning and standardization, 
-          duplicate detection and merging, and generation of final JSON output ready for RDF conversion.
-        </div>
-
-        <div class="card mb-3">
-          <div class="card-body">
-            <h5 class="card-title"><i class="fas fa-tasks me-2"></i> Processing Pipeline</h5>
-            <div class="processing-steps">
-              <div class="processing-step">
-                <div class="step-number">1</div>
-                <div class="step-content">
-                  <strong>Data Cleaning & Standardization</strong>
-                  <p class="text-muted mb-0">Standardize formats, handle missing values, and normalize data fields</p>
-                </div>
-              </div>
-              <div class="processing-step">
-                <div class="step-number">2</div>
-                <div class="step-content">
-                  <strong>Duplicate Detection & Merging</strong>
-                  <p class="text-muted mb-0">Identify and merge duplicate victim records to ensure data integrity</p>
-                </div>
-              </div>
-              <div class="processing-step">
-                <div class="step-number">3</div>
-                <div class="step-content">
-                  <strong>JSON Output Generation</strong>
-                  <p class="text-muted mb-0">Create final structured JSON with deduplicated victim records</p>
-                </div>
-              </div>
-              <div class="processing-step">
-                <div class="step-number">4</div>
-                <div class="step-content">
-                  <strong>Quality Assurance</strong>
-                  <p class="text-muted mb-0">Validate data integrity and prepare for RDF conversion</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <button 
-          class="btn btn-primary btn-lg mb-3" 
-          @click="runAllProcessing" 
-          :disabled="processing || !uploadedFile"
-        >
-          <i :class="['fas', processing ? 'fa-spinner fa-spin' : 'fa-play-circle', 'me-2']"></i>
-          {{ processing ? 'Processing...' : 'Start Data Processing' }}
-        </button>
-
-        <div v-if="processingResult" class="alert" :class="processingResult.success ? 'alert-success' : 'alert-danger'">
-          <h6><i :class="['fas', processingResult.success ? 'fa-check-circle' : 'fa-exclamation-circle', 'me-2']"></i>
-            {{ processingResult.success ? 'Processing Complete' : 'Processing Failed' }}
-          </h6>
-          <p class="mb-2">{{ processingResult.message }}</p>
-          <pre v-if="processingResult.output" class="output-box">{{ processingResult.output }}</pre>
-        </div>
-
-        <div class="step-actions">
-          <button class="btn btn-secondary" @click="previousStep">
-            <i class="fas fa-arrow-left me-2"></i> Back
-          </button>
-          <button class="btn btn-primary btn-lg" @click="nextStep">
-            Continue to Export <i class="fas fa-arrow-right ms-2"></i>
-          </button>
-        </div>
+        <div class="section-header"><i class="fas fa-check-circle"></i><div><h2>Step 4: Approved mapping</h2><p>Semantic RDF generation and validation run on the server during ingestion. Legacy notebooks are not used.</p></div></div>
+        <div class="alert alert-info">Synthetic data only. The server requires trusted ingestion metadata and a dedicated repository.</div>
+        <div class="step-actions"><button class="btn btn-secondary" @click="previousStep">Back</button><button class="btn btn-primary" :disabled="!decisionRecordId" @click="nextStep">Continue to Export</button></div>
       </div>
 
       <!-- Step 5: Push to AllegroGraph -->
@@ -813,6 +681,12 @@
           <p>Your processed RDF data will be pushed to the selected repository.</p>
         </div>
 
+        <div v-if="semanticReport" class="alert" :class="semanticReport.can_upload ? 'alert-info' : 'alert-danger'">
+          <h6>{{ semanticReport.status }}</h6><p>{{ semanticReport.summary }}</p>
+          <p>Violations: {{ semanticReport.counts?.Violation || 0 }}; Warnings: {{ semanticReport.counts?.Warning || 0 }}; Info: {{ semanticReport.counts?.Info || 0 }}</p>
+          <div v-for="(issue, index) in semanticReport.issues" :key="index" class="mb-2"><strong>{{ issue.severity }} — {{ issue.field }}</strong><div>{{ issue.message }}</div><small>{{ issue.recommended_action }}</small></div>
+          <p v-if="semanticReport.issues_truncated">More issues exist.</p>
+        </div>
         <div v-if="processingResult" class="alert mt-4" :class="processingResult.success ? 'alert-success' : 'alert-danger'">
           <h6>
             <i :class="['fas', processingResult.success ? 'fa-check-circle' : 'fa-exclamation-circle', 'me-2']"></i>
@@ -829,7 +703,7 @@
           <button 
             class="btn btn-success btn-lg" 
             @click="handleExport"
-            :disabled="!selectedConnectionId"
+            :disabled="!selectedConnectionId || !decisionRecordId || !!processing || ingestionVerified"
           >
             <i class="fas fa-upload me-2"></i> Push to AllegroGraph
           </button>
@@ -870,6 +744,17 @@ export default {
       aiAvailable: false,
       aiModels: [],
       selectedModel: '',
+      mandatoryConcepts: [
+        { key: 'incident_date', label: 'Incident date', target: 'TraffickingEvent.date' },
+        { key: 'incident_location', label: 'Incident location', target: 'Location.name' },
+        { key: 'trafficker', label: 'Trafficker identity', target: 'Agent.name' },
+        { key: 'interviewee_number', label: 'Interviewee number', target: 'Interviewee.id' }
+      ],
+      mandatorySources: {}, mappingColumns: [], mandatoryApproved: false,
+      traffickerTarget: 'Agent.name', approvalToken: null, approvedRequest: null,
+      fixedMapping: {}, mappingWarnings: [], mappingError: '', decisionRecordId: null,
+      semanticReport: null, ingestionVerified: false,
+      supportedTargets: ['TraffickingEvent.date', 'Location.name', 'Agent.name', 'Agent.alias', 'Agent.id', 'Interviewee.id', 'Ransom.amount'],
       mappingLoading: false,
       applyingMapping: false,
       suggestedMapping: null,
@@ -905,9 +790,20 @@ export default {
         { id: 1, label: 'Connection Setup' },
         { id: 2, label: 'Upload Data' },
         { id: 3, label: 'Schema & Validation' },
-        { id: 4, label: 'Process & Generate RDF' },
+        { id: 4, label: 'Approved Mapping' },
         { id: 5, label: 'Push to AllegroGraph' }
       ]
+    }
+  },
+
+  computed: {
+    remainingColumnCount() {
+      return this.mappingColumns.filter(column => !Object.values(this.mandatorySources).includes(column)).length
+    },
+    canRequestMapping() {
+      const decisions = this.mandatoryConcepts.every(c => this.mandatorySources[c.key] !== undefined)
+      const dateValid = this.mandatorySources.incident_date === null || this.dateKind === 'event' || (this.dateKind === 'interview' && this.interviewDateApproved)
+      return !!this.uploadedFile && this.mappingColumns.length > 0 && decisions && dateValid && this.mandatoryApproved && !this.mappingLoading && !this.applyingMapping && !this.transforming && !this.decisionRecordId && (this.remainingColumnCount === 0 || (this.aiAvailable && !!this.selectedModel))
     }
   },
 
@@ -919,22 +815,6 @@ export default {
 
   methods: {
     async checkAiStatus() {
-      // D-T2: Development-only mocked mapping suggestions for UI testing
-      if (import.meta.env.DEV && import.meta.env.VITE_DT2_MOCK_MAPPING === 'true') {
-        this.aiAvailable = true
-        this.aiModels = [{ name: 'dt2-mock' }]
-        this.selectedModel = 'dt2-mock'
-
-        this.suggestedMapping = {
-          event_date: 'TraffickingEvent.date',
-          event_location: 'Location.name',
-          agent_alias: 'Agent.alias'
-        }
-
-        this.reviewedMapping = { ...this.suggestedMapping }
-        this.mappingApproved = false
-        return
-      }
       try {
         const status = await api.checkAiStatus()
         this.aiAvailable = status.available
@@ -972,107 +852,73 @@ export default {
       return Math.round(bytes / Math.pow(1024, i), 2) + ' ' + sizes[i]
     },
 
-    async runSmartMapping() {
-      this.mappingLoading = true
+    clearMappingReview() {
+      this.approvalToken = null
+      this.approvedRequest = null
+      this.fixedMapping = {}
       this.suggestedMapping = null
-      this.mappingProgress = 0
-      this.mappingAbortController = new AbortController()
-      
-      // Reset progress steps
-      this.aiProgressSteps.forEach(step => {
-        step.completed = false
-        step.active = false
-      })
-      
+      this.reviewedMapping = null
+      this.mappingApproved = false
+      this.mappingWarnings = []
+      this.mappingError = ''
+    },
+    invalidateMapping() {
+      this.mandatoryApproved = false
+      this.clearMappingReview()
+    },
+    async loadMappingColumns() {
+      this.invalidateMapping()
+      this.mandatorySources = {}
+      this.mappingColumns = []
+      this.dateKind = 'unknown'
+      this.interviewDateApproved = false
       try {
-        // Step 1: Preparing data
-        this.updateAIProgress(0, 'Preparing data...', 20)
-        const colResponse = await api.getFileColumns()
-        if (!colResponse.success) throw new Error(colResponse.error)
-        
-        // Step 2: Model loading (simulated - happens on server)
-        this.updateAIProgress(1, 'Loading AI model...', 40)
-        await this.sleep(500) // Brief pause to show progress
-        
-        // Step 3: Analyzing columns
-        this.updateAIProgress(2, 'Analyzing columns with AI (this may take 1-5 minutes)...', 60)
-        
-        // Request mapping from AI (this is the long operation)
-        const mapResponse = await api.suggestMapping(
-          colResponse.columns, 
-          this.selectedModel,
-          this.mappingAbortController.signal
-        )
-        
-        // Step 4: Generating mappings
-        this.updateAIProgress(3, 'Generating mappings...', 90)
-        
-        if (mapResponse.success) {
-          // Validate that mapping is a proper object
-          if (!mapResponse.mapping || typeof mapResponse.mapping !== 'object') {
-            throw new Error('AI response format error. Please try a different model.')
-          }
-          
-          this.suggestedMapping = mapResponse.mapping
-          this.reviewedMapping = { ...mapResponse.mapping }
-          this.mappingApproved = false
-          
-          // Show transformations that were applied
-          if (mapResponse.transformations_applied && mapResponse.transformations_applied.length > 0) {
-            const transformList = mapResponse.transformations_applied
-              .map(t => `• ${t.column}: ${t.transformation}`)
-              .join('\n')
-            alert('✓ AI Mapping Complete!\n\n' +
-                  'Auto-applied transformations:\n' + transformList + 
-                  '\n\nYour data has been cleaned and mapped.')
-          }
-          
-          this.updateAIProgress(3, 'Complete!', 100)
-          await this.sleep(500)
-        } else {
-          // Check if it's a JSON parsing error
-          const errorMsg = mapResponse.error || 'Unknown error'
-          if (errorMsg.includes('JSON') || errorMsg.includes('parse') || errorMsg.includes('format')) {
-            throw new Error('AI response format error. Please try a different model.')
-          }
-          throw new Error(errorMsg)
-        }
+        const response = await api.getFileColumns()
+        if (!response.success) throw new Error(response.error)
+        this.mappingColumns = response.columns
       } catch (error) {
-        if (error.name === 'AbortError' || error.message.includes('abort')) {
-          alert('✓ AI analysis stopped by user.')
-        } else {
-          let errorMsg = error.message || 'Unknown error'
-          
-          // Check for format errors
-          if (error.response?.data?.error) {
-            const backendError = error.response.data.error
-            if (backendError.includes('JSON') || backendError.includes('parse') || backendError.includes('format')) {
-              errorMsg = 'AI response format error. Please try a different model.'
-            } else {
-              errorMsg = backendError
-            }
-          }
-          
-          alert('❌ Failed to generate mapping:\n\n' + errorMsg + '\n\nTip: Try a different model or a smaller model like "phi3" or "gemma2:2b".')
-        }
+        this.mappingError = error.response?.data?.error || error.message
+      }
+    },
+    optionalTargetAllowed(target, source) {
+      const reserved = ['TraffickingEvent.date', 'Location.name', 'Agent.name', 'Agent.alias', 'Agent.id', 'Interviewee.id']
+      return this.supportedTargets.includes(target) && !reserved.includes(target) && !Object.entries(this.reviewedMapping || {}).some(([key, value]) => key !== source && value === target)
+    },
+    async runSmartMapping() {
+      if (!this.canRequestMapping) return
+      this.clearMappingReview()
+      this.mappingLoading = true
+      this.mappingAbortController = new AbortController()
+      const request = {
+        columns: [...this.mappingColumns],
+        mandatory_decisions: Object.fromEntries(this.mandatoryConcepts.map(c => [c.key, this.mandatorySources[c.key] === null ? null : { source: this.mandatorySources[c.key], target: c.key === 'trafficker' ? this.traffickerTarget : c.target }])),
+        researcher_approved: true,
+        date_kind: this.mandatorySources.incident_date === null ? 'unknown' : this.dateKind,
+        interview_date_approved: this.mandatorySources.incident_date !== null && this.dateKind === 'interview' && this.interviewDateApproved,
+        model: this.selectedModel || 'llama3'
+      }
+      try {
+        this.updateAIProgress(0, 'Requesting mapping...', 25)
+        const response = await api.suggestMapping(request, this.mappingAbortController.signal)
+        if (!response.success || !response.approval_token || !response.mapping) throw new Error(response.error || 'Invalid mapping response')
+        this.approvedRequest = request
+        this.approvalToken = response.approval_token
+        this.fixedMapping = response.fixed_mapping || {}
+        this.suggestedMapping = Object.fromEntries(this.mappingColumns.map(column => [column, response.mapping[column] ?? null]))
+        this.reviewedMapping = { ...this.suggestedMapping }
+        this.mappingWarnings = response.warnings || []
+        this.updateAIProgress(3, 'Ready for review', 100)
+      } catch (error) {
+        if (error.code !== 'ERR_CANCELED') this.mappingError = error.response?.data?.error || error.message
       } finally {
         this.mappingLoading = false
         this.mappingAbortController = null
-        // Reset progress after completion
-        setTimeout(() => {
-          this.mappingProgress = 0
-          this.aiProgressSteps.forEach(step => {
-            step.completed = false
-            step.active = false
-          })
-        }, 2000)
       }
     },
 
     stopMapping() {
       if (this.mappingAbortController) {
         this.mappingAbortController.abort()
-        this.mappingLoading = false
         this.updateAIProgress(0, 'Stopped by user', 0)
       }
     },
@@ -1098,43 +944,23 @@ export default {
     },
 
     async applyMapping() {
-      if (!this.reviewedMapping || !this.mappingApproved) {
-        alert('Please review and approve the mappings before applying them.')
+      if (!this.mappingApproved || !this.approvalToken || !this.approvedRequest || this.applyingMapping) return
+      const targets = Object.values(this.reviewedMapping).filter(Boolean)
+      if (targets.some(target => !this.supportedTargets.includes(target)) || new Set(targets).size !== targets.length) {
+        this.mappingError = 'Remove unsupported or duplicate mapping targets before applying.'
         return
       }
-      
-      // D-T2: Require separate approval for interview-date stand-ins
-      const hasEventDateMapping = Object.values(this.reviewedMapping)
-        .includes('TraffickingEvent.date')
-
-      if (
-        hasEventDateMapping &&
-        this.dateKind === 'interview' &&
-        !this.interviewDateApproved
-      ) {
-        alert('Please explicitly approve using the interview date as a stand-in.')
-        return
-      }
-
       this.applyingMapping = true
+      this.mappingError = ''
       try {
-        const response = await api.applyMapping(
-          this.reviewedMapping,
-          this.mappingApproved,
-          this.dateKind,
-          this.interviewDateApproved
-        )
-        if (response.success) {
-          alert('✓ ' + response.message)
-          // Clear mapping after success
-          this.suggestedMapping = null
-          this.reviewedMapping = null
-          this.mappingApproved = false
-        } else {
-          alert('Failed to apply mapping: ' + response.error)
-        }
+        const response = await api.applyMapping({ ...this.approvedRequest, mapping: { ...this.reviewedMapping }, approval_token: this.approvalToken, researcher_approved: true })
+        if (!response.success || !response.decision_record_id) throw new Error(response.error || 'No decision record returned')
+        this.decisionRecordId = response.decision_record_id
+        this.clearMappingReview()
+        this.mappingWarnings = response.warnings || []
+        this.validationResult = null
       } catch (error) {
-        alert('Error applying mapping: ' + error.message)
+        this.mappingError = (error.response?.data?.error || error.message) + ' If approval expired, prepare the mapping again.'
       } finally {
         this.applyingMapping = false
       }
@@ -1215,7 +1041,8 @@ export default {
     },
 
     async applyTransformation() {
-      if (!this.transformColumn || !this.transformType) return
+      if (!this.transformColumn || !this.transformType || this.approvalToken || this.decisionRecordId || this.mappingLoading || this.applyingMapping) return
+      this.invalidateMapping()
 
       this.transforming = true
       this.transformResult = null
@@ -1265,6 +1092,7 @@ export default {
     },
 
     nextStep() {
+      if (this.mappingLoading || this.applyingMapping || this.transforming || this.processing || (this.currentStep === 3 && !this.decisionRecordId)) return
       if (this.currentStep < this.steps.length) {
         this.currentStep++
         // Reload connections when reaching step 5
@@ -1275,6 +1103,7 @@ export default {
     },
 
     previousStep() {
+      if (this.mappingLoading || this.applyingMapping || this.transforming || this.processing) return
       if (this.currentStep > 1) {
         this.currentStep--
       }
@@ -1299,6 +1128,15 @@ export default {
     },
 
     async uploadFile(file) {
+      if (this.mappingLoading || this.applyingMapping || this.transforming || this.processing) return
+      this.uploadedFile = null
+      this.decisionRecordId = null
+      this.semanticReport = null
+      this.ingestionVerified = false
+      this.processingResult = null
+      this.validationResult = null
+      this.dataPreview = null
+      this.invalidateMapping()
       try {
         const response = await api.uploadFile(file)
         if (response.success) {
@@ -1308,6 +1146,7 @@ export default {
             type: response.file_type,
             uploaded: true
           }
+          await this.loadMappingColumns()
           alert('✓ ' + response.message)
         }
       } catch (error) {
@@ -1356,39 +1195,6 @@ export default {
       }
     },
 
-    async runAllProcessing() {
-      this.processing = true
-      this.processingResult = null
-
-      try {
-        // Step 1: Run processing.ipynb
-        const response1 = await api.runNotebook('processing.ipynb')
-        if (!response1.success) {
-          throw new Error(response1.error || 'Processing notebook failed')
-        }
-
-        // Step 2: Run json_creator.ipynb
-        const response2 = await api.runNotebook('json_creator.ipynb')
-        if (!response2.success) {
-          throw new Error(response2.error || 'JSON creator notebook failed')
-        }
-
-        this.processingResult = {
-          success: true,
-          message: 'Data processing completed successfully! Final JSON output is ready for RDF conversion.',
-          output: `Processing Step:\n${response1.output || '(no output)'}\n\nJSON Generation Step:\n${response2.output || '(no output)'}`
-        }
-      } catch (error) {
-        const errorMsg = error.response?.data?.error || error.message
-        this.processingResult = {
-          success: false,
-          message: 'Processing failed: ' + errorMsg
-        }
-      } finally {
-        this.processing = false
-      }
-    },
-
     getGdprBadgeClass(category) {
       const classes = {
         'special_category': 'badge-special-category',
@@ -1410,7 +1216,7 @@ export default {
     },
 
     async handleExport() {
-      if (!this.selectedConnectionId) {
+      if (!this.selectedConnectionId || !this.decisionRecordId || this.processing || this.ingestionVerified) {
         alert('Please select a target connection')
         return
       }
@@ -1425,11 +1231,14 @@ export default {
 
       this.processing = 'export'
       this.processingResult = null
+      this.semanticReport = null
 
       try {
-        const response = await api.pushToAllegroGraph(this.selectedConnectionId)
+        const response = await api.pushToAllegroGraph(this.selectedConnectionId, this.decisionRecordId)
         
-        if (response.success) {
+        this.semanticReport = response.result?.validation_report || null
+        if (response.success && response.result?.upload_result?.verified === true) {
+          this.ingestionVerified = true
           this.processingResult = {
             success: true,
             message: response.message,
@@ -1444,6 +1253,7 @@ export default {
           alert('Error: ' + response.error)
         }
       } catch (error) {
+        this.semanticReport = error.response?.data?.validation_report || null
         const errorMsg = error.response?.data?.error || error.message
         this.processingResult = {
           success: false,
@@ -2147,4 +1957,31 @@ export default {
     font-size: 0.75rem;
   }
 }
+
+/* Match the flat Data Transformation Tools section. */
+.cdm-mapping-section .cdm-mapping-card,
+.cdm-mapping-section .cdm-mapping-card:hover {
+  background: white;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  padding: 1.5rem;
+  border-radius: 8px;
+}
+.cdm-mapping-header { background: transparent; border: 0; padding: 0; color: #2c3e50; }
+.cdm-header-title h5, .cdm-header-title p { color: #2c3e50; font-size: 1.25rem; font-weight: 700; margin: 0 0 .65rem; }
+.cdm-mapping-card > .card-body { padding: 1rem 0 0; }
+.cdm-decisions { border: 0; padding: 0; margin: 0; min-width: 0; }
+.cdm-subtitle { color: #2c3e50; font-weight: 600; }
+.cdm-concept-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1.5rem; margin-bottom: 1.25rem; }
+.cdm-concept, .cdm-date-panel { background: transparent; border: 0; box-shadow: none; padding: 0; min-width: 0; }
+.cdm-target { display: block; color: #64748b; font-size: .875rem; margin-top: .5rem; overflow-wrap: anywhere; }
+.cdm-confirmation { display: flex; align-items: flex-start; gap: .65rem; padding: 0; border: 0; background: transparent; color: #2c3e50; }
+.cdm-confirmation .form-check-input { flex-shrink: 0; }
+.cdm-decisions .form-select { padding-right: 2rem; appearance: auto; border: 1px solid #e2e8f0; box-sizing: border-box; }
+.cdm-decisions .form-select:focus-visible { outline: 2px solid #667eea; outline-offset: 2px; }
+.cdm-mapping-section .cdm-action { background: #e2e2e2; color: #222; border: 0; box-shadow: none; transform: none; }
+.cdm-mapping-section .cdm-action:hover:not(:disabled) { background: #d3d3d3; }
+.cdm-mapping-section .cdm-action:disabled { background: #bdbdbd; opacity: 1; cursor: not-allowed; }
+@media (max-width: 768px) { .cdm-concept-grid { grid-template-columns: 1fr; } }
+
 </style>
