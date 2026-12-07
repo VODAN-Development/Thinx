@@ -35,6 +35,7 @@ PROFILE_CONFIG = {
     "actor_sensitive_properties": [
         str(FOAF.name),
         str(THINX.alias),
+        str(HDS.alias),
         str(THINX.traffickerRaw),
     ],
 

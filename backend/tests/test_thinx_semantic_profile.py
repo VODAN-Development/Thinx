@@ -763,3 +763,121 @@ def test_missing_location_assertion_blocks_upload(
         assess(graph, profile, tmp_path, calls)
 
     assert not calls
+
+
+def test_hds_alias_is_classified_as_highly_sensitive():
+    from thinx_named_graph_pipeline import load_classification
+
+    rules = load_classification()
+
+    assert rules.is_highly_sensitive(HDS.alias)
+    assert rules.must_be_encrypted(HDS.alias)
+
+
+def test_encrypted_hds_alias_is_restricted(generated_input):
+    from data_protection import decrypt_value
+    from sensitivity import Classification
+    from thinx_named_graph_pipeline import validated_named_graph_upload
+    from rdflib import Dataset
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    actor = next(
+        graph.subjects(RDF.type, THINX.Trafficker)
+    )
+
+    ciphertext = graph.value(actor, THINX.alias)
+
+    graph.remove((actor, THINX.alias, ciphertext))
+    graph.add((actor, HDS.alias, ciphertext))
+
+    _, _, profile, _ = generated_input
+
+    calls = []
+
+    def upload(payload):
+        calls.append(payload)
+        return {"success": True}
+
+    result = validated_named_graph_upload(
+        graph,
+        profile,
+        upload,
+        version_uri=str(VERSION),
+    )
+
+    assert result["validation_report"]["can_upload"]
+    assert len(calls) == 1
+
+    dataset = Dataset()
+    dataset.parse(data=calls[0], format="nquads")
+
+    restricted = Classification.restricted_graph(VERSION)
+
+    assert (
+        actor, HDS.alias, ciphertext
+    ) in dataset.graph(restricted)
+
+    assert (
+        actor, HDS.alias, ciphertext
+    ) not in dataset.graph(VERSION)
+
+    assert decrypt_value(str(ciphertext)) == "SyntheticActor987"
+    assert b"SyntheticActor987" not in calls[0]
+
+
+def test_plaintext_hds_alias_is_blocked(
+    generated_input, tmp_path
+):
+    from thinx_named_graph_pipeline import validated_named_graph_upload
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    actor = next(
+        graph.subjects(RDF.type, THINX.Trafficker)
+    )
+
+    graph.add((
+        actor, HDS.alias, Literal("Synthetic plaintext alias")
+    ))
+
+    _, _, profile, _ = generated_input
+
+    calls = []
+
+    with pytest.raises(
+        ValueError, match="Unprotected sensitive"
+    ):
+        validated_named_graph_upload(
+            graph,
+            profile,
+            calls.append,
+            version_uri=str(VERSION),
+        )
+
+    assert not calls
+
+    # Independently verify the SHACL protection layer.
+    with pytest.raises(DT3UploadBlocked):
+        assess(graph, profile, tmp_path, calls)
+
+    assert not calls
+
+
+def test_hds_alias_feedback_does_not_expose_values():
+    import json
+    from dt3_public_feedback import public_validation_report
+
+    report = public_validation_report({
+        "can_upload": False,
+        "issues": [{
+            "severity": "Violation",
+            "property_uri": str(HDS.alias),
+            "value": "PRIVATE_ALIAS_SENTINEL",
+            "message": "PRIVATE_MESSAGE_SENTINEL",
+        }],
+    })
+
+    assert report["status"] == "blocked"
+    assert report["issues"][0]["code"] == "PROTECTION_INVALID"
+    assert "PRIVATE_" not in json.dumps(report)
