@@ -6,6 +6,8 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix schema: <http://schema.org/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
 
 <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl>
     a owl:Ontology ;
@@ -570,3 +572,55 @@ hds:nationality a owl:DatatypeProperty ;
     rdfs:comment "Nationality of a person or group. Repeatable for a group."@en .
 hds:perpetratorCategory a owl:DatatypeProperty ;
     rdfs:label "perpetrator category"@en .
+
+# ---------------------------------------------------------------------------
+# Individual actors and identification (Thinx proposal)
+# ---------------------------------------------------------------------------
+hds:Actor a owl:Class ;
+    rdfs:label "Actor"@en ;
+    rdfs:comment "An individual reported to be involved in an incident. The role is recorded using hds:actorType. Names, aliases and identifiers may be recorded using foaf:name, hds:alias and dcterms:identifier, when known and permitted. An actor type is a reported role, not a finding of responsibility."@en ;
+    rdfs:subClassOf hds:Person .
+
+hds:alias a owl:DatatypeProperty ;
+    rdfs:label "alias"@en ;
+    rdfs:comment "An alternative name, nickname or pseudonym used to refer to a person."@en ;
+    rdfs:domain hds:Person ;
+    rdfs:range xsd:string .
+
+# Reuse hds:involves, hds:actorType and hds:nationality.
+# Workbook actorType examples: trafficker, smuggler, guard, chief-of-place,
+# broker, driver. These are literal values, not new classes.
+# Identifiers are scoped to their issuing dataset or authority.
+# Mark sensitive identities with hds:sensitivity and enforce access separately.
+
+
+# ---------------------------------------------------------------------------
+# Shared incident characteristics (Thinx proposal)
+# ---------------------------------------------------------------------------
+hds:coercionDetention a hds:IncidentCharacteristic ;
+    rdfs:label "Detention"@en ;
+    hds:characteristic "Detention" .
+
+hds:coercionBeating a hds:IncidentCharacteristic ;
+    rdfs:label "Beating"@en ;
+    hds:characteristic "Beating" .
+
+hds:coercionTorture a hds:IncidentCharacteristic ;
+    rdfs:label "Torture"@en ;
+    hds:characteristic "Torture" .
+
+hds:coercionKilling a hds:IncidentCharacteristic ;
+    rdfs:label "Killing"@en ;
+    hds:characteristic "Killing" .
+
+hds:coercionPhoneConfiscation a hds:IncidentCharacteristic ;
+    rdfs:label "Phone confiscation"@en ;
+    hds:characteristic "Phone confiscation" .
+
+hds:coercionSexualViolence a hds:IncidentCharacteristic ;
+    rdfs:label "Sexual violence"@en ;
+    hds:characteristic "Sexual violence" .
+
+hds:coercionExtortion a hds:IncidentCharacteristic ;
+    rdfs:label "Extortion"@en ;
+    hds:characteristic "Extortion" .

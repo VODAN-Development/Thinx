@@ -48,7 +48,7 @@ def valid_graph(semantic_profile):
 
     graph.add((
         EVENT,
-        THINX.eventDate,
+        SCHEMA.startDate,
         Literal("2024", datatype=XSD.gYear),
     ))
 
@@ -59,6 +59,8 @@ def valid_graph(semantic_profile):
 
     graph.add((ACTOR, RDF.type, PROV.Agent))
     graph.add((ACTOR, RDF.type, THINX.Trafficker))
+    graph.add((ACTOR, RDF.type, HDS.Actor))
+    graph.add((ACTOR, RDF.type, HDS.Person))
 
     graph.add((
         ACTOR, HDS.actorType, Literal("trafficker")
@@ -161,7 +163,7 @@ def test_year_only_date_passes_combined_profile(
     ).read_bytes()
 
 
-def test_official_datetime_rule_remains_enforced(
+def test_shared_date_rule_rejects_invalid_string(
     valid_graph, semantic_profile, tmp_path
 ):
     _, profile = semantic_profile
@@ -170,7 +172,7 @@ def test_official_datetime_rule_remains_enforced(
     valid_graph.add((
         EVENT,
         SCHEMA.startDate,
-        Literal("2024", datatype=XSD.gYear),
+        Literal("not a valid date", datatype=XSD.string),
     ))
 
     with pytest.raises(DT3UploadBlocked):
@@ -329,7 +331,7 @@ def test_sensitive_values_are_encrypted(generated_input):
         graph.subjects(RDF.type, THINX.Trafficker)
     )
 
-    ciphertext = str(graph.value(actor, THINX.alias))
+    ciphertext = str(graph.value(actor, HDS.alias))
 
     assert ciphertext.startswith("enc:v1:gAAAA")
     assert decrypt_value(ciphertext) == "SyntheticActor987"
@@ -459,14 +461,14 @@ def test_sensitive_triples_are_in_restricted_graph(
         graph.subjects(RDF.type, THINX.Trafficker)
     )
 
-    ciphertext = graph.value(actor, THINX.alias)
+    ciphertext = graph.value(actor, HDS.alias)
 
     assert (
-        actor, THINX.alias, ciphertext
+        actor, HDS.alias, ciphertext
     ) in dataset.graph(restricted)
 
     assert (
-        actor, THINX.alias, ciphertext
+        actor, HDS.alias, ciphertext
     ) not in dataset.graph(VERSION)
 
 
@@ -786,10 +788,9 @@ def test_encrypted_hds_alias_is_restricted(generated_input):
         graph.subjects(RDF.type, THINX.Trafficker)
     )
 
-    ciphertext = graph.value(actor, THINX.alias)
+    ciphertext = graph.value(actor, HDS.alias)
 
-    graph.remove((actor, THINX.alias, ciphertext))
-    graph.add((actor, HDS.alias, ciphertext))
+
 
     _, _, profile, _ = generated_input
 
@@ -881,3 +882,72 @@ def test_hds_alias_feedback_does_not_expose_values():
     assert report["status"] == "blocked"
     assert report["issues"][0]["code"] == "PROTECTION_INVALID"
     assert "PRIVATE_" not in json.dumps(report)
+
+
+def test_generated_actor_uses_shared_hds_model(generated_input):
+    graph = generate_for_test(generated_input)["graph"]
+
+    actor = next(
+        graph.subjects(RDF.type, THINX.Trafficker)
+    )
+
+    assert (actor, RDF.type, HDS.Actor) in graph
+    assert (actor, RDF.type, HDS.Person) in graph
+    assert (actor, RDF.type, PROV.Agent) in graph
+
+    assert (
+        actor,
+        HDS.sensitivity,
+        HDS.SensitiveDataInstance,
+    ) in graph
+
+    assert graph.value(
+        actor, HDS.alias
+    ) is not None
+
+    assert graph.value(
+        actor, THINX.alias
+    ) is None
+
+
+def test_generated_incident_uses_shared_date_property(
+    generated_input,
+):
+    graph = generate_for_test(generated_input)["graph"]
+
+    event = next(
+        graph.subjects(RDF.type, HDS.Incident)
+    )
+
+    assert graph.value(
+        event, SCHEMA.startDate
+    ) == Literal("2024", datatype=XSD.gYear)
+
+    assert graph.value(
+        event, THINX.eventDate
+    ) is None
+
+    assert graph.value(
+        event, THINX.datePrecision
+    ) == Literal("year")
+
+
+def test_missing_shared_actor_type_blocks_upload(
+    generated_input, tmp_path
+):
+    graph = generate_for_test(generated_input)["graph"]
+
+    _, _, profile, _ = generated_input
+
+    actor = next(
+        graph.subjects(RDF.type, THINX.Trafficker)
+    )
+
+    graph.remove((actor, RDF.type, HDS.Actor))
+
+    calls = []
+
+    with pytest.raises(DT3UploadBlocked):
+        assess(graph, profile, tmp_path, calls)
+
+    assert not calls

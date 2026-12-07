@@ -699,6 +699,91 @@ def test_live_allegrograph_ingestion(
         "standardised": 1,
     }
 
+    # Verify the shared HDS actor and temporal model
+    # directly in the uploaded named graphs.
+    alignment_query = """
+    PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#>
+    PREFIX schema: <http://schema.org/>
+    PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+    SELECT ?version ?actor ?date
+    WHERE {
+        VALUES ?version {
+            <https://example.test/dataset/version/1>
+            <https://example.test/dataset-B/version/1>
+        }
+
+        GRAPH ?version {
+            ?incident a hds:Incident ;
+                hds:involves ?actor ;
+                schema:startDate ?date .
+
+            ?actor a hds:Actor, hds:Person ;
+                hds:sensitivity hds:SensitiveDataInstance .
+
+            FILTER (DATATYPE(?date) = xsd:gYear)
+        }
+
+        BIND(
+            IRI(CONCAT(STR(?version), "/restricted"))
+            AS ?restricted
+        )
+
+        GRAPH ?restricted {
+            ?actor hds:alias ?ciphertext .
+            FILTER (STRSTARTS(STR(?ciphertext), "enc:v1:"))
+        }
+
+        FILTER NOT EXISTS {
+            GRAPH ?version {
+                ?actor hds:alias ?exposedAlias .
+            }
+        }
+    }
+    """
+
+    alignment_response = request(
+        "GET",
+        params={"query": alignment_query},
+        headers={
+            "Accept": "application/sparql-results+json"
+        },
+    )
+
+    assert alignment_response.status_code == 200
+
+    aligned_rows = alignment_response.json()[
+        "results"
+    ]["bindings"]
+
+    assert len(aligned_rows) == 2
+
+    assert {
+        row["version"]["value"]
+        for row in aligned_rows
+    } == {VERSION, second_version}
+
+    assert {
+        row["date"]["value"]
+        for row in aligned_rows
+    } == {"2024", "2025"}
+
+    assert len({
+        row["actor"]["value"]
+        for row in aligned_rows
+    }) == 1
+
+    print("\n===== HDS ALIGNMENT LIVE EVIDENCE =====")
+
+    print(json.dumps({
+        "shared_actor_model": "PASS",
+        "shared_date_property": "PASS",
+        "encrypted_alias_restricted": True,
+        "distinct_versions": 2,
+        "distinct_actors": 1,
+        "matching_incidents": len(aligned_rows),
+    }, indent=2))
+
     # Search by a server-side HMAC identifier rather than
     # comparing encrypted aliases or sending plaintext.
     from data_protection import stable_id
@@ -988,12 +1073,12 @@ def test_mixed_date_column_preserves_datatypes(ingestion):
 
     for event in events:
         event_dates = list(
-            graph.objects(event, THINX.eventDate)
+            graph.objects(event, SCHEMA.startDate)
         )
 
         assert len(event_dates) == 1
         assert graph.value(event, THINX.rawDate) is None
-        assert graph.value(event, SCHEMA.startDate) is None
+        assert graph.value(event, THINX.eventDate) is None
 
         dates.extend(event_dates)
 

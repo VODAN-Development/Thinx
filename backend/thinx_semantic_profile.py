@@ -51,10 +51,9 @@ PROFILE_CONFIG = {
 
     "event_class": str(HDS.Incident),
 
-    # Local flexible date properties until the official
-    # HDS partial-date profile is available.
-    "start_date_property": str(THINX.eventDate),
-    "end_date_property": str(THINX.eventEndDate),
+    # Shared HDS temporal model with partial date support.
+    "start_date_property": str(SCHEMA.startDate),
+    "end_date_property": str(SCHEMA.endDate),
     "raw_date_property": str(THINX.rawDate),
     "earliest_property": str(THINX.earliestDate),
     "latest_property": str(THINX.latestDate),
@@ -106,6 +105,8 @@ def required_classes(
         or "trafficker" not in missing_concepts
     ):
         required.append(str(THINX.Trafficker))
+        required.append(str(HDS.Actor))
+        required.append(str(HDS.Person))
 
     if (
         mandatory_mode == "strict"

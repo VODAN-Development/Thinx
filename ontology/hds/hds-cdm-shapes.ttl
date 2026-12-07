@@ -45,8 +45,8 @@ shapes:IncidentShape a sh:NodeShape ;
         sh:path dcterms:isPartOf ;
         sh:or ( [ sh:class hds:Report ] [ sh:class dcat:Dataset ] )
     ] ;
-    sh:property [ sh:path schema:startDate ; sh:datatype xsd:dateTime ] ;
-    sh:property [ sh:path schema:endDate ; sh:datatype xsd:dateTime ] ;
+    sh:property [ sh:path schema:startDate ; sh:node shapes:TemporalLiteral ] ;
+    sh:property [ sh:path schema:endDate ; sh:node shapes:TemporalLiteral ] ;
     sh:property shapes:Description ;
     sh:property [ sh:path hds:confidentiality ; sh:datatype xsd:string ] ;
     sh:property [ sh:path hds:victimCount ; sh:datatype xsd:integer ] ;
@@ -147,6 +147,24 @@ shapes:TextLiteral a sh:NodeShape ;
         [ sh:datatype rdf:langString ]
     ) .
 
+# Incident dates may be known only to the year or month.
+# Preserve the most precise value that is known.
+
+shapes:TemporalLiteral a sh:NodeShape ;
+    sh:description "A date-time, date, year-month or year, at the precision that is known."@en ;
+    sh:or (
+        [ sh:datatype xsd:dateTime ]
+        [ sh:datatype xsd:date ]
+        [
+            sh:datatype xsd:gYearMonth ;
+            sh:pattern "^-?([1-9][0-9]{3,}|0[0-9]{3})-(0[1-9]|1[0-2])(Z|[+-]((0[0-9]|1[0-3]):[0-5][0-9]|14:00))?$"
+        ]
+        [
+            sh:datatype xsd:gYear ;
+            sh:pattern "^-?([1-9][0-9]{3,}|0[0-9]{3})(Z|[+-]((0[0-9]|1[0-3]):[0-5][0-9]|14:00))?$"
+        ]
+    ) .
+
 # Incident-domain SHACL validation
 # Validate the incident-domain vocabulary in hds-cdm.ttl.
 # Additional domains and translations are allowed.
@@ -245,6 +263,14 @@ shapes:RecordShape a sh:NodeShape ;
 shapes:PersonShape a sh:NodeShape ;
     sh:targetClass hds:Person ;
     sh:property [
+        sh:path hds:alias ;
+        sh:datatype xsd:string
+    ] ;
+    sh:property [
+        sh:path dcterms:identifier ;
+        sh:datatype xsd:string
+    ] ;
+    sh:property [
         sh:path hds:basisOfKnowledge ; sh:datatype xsd:string ;
         sh:in ( "Direct observation" "Personal experience" "Received from another person" "Documentary source" ) ;
         sh:message "The basis of knowledge is one of the controlled terms."@en
@@ -297,7 +323,7 @@ shapes:InformationSourceShape a sh:NodeShape ;
 
 shapes:IncidentCharacteristicShape a sh:NodeShape ;
     sh:targetClass hds:IncidentCharacteristic ;
-    sh:property [ sh:path hds:characteristic ; sh:datatype xsd:string ; sh:in ( "Refugee movement" "Abduction" "Ransom payment" "Human Trafficking" "Abuse" "Torture" "Captivity" "Extortion" "Forced transportation" "Disappearance" "Emergency situation" "Other" ) ];
+    sh:property [ sh:path hds:characteristic ; sh:datatype xsd:string ; sh:in ( "Refugee movement" "Abduction" "Ransom payment" "Human Trafficking" "Abuse" "Torture" "Captivity" "Extortion" "Forced transportation" "Disappearance" "Emergency situation" "Other" "Detention" "Beating" "Killing" "Phone confiscation" "Sexual violence")];
     sh:property shapes:Description .
 
 shapes:VictimDescriptorShape a sh:NodeShape ;
@@ -353,4 +379,15 @@ shapes:LocationGeographyShape a sh:NodeShape ;
         sh:path schema:longitude ; sh:maxCount 1 ;
         sh:or ( [ sh:datatype xsd:float ] [ sh:datatype xsd:double ] [ sh:datatype xsd:decimal ] ) ;
         sh:minInclusive -180 ; sh:maxInclusive 180
+    ] .
+
+# ---------------------------------------------------------------------------
+# Individual actors (Thinx proposal)
+# ---------------------------------------------------------------------------
+
+shapes:ActorShape a sh:NodeShape ;
+    sh:targetClass hds:Actor ;
+    sh:property [
+        sh:path hds:nationality ;
+        sh:datatype xsd:string
     ] .

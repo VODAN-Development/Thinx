@@ -234,7 +234,7 @@ def generate_rdf(
                 })
             else:
                 predicate = (
-                    THINX.eventDate
+                    SCHEMA.startDate
                     if date_kind == "event"
                     else THINX.interviewDate
                 )
@@ -305,7 +305,7 @@ def generate_rdf(
         # Trafficker names, aliases and source IDs are encrypted.
         actor_fields = [
             ("Agent.name", FOAF.name),
-            ("Agent.alias", THINX.alias),
+            ("Agent.alias", HDS.alias),
             ("Agent.id", THINX.traffickerRaw),
         ]
 
@@ -338,6 +338,14 @@ def generate_rdf(
 
             graph.add((actor, RDF.type, PROV.Agent))
             graph.add((actor, RDF.type, THINX.Trafficker))
+            graph.add((actor, RDF.type, HDS.Actor))
+            graph.add((actor, RDF.type, HDS.Person))
+
+            graph.add((
+                actor,
+                HDS.sensitivity,
+                HDS.SensitiveDataInstance,
+            ))
             graph.add((actor, HDS.actorType, Literal("trafficker")))
             graph.add((actor, predicate, protected_literal(value)))
             graph.add((event, HDS.involves, actor))
