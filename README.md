@@ -4,7 +4,7 @@
 
 THINX supports humanitarian and social-science research by converting researcher-coded spreadsheets into machine-actionable RDF, using a shared Humanitarian Data Space (HDS) Common Data Model (CDM). The platform combines researcher-controlled mapping, local AI suggestions, semantic validation, AllegroGraph storage and SPARQL querying.
 
-**Integration snapshot (7 December 2026):** the D-T1–D-T4 backend has been verified using synthetic data on the `Doruk-DT-integration` branch (implementation commit `32be446edd348b21f9898712f6d68aca6764dd19`). The HDS Thinx extension is pinned to candidate commit `a43b22cb8adb5b7d7dd87fa93d6d86fa91df8a7a`, not yet an approved upstream release. Full browser integration, the remaining ETL mappings, the final deployment and real EEPA ingestion are not yet verified. This README describes the current integration and the intended researcher workflow; it does not certify production readiness.
+**Integration snapshot (7 December 2026):** the D-T1–D-T4 backend and researcher-approved browser ingestion have been verified with synthetic data on `Doruk-DT-integration` (tested implementation baseline `845099a`). The HDS Thinx extension is pinned to candidate commit `a43b22cb8adb5b7d7dd87fa93d6d86fa91df8a7a`, not yet an approved upstream release. A fresh isolated local deployment, three dataset uploads and real local AI-assisted mapping were verified. The incident detail table, remaining ETL fields, production deployment and real EEPA/FDP integration remain pending. See [E2E verification](docs/E2E_VERIFICATION.md) for evidence and scope. This README does not certify production readiness.
 
 ## Contents
 
@@ -113,7 +113,7 @@ Caddy uses its own local certificate authority by default. Follow [docs/SECURITY
 docker compose --profile full cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
 ```
 
-Use your OS trust-store procedure for this verified local CA; do not disable certificate verification. Check `https://localhost/api/health` and the service statuses. On Linux, the repository also provides `scripts/check_tls.sh`. These are deployment checks to perform, not previously verified results for this candidate's fresh Compose stack.
+Use your OS trust-store procedure for this verified local CA; do not disable certificate verification. Check `https://localhost/api/health` and the service statuses. On Linux, the repository also provides `scripts/check_tls.sh`. These checks were exercised in the isolated Windows Compose deployment on 7 December 2026; repeat them on each new deployment. Public TLS and production deployment are not verified.
 
 For a managed server with a real DNS name, the administrator configures `THINX_DOMAIN`, `THINX_TLS`, `THINX_BIND` and the matching `CORS_ORIGINS` according to the TLS guide. Do not expose a development installation to external users before the deployment and access checks are completed.
 
@@ -181,7 +181,7 @@ These are fictional test metadata, not evidence of real consent. Set `THINX_INGE
 
 ## Researcher workflow
 
-The following describes the intended user-facing sequence and the verified backend contract. On this integration branch, shared-workspace upload, mapping and ingestion operations require an administrator; the researcher supplies the mapping decisions with appropriate administrator support. The final frontend must still be integrated and tested against this contract. Do not assume the existing browser controls already implement every step.
+The following describes the tested synthetic browser workflow and backend contract. On this integration branch, shared-workspace upload, mapping and ingestion operations require an administrator; the researcher supplies the mapping decisions with appropriate administrator support. Full browser ingestion was verified with four fixed decisions, and separately with an additional real AI-assisted `Ransom.amount` mapping. Other optional fields and real-data workflows remain outside the verified scope.
 
 ### 1. Prepare and upload a spreadsheet
 
@@ -219,7 +219,7 @@ The backend binds the approval to the researcher and source fingerprint and retu
 
 ### 4. Validate and ingest
 
-Submit the approved mapping record and selected connection to the semantic ingestion API. The backend checks the metadata, verifies the pinned ontology, generates RDF, applies the combined SHACL profile and uploads the validated named-graph snapshot. A blocking violation prevents upload; warnings require review. The frontend should report both validation status and verified upload status, not treat successful validation alone as a database upload.
+In the browser, confirm the mapping, select **Apply Mapping to File**, then **Continue to Processing**, **Continue to Export**, and select the target connection before **Push to AllegroGraph**. The frontend submits the approved mapping record and selected connection to the semantic ingestion API. The backend checks trusted metadata, verifies the pinned ontology, generates RDF, applies the combined SHACL profile and uploads the validated named-graph snapshot. A blocking violation prevents upload; warnings require review. The browser reports validation status and verified upload status separately; successful validation alone is not a database upload.
 
 | API step | Endpoint |
 | --- | --- |
@@ -234,7 +234,7 @@ Use the authenticated API client and the payloads in [docs/SEMANTIC_INGESTION_AP
 
 ## Querying data
 
-After a verified upload, select the appropriate connection and use the SPARQL query interface where available, or the authenticated `POST /api/query` endpoint with the query string and explicit `connection_id`. The browser integration of the new model must still be verified. Legacy dashboards and victim-oriented queries may not reflect the new incident model.
+After a verified upload, select the appropriate connection and use the SPARQL query interface where available, or the authenticated `POST /api/query` endpoint with the query string and explicit `connection_id`. The browser Data Viewer summary counts were verified with three synthetic datasets, and independent SPARQL queries confirmed the stored entities. The legacy victim-oriented detail table remains pending and can display “No data found” even when incidents are present.
 
 ### Example 1: Incidents, dates and places
 
@@ -357,7 +357,25 @@ For data protection, sensitivity classification and security measures, see:
 
 ## Verification
 
-Evidence from the local regression environment on 7 December 2026:
+### Latest isolated browser/API verification (7 December 2026)
+
+| Check | Result |
+| --- | --- |
+| Backend regression after connection ownership fix | 265 passed, 1 skipped, 111 warnings; 6 subtests passed |
+| Earlier ontology loader suite (separate run) | 11 passed |
+| Dataset versions / distinct incidents | 3 / 8 |
+| Distinct actor / location / interviewee identifiers | 4 / 4 / 8 |
+| Stored RDF statements (version / restricted graphs) | 1,848 (1,840 / 8) |
+| Real local AI mapping | `llama3.2:3b`, HTTP 200; `ransom_amount` → `Ransom.amount` |
+| Semantic validation on successful uploads | 0 violations, 0 warnings, 0 info |
+| Sequential duplicate / invalid mapping protection | HTTP 409; six invalid requests rejected |
+| Connection ownership | Four endpoints corrected; non-admin rejection and admin access verified |
+
+See [E2E verification and handover](docs/E2E_VERIFICATION.md) for detailed evidence, test scope and limitations. The three-dataset test used an isolated synthetic repository; the actor and location matches do not establish real-world entity identity.
+
+### Earlier candidate regression and live ingestion evidence
+
+Evidence from the earlier local regression environment on 7 December 2026:
 
 | Check | Result |
 | --- | --- |
@@ -392,7 +410,7 @@ The FDP test currently emits `PytestReturnNotNoneWarning`; a returned boolean is
 
 - Candidate CDM approval and a final pinned-version regression are still required.
 - The current ingestion manifest blocks real EEPA ingestion. The final deployment, trusted metadata and production namespace must be agreed and verified by the team.
-- The full browser workflow and Ali's remaining mapping-driven ETL are pending integration. Twelve draft fields are not generated; date range transformation is not implemented.
+- The synthetic browser ingestion workflow is integrated and tested. The incident detail table and Ali's remaining mapping-driven ETL are pending. Twelve draft fields are not generated; date range transformation is not implemented.
 - Shared workspace isolation, actual graph-level authorisation and production actor-search integration are pending; the live tests use synthetic data and a local test administrator.
 - A mapping updates the workspace file in place. A separate immutable raw-data archive and atomic concurrent version protection have not been implemented. Upload verification checks graph counts, not full remote content equality.
 - Stable IDs depend on a consistent resource base, key and scope; source-local actor IDs and interviewee numbers are dataset-scoped. Normalised names/aliases and location names are not reliable real-world entity resolution. Row-index incident identifiers are stable only with the same version and row ordering.
@@ -429,7 +447,8 @@ Do not use `docker compose down -v` to troubleshoot: it deletes volumes. For bac
 - [Ontology inventory](docs/ONTOLOGY_INVENTORY.md) — complete version-specific reference.
 - [Semantic ingestion API](docs/SEMANTIC_INGESTION_API.md) — developer payload and validation contract.
 - [Deployment notes](thinx_deployment.md) and [Administrator guide](ADMIN_GUIDE.md) — operational background; older HTTP access and setup commands are superseded by the Caddy configuration above.
-- [User guide](USER_GUIDE.md) and [Quick start](QUICK_START.md) — interface background; update after final frontend integration.
+- [User guide](USER_GUIDE.md) and [Quick start](QUICK_START.md) — interface background; some instructions predate the tested semantic workflow. Use this README for the current synthetic ingestion flow.
+- [E2E verification and handover](docs/E2E_VERIFICATION.md) — observed regression, browser, SPARQL and AI test evidence.
 - [AI Smart Mapper](docs/AI_MAPPER.md), [FAIR Data Point](docs/FAIR_DATA_POINT.md) and [Architecture](docs/ARCHITECTURE.md) — component documentation.
 - [Documentation index](docs/README.md).
 

@@ -1,0 +1,97 @@
+# THINX — Synthetic E2E verification and integration handover
+
+**Date:** 7 December 2026  
+**Branch:** `Doruk-DT-integration`  
+**Tested integration baseline:** `845099ad4d8683f1e391b4509c87355bf1758a4d` (the isolated runtime was assembled from the tested frontend and backend files, not a fresh checkout of this final commit).  
+**Scope:** local, synthetic data only. This record summarises observed test outputs, not a production-readiness certification.
+
+## Implementation traceability
+
+| Change | Commit |
+| --- | --- |
+| HDS candidate alignment and semantic ingestion | `32be446edd348b21f9898712f6d68aca6764dd19` |
+| README and ontology inventory | `ff66e20` |
+| CDM-aware Data Viewer statistics | `335832f` |
+| Tested frontend integration | `a53a51d` (frontend snapshot `d6a9d3c`, trailing whitespace cleaned) |
+| Connection ownership enforcement and regression tests | `845099a` |
+
+The bundled HDS ontology and SHACL shapes are pinned to `a43b22cb8adb5b7d7dd87fa93d6d86fa91df8a7a` (Thinx extension candidate). The pin is not yet an approved upstream release. See `ONTOLOGY_INVENTORY.md` for the model and supported-field inventory.
+
+## 1. Fresh isolated deployment
+
+An isolated Windows Docker Compose deployment was built from the integration branch, with separate container names, volumes and network. Caddy, Flask, Vue, AllegroGraph 8.0.1 and Ollama 0.12.3 started successfully. Existing development containers and volumes were preserved. HTTP redirected to HTTPS (308); the HTTPS frontend returned 200 and `/api/health` reported healthy. The deployment's local Caddy CA was trusted in the Windows current-user store. Windows curl initially failed because Schannel could not determine certificate revocation status; the local test used `--ssl-revoke-best-effort` with the exported CA, not `-k`. This is not a public TLS or production deployment verification.
+
+The browser frontend built successfully, and the synthetic administrator account and dedicated repository `thinx_doruk_browser_e2e` were created. No production credentials, real records or production repositories were used.
+
+## 2. Researcher-approved mapping and ingestion
+
+Three synthetic workbooks were used, with distinct source headers and dataset scopes. All four semantic decisions were explicit: incident date, incident location, trafficker identity and neutral interviewee number. The same canonical mapping targets were used for the different headers. Each dataset had a distinct version IRI, an original-source SHA-256 fingerprint and fictional consent/owner/purpose metadata in a trusted local manifest.
+
+| Dataset | Rows | Source headers | Mapping route | Version graph | Restricted graph | Total statements |
+| --- | ---: | --- | --- | ---: | ---: | ---: |
+| A | 4 | incident_date, incident_location, trafficker_alias, interviewee_number | Browser upload; authenticated API mapping and ingestion | 634 | 4 | 638 |
+| B | 2 | event_year, event_place, suspect_alias, participant_id | Full browser workflow; no AI needed | 600 | 2 | 602 |
+| C | 2 | incident_year, event_location, actor_alias, participant_number, ransom_amount | Full browser workflow; real local AI for remaining column | 606 | 2 | 608 |
+| **Total** | **8** | | | **1,840** | **8** | **1,848** |
+
+Counts are stored statements/quads across named graphs, including repeated ontology and metadata statements, not counts of unique facts in the union graph. The three version IRIs are `https://example.test/browser-dataset/version/1`, `https://example.test/browser-dataset-b/version/1`, and `https://example.test/browser-dataset-c/version/1`.
+
+Dataset A's source SHA-256: `d04174ffac72a589503c4e60c68904f4b1c900c42e224fe3750359a3501933d2`. Dataset C's source SHA-256: `5198427f7885256f0f97fde02fc284edb608736b5bf3ae54710225bd92acb34f`. Dataset B's mapped workbook SHA-256: `22e3a445f23857db875eff42c984f77f298e1495eb244b2fca3a6a7c0cb41bc1`.
+
+All three successful ingestion results reported zero SHACL violations, warnings and informational issues. Dataset A's and C's workbook values were independently compared before and after mapping; no value changes were found. Dataset B's mapped workbook was archived before Dataset C replaced the active workspace. This manual backup is not an implemented immutable archive feature.
+
+## 3. Real local AI test
+
+Ollama model: `llama3.2:3b`, digest `a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72`, approximately 2 GB. The browser displayed the four fixed mappings and a reviewable suggestion for `ransom_amount` → `Ransom.amount`. The researcher approved the mapping before ingestion. The Ollama log recorded `POST /api/generate`, HTTP 200, 16.909449884 s, at 19:12:11 (container log time). Live SPARQL independently verified two ransom values (750 and 1250), both `xsd:decimal`, associated with two incidents in Dataset C. Original row values were unchanged. No currency was inferred. This is one successful real model case, not a general model-accuracy benchmark.
+
+## 4. Interoperability and stable identifiers
+
+An independent named-graph SPARQL query on A+B found 2 versions, 6 incidents, 3 distinct actors, 3 canonical locations and 6 interviewees. Exactly one actor identifier and one location identifier were shared across the two versions; no interviewee identifier was shared. The fixture intentionally used `MockAlias` and ` mockalias `, a shared `MockTown`, and repeated source-local participant numbers. The final A+B+C query independently found 3 versions, 8 incidents, 4 distinct actor identifiers, 4 canonical location identifiers and 8 distinct interviewee identifiers.
+
+The browser Data Viewer showed 4 → 6 → 8 incidents, 2 → 3 → 4 locations and 638 → 1,240 → 1,848 stored statements. Victims remained zero, consistent with neutral interviewee classification. The old victim-oriented detail table still reports “No data found”; the summary counts work, but incident detail rendering remains pending.
+
+The identifier matches demonstrate consistent synthetic normalisation and scoping, not real-world identity resolution. The test is same-repository, multi-version interoperability, not cross-repository federation.
+
+## 5. Rejection and integrity tests
+
+All tests below used the isolated synthetic environment. No existing dataset version was deleted.
+
+| Test | Observed result |
+| --- | --- |
+| Sequential duplicate Dataset B ingestion | HTTP 409, dataset version already exists |
+| Missing researcher approval | HTTP 403 |
+| Missing incident date (strict mode) | HTTP 400 |
+| Changed fixed mapping | HTTP 400 |
+| Invalid approval token | HTTP 400 |
+| Missing decision record | HTTP 400 |
+| Stale Dataset A approval with Dataset B active | HTTP 400 |
+
+After these negative tests, the mapped Excel SHA-256, decision record count (2), and repository statement counts were unchanged (1,240 total; Dataset B 600 version + 2 restricted). Count equality does not prove complete remote graph equality, and concurrent duplicate protection was not tested.
+
+## 6. Connection ownership and regression evidence
+
+A non-admin test account without connections was denied access to admin user listing, workspace columns and preview, mapping application and ingestion (HTTP 403). Explicit access to another user's statistics/data connection returned 404. Before the fix, omission of a connection ID let the non-admin requests to statistics, data and query return HTTP 200 via the global active connection. The active-connection endpoint also required correction. The fix reused the existing ownership-aware `chosen_connection()` helper in all four endpoints.
+
+After the fix, live tests returned 400 for statistics, data and query without an owned connection, and 404 for the active-connection endpoint. Admin browser summary access still worked. Three new regression tests cover implicit access, explicit foreign connections, and continued admin access. Commit `845099a` contains this fix and tests. The change addresses connection ownership, not graph-level authorisation or inference protection.
+
+| Test run | Recorded result |
+| --- | --- |
+| Backend suite after ownership fix (7 Dec) | 265 passed, 1 skipped, 111 warnings, 6 subtests passed; 53.22 s |
+| Ontology loader suite (earlier candidate run) | 11 passed |
+| Earlier separate live ingestion test | 1 passed; two synthetic versions, 1,158 quads |
+| Fresh browser/API integration | Three successful uploads; independently verified 1,848 quads |
+
+The 265 backend and 11 ontology loader passes are from separate runs, not a single 276-test execution. The FDP test returned a boolean instead of asserting success; its apparent pass is not evidence that an FDP is functioning. RDFLib deprecation warnings remain. The live test was skipped in the last backend run and was exercised separately earlier.
+
+## 7. Remaining work and handover
+
+- **Agata / frontend:** replace the victim-based detail table with incident-oriented rendering; agree backend response requirements if needed. The source-column reload button currently resets decisions and has little visible feedback; source columns already load on upload. Update the obsolete `hds_cdm.ttl` UI description and misleading legacy schema labels.
+- **Ali / ETL:** integrate the remaining draft fields and verify supported mappings; seven target fields currently generate RDF. Date-range transformation is not implemented.
+- **CDM team:** obtain review/merge of the Thinx extension and date precision changes; repin exact approved upstream bytes and rerun tests. The current candidate is usable for synthetic testing only.
+- **Emre / security:** review the connection-ownership fix; verify actual graph-level access controls, restricted query access, least-privilege repository credentials, and deployment security. Shared-workspace operations remain admin-only; per-researcher workspace isolation is not implemented.
+- **Team / EEPA and FDP:** verify real deployment, approved metadata, dataset/distribution discovery, permissions, production namespace and consent requirements before enabling real data. The ingestion manifest deliberately enforces synthetic-only local ingestion. No production readiness, full GDPR compliance or general FAIR compliance is claimed.
+- **Final integration:** update final docs and run regressions on the agreed integrated commit after outstanding changes; coordinate the single official VODAN PR with the team.
+
+## 8. Demo evidence to retain locally
+
+Retain screenshots of the four fixed mapping decisions, the AI suggestion for the fifth column, successful semantic validation/upload, and final Data Viewer counts. Retain the PowerShell aggregate SPARQL output, Ollama inference log line and regression summary. Do not commit credentials, `.env`, user/connection stores, raw workbooks, local CA files, or unrestricted logs. The recorded values in this document are synthetic or aggregate only.
