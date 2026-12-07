@@ -95,3 +95,111 @@ The 265 backend and 11 ontology loader passes are from separate runs, not a sing
 ## 8. Demo evidence to retain locally
 
 Retain screenshots of the four fixed mapping decisions, the AI suggestion for the fifth column, successful semantic validation/upload, and final Data Viewer counts. Retain the PowerShell aggregate SPARQL output, Ollama inference log line and regression summary. Do not commit credentials, `.env`, user/connection stores, raw workbooks, local CA files, or unrestricted logs. The recorded values in this document are synthetic or aggregate only.
+
+## Final scope alignment: researcher feedback and dataset revisions
+
+### Researcher-facing source issue reporting
+
+The existing ingestion API returns processing warnings identifying
+source data rows, affected concepts and safe explanatory messages.
+The frontend now displays these warnings in a Researcher Review
+Report alongside the SHACL validation report.
+
+No automatic source value correction is performed. Researchers
+are instructed to review their original spreadsheet and submit
+corrections as a new dataset version.
+
+The frontend production build succeeded with 103 modules transformed.
+
+### Live negative validation test
+
+A dedicated synthetic AllegroGraph repository was used:
+thinx_doruk_final_scope.
+
+A synthetic dataset containing an unreadable incident date was
+submitted with deliberately missing consent metadata.
+
+Results:
+
+- SHACL violations: 1.
+- SHACL warnings: 1.
+- Upload blocked.
+- Independent repository verification: 0 statements.
+- Original demonstration repository: 1,848 statements, unchanged.
+
+The existing consent and security policies were not weakened.
+
+### Live non-blocking warning test
+
+After restoring valid synthetic consent metadata, the same approved
+dataset was submitted again.
+
+Results:
+
+- SHACL violations: 0.
+- SHACL warnings: 1.
+- Validated upload succeeded.
+- Researcher Review Report identified data row 1 and the unreadable date.
+- No structured incident date was invented.
+- The raw date was retained in the restricted graph with an encryption marker.
+
+### Researcher-corrected dataset version
+
+The synthetic source date was manually corrected from Spring 2024
+to 2024-04. The corrected spreadsheet was approved and submitted
+under a new dataset version URI with the same dataset scope.
+
+Results:
+
+| Metric | Version 1 | Version 2 |
+| --- | ---: | ---: |
+| Version graph statements | 573 | 575 |
+| Restricted graph statements | 2 | 1 |
+| Total statements | 575 | 576 |
+| SHACL violations | 0 | 0 |
+| SHACL warnings | 1 | 0 |
+
+Independent SPARQL verification confirmed:
+
+- Two separately stored dataset versions.
+- Version 1 statement counts remained unchanged.
+- Version 1 retained its protected raw date.
+- Version 2 contained 2024-04 as xsd:gYearMonth.
+- Actor, location and interviewee identifiers remained stable.
+- Incident identifiers were distinct between versions.
+- Combined test repository: 1,151 statements.
+- Original demonstration repository: 1,848 statements.
+
+### Final regression results
+
+- Backend regression snapshot: 265 passed, 1 skipped.
+- Ontology loader: 11 passed.
+- Six backend subtests passed.
+- Frontend build and browser verification passed.
+
+The backend run reported 111 warnings, including dependency
+deprecations and an existing FDP test returning a boolean instead
+of asserting its result. These results do not establish live FDP
+connectivity.
+
+### Scope alignment and remaining limitations
+
+This implementation provides researcher-controlled column mapping,
+approval records, source issue reporting and versioned RDF ingestion.
+
+It does not implement individual AI-assisted vocabulary value
+approval or automatic application of approved vocabulary corrections.
+The value-level review requirements in Technical Plan v2 therefore
+remain partially addressed, pending confirmation of the revised
+project scope.
+
+Automatic EPAS batch retrieval, broader ETL field coverage,
+production consent metadata and production-level access controls
+remain outstanding.
+
+Version preservation was verified through statement counts and
+selected semantic assertions, not full graph content equivalence.
+The encryption marker check does not constitute a complete
+cryptographic or access-control audit.
+
+All verification used synthetic data only.

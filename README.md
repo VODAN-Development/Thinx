@@ -455,3 +455,19 @@ Do not use `docker compose down -v` to troubleshoot: it deletes volumes. For bac
 ## Project background and license
 
 THINX is a research prototype developed in the Data Science in Practice course at Leiden University, focusing on human trafficking and migration research. We acknowledge the FieldLab team, research partners and the HDS CDM maintainers. See [LICENSE](LICENSE) for the application license and [the vendored HDS license](ontology/hds/LICENSE) for the ontology bundle.
+
+## Researcher review and dataset revision verification
+
+The ingestion workflow displays source processing warnings alongside
+SHACL validation feedback. Researchers can identify flagged source
+rows without automatic correction of source values.
+
+Live synthetic browser tests verified that blocking violations
+prevent publication, non-blocking warnings allow validated ingestion,
+and researcher-corrected datasets can be published as separate
+versions while preserving earlier version statement counts and
+stable shared identifiers.
+
+See [E2E verification evidence](docs/E2E_VERIFICATION.md) for the
+test results and remaining scope limitations.
+

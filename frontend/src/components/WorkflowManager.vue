@@ -689,6 +689,33 @@
           <div v-for="(issue, index) in semanticReport.issues" :key="index" class="mb-2"><strong>{{ issue.severity }} — {{ issue.field }}</strong><div>{{ issue.message }}</div><small>{{ issue.recommended_action }}</small></div>
           <p v-if="semanticReport.issues_truncated">More issues exist.</p>
         </div>
+        <div v-if="processingWarnings.length" class="alert alert-warning mt-3" role="status">
+          <h6>Researcher Review Report</h6>
+          <p>{{ processingWarnings.length }} source issue(s) require review.</p>
+          <div class="table-responsive">
+            <table class="table table-sm">
+              <thead>
+                <tr>
+                  <th>Data row</th>
+                  <th>Concept</th>
+                  <th>Issue</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(warning, index) in processingWarnings" :key="index">
+                  <td>{{ warning.row }}</td>
+                  <td>{{ warning.concept }}</td>
+                  <td>{{ warning.message }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="mb-0">
+            Original source values have not been automatically corrected.
+            Review the original spreadsheet and submit corrections as a new dataset version.
+          </p>
+        </div>
+
         <div v-if="processingResult" class="alert mt-4" :class="processingResult.success ? 'alert-success' : 'alert-danger'">
           <h6>
             <i :class="['fas', processingResult.success ? 'fa-check-circle' : 'fa-exclamation-circle', 'me-2']"></i>
@@ -756,6 +783,7 @@ export default {
       traffickerTarget: 'Agent.name', approvalToken: null, approvedRequest: null,
       fixedMapping: {}, mappingWarnings: [], mappingError: '', decisionRecordId: null,
       semanticReport: null, ingestionVerified: false,
+      processingWarnings: [],
       supportedTargets: ['TraffickingEvent.date', 'Location.name', 'Agent.name', 'Agent.alias', 'Agent.id', 'Interviewee.id', 'Ransom.amount'],
       mappingLoading: false,
       applyingMapping: false,
@@ -1134,6 +1162,7 @@ export default {
       this.uploadedFile = null
       this.decisionRecordId = null
       this.semanticReport = null
+      this.processingWarnings = []
       this.ingestionVerified = false
       this.processingResult = null
       this.validationResult = null
@@ -1234,11 +1263,15 @@ export default {
       this.processing = 'export'
       this.processingResult = null
       this.semanticReport = null
+      this.processingWarnings = []
 
       try {
         const response = await api.pushToAllegroGraph(this.selectedConnectionId, this.decisionRecordId)
         
         this.semanticReport = response.result?.validation_report || null
+        this.processingWarnings = Array.isArray(response.result?.processing_warnings)
+          ? response.result.processing_warnings
+          : []
         if (response.success && response.result?.upload_result?.verified === true) {
           this.ingestionVerified = true
           this.processingResult = {
