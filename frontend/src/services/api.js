@@ -176,25 +176,15 @@ export default {
     return response.data
   },
 
-  async suggestMapping(columns, model = 'llama3', signal = null) {
-    const config = signal ? { signal } : {}
-    const response = await apiClient.post('/suggest-mapping', { columns, model }, config)
-    return response.data
-  },
-  async applyMapping(
-    mapping,
-    researcherApproved = false,
-    dateKind = 'unknown',
-    interviewDateApproved = false
-  ) {
-    const response = await apiClient.post('/apply-mapping', {
-      mapping,
-      researcher_approved: researcherApproved,
-      date_kind: dateKind,
-      interview_date_approved: interviewDateApproved
-    })
-    return response.data
-  },
+  async suggestMapping(request, signal = null) {
+  const config = signal ? { signal } : {}
+  const response = await apiClient.post('/suggest-mapping', request, config)
+  return response.data
+},
+  async applyMapping(request) {
+  const response = await apiClient.post('/apply-mapping', request)
+  return response.data
+},
 
 
   async getDataPreview() {
@@ -237,12 +227,13 @@ export default {
   },
 
   // Push to AllegroGraph
-  async pushToAllegroGraph(connectionId) {
-    const response = await apiClient.post('/push-to-allegrograph', {
-      connection_id: connectionId
-    })
-    return response.data
-  },
+  async pushToAllegroGraph(connectionId, decisionRecordId) {
+  const response = await apiClient.post('/push-to-allegrograph', {
+    connection_id: connectionId,
+    decision_record_id: decisionRecordId
+  })
+  return response.data
+},
 
   // Health check
   async healthCheck() {
