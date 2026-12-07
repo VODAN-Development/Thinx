@@ -1,4 +1,4 @@
-﻿"""Generate RDF from approved Thinx mappings.
+"""Generate RDF from approved Thinx mappings.
 
 No network access or database writes.
 """
@@ -248,7 +248,45 @@ def generate_rdf(
 
             graph.add((location, RDF.type, DCTERMS.Location))
             graph.add((location, RDFS.label, Literal(place_name)))
+            # Preserve the shared geographical identifier.
             graph.add((event, SCHEMA.location, location))
+
+            # Describe the incident-specific location assertion
+            # using the official HDS CDM location model.
+            assertion = URIRef(
+                base + "location-assertion/"
+                + stable_id("location-assertion", event_key)
+            )
+
+            graph.add((
+                assertion, RDF.type, HDS.LocationAssertion
+            ))
+
+            graph.add((
+                assertion, RDFS.label, Literal(place_name)
+            ))
+
+            graph.add((
+                assertion,
+                HDS.locationType,
+                HDS.incidentLocation,
+            ))
+
+            graph.add((
+                assertion,
+                HDS.standardisedLocation,
+                Literal(str(location), datatype=XSD.string),
+            ))
+
+            graph.add((
+                assertion,
+                HDS.associatedEventOrStage,
+                event,
+            ))
+
+            graph.add((
+                event, HDS.hasLocation, assertion
+            ))
 
         # Trafficker names, aliases and source IDs are encrypted.
         actor_fields = [

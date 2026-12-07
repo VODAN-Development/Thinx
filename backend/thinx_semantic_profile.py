@@ -111,5 +111,6 @@ def required_classes(
         or "incident_location" not in missing_concepts
     ):
         required.append(str(DCTERMS.Location))
+        required.append(str(HDS.LocationAssertion))
 
     return required

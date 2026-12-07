@@ -633,7 +633,7 @@ def test_live_allegrograph_ingestion(
     PREFIX schema: <http://schema.org/>
     PREFIX thinx: <https://thinx.example/ns#>
 
-    SELECT ?version ?incident ?actor ?place ?participant
+    SELECT ?version ?incident ?actor ?place ?participant ?assertion ?standardised
     WHERE {
         VALUES ?version {
             <https://example.test/dataset/version/1>
@@ -644,7 +644,15 @@ def test_live_allegrograph_ingestion(
             ?incident a hds:Incident ;
                 hds:involves ?actor ;
                 schema:location ?place ;
+                hds:hasLocation ?assertion ;
                 thinx:interviewee ?participant .
+
+            ?assertion a hds:LocationAssertion ;
+                hds:locationType hds:incidentLocation ;
+                hds:associatedEventOrStage ?incident ;
+                hds:standardisedLocation ?standardised .
+
+            FILTER (STR(?place) = STR(?standardised))
         }
     }
     """
@@ -676,6 +684,8 @@ def test_live_allegrograph_ingestion(
             "actor",
             "place",
             "participant",
+            "assertion",
+            "standardised",
         )
     }
 
@@ -685,6 +695,8 @@ def test_live_allegrograph_ingestion(
         "actor": 1,
         "place": 1,
         "participant": 2,
+        "assertion": 2,
+        "standardised": 1,
     }
 
     final_size_response = request("GET", "/size")

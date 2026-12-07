@@ -68,6 +68,24 @@ def valid_graph(semantic_profile):
     graph.add((PLACE, RDF.type, DCTERMS.Location))
     graph.add((PLACE, RDFS.label, Literal("MockTown")))
 
+    assertion = URIRef(BASE + "location-assertion/1")
+
+    graph.add((assertion, RDF.type, HDS.LocationAssertion))
+    graph.add((assertion, RDFS.label, Literal("MockTown")))
+    graph.add((assertion, HDS.locationType, HDS.incidentLocation))
+
+    graph.add((
+        assertion,
+        HDS.standardisedLocation,
+        Literal(str(PLACE), datatype=XSD.string),
+    ))
+
+    graph.add((
+        assertion, HDS.associatedEventOrStage, EVENT
+    ))
+
+    graph.add((EVENT, HDS.hasLocation, assertion))
+
     graph.add((EVENT, DCTERMS.isPartOf, VERSION))
 
     graph.add((VERSION, RDF.type, DCAT.Dataset))
@@ -615,5 +633,133 @@ def test_invalid_consent_blocks_named_graph_upload(
             calls.append,
             version_uri=str(VERSION),
         )
+
+    assert not calls
+
+
+def test_official_location_assertion_generated(generated_input):
+    graph = generate_for_test(generated_input)["graph"]
+
+    event = next(graph.subjects(RDF.type, HDS.Incident))
+    place = graph.value(event, SCHEMA.location)
+    assertion = graph.value(event, HDS.hasLocation)
+
+    assert assertion is not None
+    assert assertion != place
+
+    assert (
+        assertion, RDF.type, HDS.LocationAssertion
+    ) in graph
+
+    assert (
+        assertion, HDS.locationType, HDS.incidentLocation
+    ) in graph
+
+    assert (
+        assertion,
+        HDS.standardisedLocation,
+        Literal(str(place), datatype=XSD.string),
+    ) in graph
+
+    assert (
+        assertion, HDS.associatedEventOrStage, event
+    ) in graph
+
+
+def test_location_assertions_share_geographical_identifier(
+    generated_input,
+):
+    approved, _, _, _ = generated_input
+
+    second_row = dict(approved["rows"][0])
+    second_row["Location.name"] = " mocktown "
+    approved["rows"].append(second_row)
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    events = set(graph.subjects(RDF.type, HDS.Incident))
+
+    assert len(events) == 2
+
+    places = {
+        graph.value(event, SCHEMA.location)
+        for event in events
+    }
+
+    assertions = {
+        graph.value(event, HDS.hasLocation)
+        for event in events
+    }
+
+    assert len(places) == 1
+    assert len(assertions) == 2
+    assert None not in assertions
+
+    shared_place = next(iter(places))
+
+    for assertion in assertions:
+        assert graph.value(
+            assertion, HDS.standardisedLocation
+        ) == Literal(
+            str(shared_place), datatype=XSD.string
+        )
+
+
+def test_location_precision_and_status_not_invented(
+    generated_input,
+):
+    graph = generate_for_test(generated_input)["graph"]
+
+    assertion = next(
+        graph.subjects(RDF.type, HDS.LocationAssertion)
+    )
+
+    assert graph.value(
+        assertion, HDS.locationPrecision
+    ) is None
+
+    assert graph.value(
+        assertion, HDS.locationStatus
+    ) is None
+
+
+def test_missing_location_role_blocks_upload(
+    generated_input, tmp_path
+):
+    graph = generate_for_test(generated_input)["graph"]
+
+    _, _, profile, _ = generated_input
+
+    assertion = next(
+        graph.subjects(RDF.type, HDS.LocationAssertion)
+    )
+
+    graph.remove((assertion, HDS.locationType, None))
+
+    calls = []
+
+    with pytest.raises(DT3UploadBlocked):
+        assess(graph, profile, tmp_path, calls)
+
+    assert not calls
+
+
+def test_missing_location_assertion_blocks_upload(
+    generated_input, tmp_path
+):
+    graph = generate_for_test(generated_input)["graph"]
+
+    _, _, profile, _ = generated_input
+
+    for assertion in list(
+        graph.subjects(RDF.type, HDS.LocationAssertion)
+    ):
+        graph.remove((None, HDS.hasLocation, assertion))
+        graph.remove((assertion, None, None))
+
+    calls = []
+
+    with pytest.raises(DT3UploadBlocked):
+        assess(graph, profile, tmp_path, calls)
 
     assert not calls
