@@ -1,4 +1,4 @@
-﻿"""Generate RDF from approved Thinx mappings.
+"""Generate RDF from approved Thinx mappings.
 
 No network access or database writes.
 """
@@ -83,6 +83,20 @@ def parse_date(value):
     text = text_value(value).strip()
 
     try:
+        if re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T"
+            r"[0-9]{2}:[0-9]{2}:[0-9]{2}"
+            r"(?:\.[0-9]+)?"
+            r"(?:Z|[+-][0-9]{2}:[0-9]{2})?",
+            text,
+        ):
+            datetime.fromisoformat(
+                text[:-1] + "+00:00"
+                if text.endswith("Z")
+                else text
+            )
+            return Literal(text, datatype=XSD.dateTime), "day"
+
         if re.fullmatch(r"[0-9]{4}", text):
             date(int(text), 1, 1)
             return Literal(text, datatype=XSD.gYear), "year"
@@ -220,7 +234,7 @@ def generate_rdf(
                 })
             else:
                 predicate = (
-                    THINX.eventDate
+                    SCHEMA.startDate
                     if date_kind == "event"
                     else THINX.interviewDate
                 )
@@ -248,12 +262,50 @@ def generate_rdf(
 
             graph.add((location, RDF.type, DCTERMS.Location))
             graph.add((location, RDFS.label, Literal(place_name)))
+            # Preserve the shared geographical identifier.
             graph.add((event, SCHEMA.location, location))
+
+            # Describe the incident-specific location assertion
+            # using the official HDS CDM location model.
+            assertion = URIRef(
+                base + "location-assertion/"
+                + stable_id("location-assertion", event_key)
+            )
+
+            graph.add((
+                assertion, RDF.type, HDS.LocationAssertion
+            ))
+
+            graph.add((
+                assertion, RDFS.label, Literal(place_name)
+            ))
+
+            graph.add((
+                assertion,
+                HDS.locationType,
+                HDS.incidentLocation,
+            ))
+
+            graph.add((
+                assertion,
+                HDS.standardisedLocation,
+                Literal(str(location), datatype=XSD.string),
+            ))
+
+            graph.add((
+                assertion,
+                HDS.associatedEventOrStage,
+                event,
+            ))
+
+            graph.add((
+                event, HDS.hasLocation, assertion
+            ))
 
         # Trafficker names, aliases and source IDs are encrypted.
         actor_fields = [
             ("Agent.name", FOAF.name),
-            ("Agent.alias", THINX.alias),
+            ("Agent.alias", HDS.alias),
             ("Agent.id", THINX.traffickerRaw),
         ]
 
@@ -286,6 +338,14 @@ def generate_rdf(
 
             graph.add((actor, RDF.type, PROV.Agent))
             graph.add((actor, RDF.type, THINX.Trafficker))
+            graph.add((actor, RDF.type, HDS.Actor))
+            graph.add((actor, RDF.type, HDS.Person))
+
+            graph.add((
+                actor,
+                HDS.sensitivity,
+                HDS.SensitiveDataInstance,
+            ))
             graph.add((actor, HDS.actorType, Literal("trafficker")))
             graph.add((actor, predicate, protected_literal(value)))
             graph.add((event, HDS.involves, actor))

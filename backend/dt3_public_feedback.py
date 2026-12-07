@@ -1,4 +1,4 @@
-﻿"""Safe researcher-facing feedback for semantic validation."""
+"""Safe researcher-facing feedback for semantic validation."""
 
 THINX = "https://thinx.example/ns#"
 
@@ -100,6 +100,7 @@ for property_name in ("startDate", "endDate"):
 for property_uri in (
     FOAF + "name",
     THINX + "alias",
+    HDS + "alias",
     THINX + "traffickerRaw",
     THINX + "interviewLocation",
     THINX + "interviewLocationRaw",

@@ -162,3 +162,9 @@ schema:startDate thinx:sensitivityLevel thinx:NotPersonal .
 schema:location thinx:sensitivityLevel thinx:NotPersonal .
 hds:countryCode thinx:sensitivityLevel thinx:NotPersonal .
 thinx:ransom thinx:sensitivityLevel thinx:NotPersonal .
+
+# Compatibility with the proposed shared HDS actor model.
+hds:alias
+    thinx:personalDataCategory pd:Name, pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .

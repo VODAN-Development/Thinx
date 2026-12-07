@@ -633,7 +633,7 @@ def test_live_allegrograph_ingestion(
     PREFIX schema: <http://schema.org/>
     PREFIX thinx: <https://thinx.example/ns#>
 
-    SELECT ?version ?incident ?actor ?place ?participant
+    SELECT ?version ?incident ?actor ?place ?participant ?assertion ?standardised
     WHERE {
         VALUES ?version {
             <https://example.test/dataset/version/1>
@@ -644,7 +644,15 @@ def test_live_allegrograph_ingestion(
             ?incident a hds:Incident ;
                 hds:involves ?actor ;
                 schema:location ?place ;
+                hds:hasLocation ?assertion ;
                 thinx:interviewee ?participant .
+
+            ?assertion a hds:LocationAssertion ;
+                hds:locationType hds:incidentLocation ;
+                hds:associatedEventOrStage ?incident ;
+                hds:standardisedLocation ?standardised .
+
+            FILTER (STR(?place) = STR(?standardised))
         }
     }
     """
@@ -676,6 +684,8 @@ def test_live_allegrograph_ingestion(
             "actor",
             "place",
             "participant",
+            "assertion",
+            "standardised",
         )
     }
 
@@ -685,7 +695,165 @@ def test_live_allegrograph_ingestion(
         "actor": 1,
         "place": 1,
         "participant": 2,
+        "assertion": 2,
+        "standardised": 1,
     }
+
+    # Verify the shared HDS actor and temporal model
+    # directly in the uploaded named graphs.
+    alignment_query = """
+    PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#>
+    PREFIX schema: <http://schema.org/>
+    PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+    SELECT ?version ?actor ?date
+    WHERE {
+        VALUES ?version {
+            <https://example.test/dataset/version/1>
+            <https://example.test/dataset-B/version/1>
+        }
+
+        GRAPH ?version {
+            ?incident a hds:Incident ;
+                hds:involves ?actor ;
+                schema:startDate ?date .
+
+            ?actor a hds:Actor, hds:Person ;
+                hds:sensitivity hds:SensitiveDataInstance .
+
+            FILTER (DATATYPE(?date) = xsd:gYear)
+        }
+
+        BIND(
+            IRI(CONCAT(STR(?version), "/restricted"))
+            AS ?restricted
+        )
+
+        GRAPH ?restricted {
+            ?actor hds:alias ?ciphertext .
+            FILTER (STRSTARTS(STR(?ciphertext), "enc:v1:"))
+        }
+
+        FILTER NOT EXISTS {
+            GRAPH ?version {
+                ?actor hds:alias ?exposedAlias .
+            }
+        }
+    }
+    """
+
+    alignment_response = request(
+        "GET",
+        params={"query": alignment_query},
+        headers={
+            "Accept": "application/sparql-results+json"
+        },
+    )
+
+    assert alignment_response.status_code == 200
+
+    aligned_rows = alignment_response.json()[
+        "results"
+    ]["bindings"]
+
+    assert len(aligned_rows) == 2
+
+    assert {
+        row["version"]["value"]
+        for row in aligned_rows
+    } == {VERSION, second_version}
+
+    assert {
+        row["date"]["value"]
+        for row in aligned_rows
+    } == {"2024", "2025"}
+
+    assert len({
+        row["actor"]["value"]
+        for row in aligned_rows
+    }) == 1
+
+    print("\n===== HDS ALIGNMENT LIVE EVIDENCE =====")
+
+    print(json.dumps({
+        "shared_actor_model": "PASS",
+        "shared_date_property": "PASS",
+        "encrypted_alias_restricted": True,
+        "distinct_versions": 2,
+        "distinct_actors": 1,
+        "matching_incidents": len(aligned_rows),
+    }, indent=2))
+
+    # Search by a server-side HMAC identifier rather than
+    # comparing encrypted aliases or sending plaintext.
+    from data_protection import stable_id
+
+    search_evidence = []
+
+    for search_value, expected_count in [
+        ("MockAlias", 2),
+        (" mockalias ", 2),
+        ("DifferentSyntheticAlias", 0),
+    ]:
+        actor_uri = URIRef(
+            w["manifest"]["base_uri"].rstrip("/")
+            + "/actor/"
+            + stable_id("actor", search_value)
+        )
+
+        search_query = cross_query.replace(
+            "WHERE {",
+            "WHERE {\n        VALUES ?actor { "
+            + actor_uri.n3()
+            + " }",
+            1,
+        )
+
+        assert search_value.strip().casefold() not in (
+            search_query.casefold()
+        )
+
+        search_response = request(
+            "GET",
+            params={"query": search_query},
+            headers={
+                "Accept": "application/sparql-results+json"
+            },
+        )
+
+        assert search_response.status_code == 200
+
+        matches = search_response.json()[
+            "results"
+        ]["bindings"]
+
+        assert len(matches) == expected_count
+
+        if expected_count:
+            assert {
+                row["version"]["value"]
+                for row in matches
+            } == {VERSION, second_version}
+
+            assert {
+                row["actor"]["value"]
+                for row in matches
+            } == {str(actor_uri)}
+
+        search_evidence.append({
+            "expected_matches": expected_count,
+            "actual_matches": len(matches),
+            "plaintext_in_sparql": False,
+        })
+
+    print("\n===== HMAC ACTOR SEARCH EVIDENCE =====")
+
+    print(json.dumps({
+        "synthetic_only": True,
+        "search_method": "server-side HMAC exact match",
+        "dataset_scope": "two explicit version graphs",
+        "cases": search_evidence,
+    }, indent=2))
 
     final_size_response = request("GET", "/size")
 
@@ -823,3 +991,138 @@ def test_api_returns_safe_success_report(ingestion):
     assert "technical_error" not in report
     assert "target_coverage" not in report
     assert "required_target_coverage" not in report
+
+
+def test_mixed_date_column_preserves_datatypes(ingestion):
+    from collections import Counter
+    from datetime import datetime
+    from openpyxl import Workbook
+    from rdflib import Literal
+    from rdflib.namespace import XSD
+    from thinx_semantic_profile import HDS, SCHEMA
+
+    w = ingestion
+
+    # Create one independently approved synthetic workbook
+    # containing different date precisions in the same column.
+    workbook = Workbook()
+    sheet = workbook.active
+
+    sheet.append(w["payload"]["columns"])
+
+    values = [
+        "2024",
+        "2024-03",
+        "2024-03-15",
+        datetime(2024, 3, 15, 14, 30, 0),
+        "2024-03-15T16:45:00Z",
+    ]
+
+    for index, value in enumerate(values, start=1):
+        sheet.append([
+            value,
+            "MockTown",
+            "MockAlias",
+            f"P{index:03d}",
+            500,
+        ])
+
+    workbook.save(w["path"])
+    workbook.close()
+
+    source_hash = hashlib.sha256(
+        w["path"].read_bytes()
+    ).hexdigest()
+
+    record_id = applied_record_id(w)
+
+    w["ingestion_payload"]["decision_record_id"] = (
+        record_id
+    )
+
+    w["manifest"]["source_sha256"] = source_hash
+
+    w["manifest_path"].write_text(
+        json.dumps(w["manifest"])
+    )
+
+    response = ingest(w)
+
+    assert response.status_code == 200, response.get_json()
+
+    result = response.get_json()["result"]
+
+    assert result["processed_rows"] == 5
+    assert result["validation_report"]["can_upload"]
+    assert len(w["upload_calls"]) == 1
+
+    dataset = Dataset()
+
+    dataset.parse(
+        data=w["upload_calls"][0],
+        format="nquads",
+    )
+
+    graph = dataset.graph(URIRef(VERSION))
+
+    events = set(graph.subjects(RDF.type, HDS.Incident))
+
+    assert len(events) == 5
+
+    dates = []
+
+    for event in events:
+        event_dates = list(
+            graph.objects(event, SCHEMA.startDate)
+        )
+
+        assert len(event_dates) == 1
+        assert graph.value(event, THINX.rawDate) is None
+        assert graph.value(event, THINX.eventDate) is None
+
+        dates.extend(event_dates)
+
+    counts = Counter(value.datatype for value in dates)
+
+    assert counts == {
+        XSD.gYear: 1,
+        XSD.gYearMonth: 1,
+        XSD.date: 1,
+        XSD.dateTime: 2,
+    }
+
+    assert Literal(
+        "2024", datatype=XSD.gYear
+    ) in dates
+
+    assert Literal(
+        "2024-03", datatype=XSD.gYearMonth
+    ) in dates
+
+    assert Literal(
+        "2024-03-15", datatype=XSD.date
+    ) in dates
+
+    assert Literal(
+        datetime(2024, 3, 15, 14, 30, 0),
+        datatype=XSD.dateTime,
+    ) in dates
+
+    assert Literal(
+        "2024-03-15T16:45:00Z",
+        datatype=XSD.dateTime,
+    ) in dates
+
+    print("\n===== MIXED DATE COLUMN EVIDENCE =====")
+
+    print(json.dumps({
+        "source_column": "date",
+        "processed_rows": len(events),
+        "datatype_counts": {
+            str(key): value
+            for key, value in counts.items()
+        },
+        "original_precision_preserved": True,
+        "researcher_approved": True,
+        "validation_passed": True,
+    }, indent=2))

@@ -48,7 +48,7 @@ def valid_graph(semantic_profile):
 
     graph.add((
         EVENT,
-        THINX.eventDate,
+        SCHEMA.startDate,
         Literal("2024", datatype=XSD.gYear),
     ))
 
@@ -59,6 +59,8 @@ def valid_graph(semantic_profile):
 
     graph.add((ACTOR, RDF.type, PROV.Agent))
     graph.add((ACTOR, RDF.type, THINX.Trafficker))
+    graph.add((ACTOR, RDF.type, HDS.Actor))
+    graph.add((ACTOR, RDF.type, HDS.Person))
 
     graph.add((
         ACTOR, HDS.actorType, Literal("trafficker")
@@ -67,6 +69,24 @@ def valid_graph(semantic_profile):
     graph.add((EVENT, SCHEMA.location, PLACE))
     graph.add((PLACE, RDF.type, DCTERMS.Location))
     graph.add((PLACE, RDFS.label, Literal("MockTown")))
+
+    assertion = URIRef(BASE + "location-assertion/1")
+
+    graph.add((assertion, RDF.type, HDS.LocationAssertion))
+    graph.add((assertion, RDFS.label, Literal("MockTown")))
+    graph.add((assertion, HDS.locationType, HDS.incidentLocation))
+
+    graph.add((
+        assertion,
+        HDS.standardisedLocation,
+        Literal(str(PLACE), datatype=XSD.string),
+    ))
+
+    graph.add((
+        assertion, HDS.associatedEventOrStage, EVENT
+    ))
+
+    graph.add((EVENT, HDS.hasLocation, assertion))
 
     graph.add((EVENT, DCTERMS.isPartOf, VERSION))
 
@@ -143,7 +163,7 @@ def test_year_only_date_passes_combined_profile(
     ).read_bytes()
 
 
-def test_official_datetime_rule_remains_enforced(
+def test_shared_date_rule_rejects_invalid_string(
     valid_graph, semantic_profile, tmp_path
 ):
     _, profile = semantic_profile
@@ -152,7 +172,7 @@ def test_official_datetime_rule_remains_enforced(
     valid_graph.add((
         EVENT,
         SCHEMA.startDate,
-        Literal("2024", datatype=XSD.gYear),
+        Literal("not a valid date", datatype=XSD.string),
     ))
 
     with pytest.raises(DT3UploadBlocked):
@@ -311,7 +331,7 @@ def test_sensitive_values_are_encrypted(generated_input):
         graph.subjects(RDF.type, THINX.Trafficker)
     )
 
-    ciphertext = str(graph.value(actor, THINX.alias))
+    ciphertext = str(graph.value(actor, HDS.alias))
 
     assert ciphertext.startswith("enc:v1:gAAAA")
     assert decrypt_value(ciphertext) == "SyntheticActor987"
@@ -441,14 +461,14 @@ def test_sensitive_triples_are_in_restricted_graph(
         graph.subjects(RDF.type, THINX.Trafficker)
     )
 
-    ciphertext = graph.value(actor, THINX.alias)
+    ciphertext = graph.value(actor, HDS.alias)
 
     assert (
-        actor, THINX.alias, ciphertext
+        actor, HDS.alias, ciphertext
     ) in dataset.graph(restricted)
 
     assert (
-        actor, THINX.alias, ciphertext
+        actor, HDS.alias, ciphertext
     ) not in dataset.graph(VERSION)
 
 
@@ -615,5 +635,319 @@ def test_invalid_consent_blocks_named_graph_upload(
             calls.append,
             version_uri=str(VERSION),
         )
+
+    assert not calls
+
+
+def test_official_location_assertion_generated(generated_input):
+    graph = generate_for_test(generated_input)["graph"]
+
+    event = next(graph.subjects(RDF.type, HDS.Incident))
+    place = graph.value(event, SCHEMA.location)
+    assertion = graph.value(event, HDS.hasLocation)
+
+    assert assertion is not None
+    assert assertion != place
+
+    assert (
+        assertion, RDF.type, HDS.LocationAssertion
+    ) in graph
+
+    assert (
+        assertion, HDS.locationType, HDS.incidentLocation
+    ) in graph
+
+    assert (
+        assertion,
+        HDS.standardisedLocation,
+        Literal(str(place), datatype=XSD.string),
+    ) in graph
+
+    assert (
+        assertion, HDS.associatedEventOrStage, event
+    ) in graph
+
+
+def test_location_assertions_share_geographical_identifier(
+    generated_input,
+):
+    approved, _, _, _ = generated_input
+
+    second_row = dict(approved["rows"][0])
+    second_row["Location.name"] = " mocktown "
+    approved["rows"].append(second_row)
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    events = set(graph.subjects(RDF.type, HDS.Incident))
+
+    assert len(events) == 2
+
+    places = {
+        graph.value(event, SCHEMA.location)
+        for event in events
+    }
+
+    assertions = {
+        graph.value(event, HDS.hasLocation)
+        for event in events
+    }
+
+    assert len(places) == 1
+    assert len(assertions) == 2
+    assert None not in assertions
+
+    shared_place = next(iter(places))
+
+    for assertion in assertions:
+        assert graph.value(
+            assertion, HDS.standardisedLocation
+        ) == Literal(
+            str(shared_place), datatype=XSD.string
+        )
+
+
+def test_location_precision_and_status_not_invented(
+    generated_input,
+):
+    graph = generate_for_test(generated_input)["graph"]
+
+    assertion = next(
+        graph.subjects(RDF.type, HDS.LocationAssertion)
+    )
+
+    assert graph.value(
+        assertion, HDS.locationPrecision
+    ) is None
+
+    assert graph.value(
+        assertion, HDS.locationStatus
+    ) is None
+
+
+def test_missing_location_role_blocks_upload(
+    generated_input, tmp_path
+):
+    graph = generate_for_test(generated_input)["graph"]
+
+    _, _, profile, _ = generated_input
+
+    assertion = next(
+        graph.subjects(RDF.type, HDS.LocationAssertion)
+    )
+
+    graph.remove((assertion, HDS.locationType, None))
+
+    calls = []
+
+    with pytest.raises(DT3UploadBlocked):
+        assess(graph, profile, tmp_path, calls)
+
+    assert not calls
+
+
+def test_missing_location_assertion_blocks_upload(
+    generated_input, tmp_path
+):
+    graph = generate_for_test(generated_input)["graph"]
+
+    _, _, profile, _ = generated_input
+
+    for assertion in list(
+        graph.subjects(RDF.type, HDS.LocationAssertion)
+    ):
+        graph.remove((None, HDS.hasLocation, assertion))
+        graph.remove((assertion, None, None))
+
+    calls = []
+
+    with pytest.raises(DT3UploadBlocked):
+        assess(graph, profile, tmp_path, calls)
+
+    assert not calls
+
+
+def test_hds_alias_is_classified_as_highly_sensitive():
+    from thinx_named_graph_pipeline import load_classification
+
+    rules = load_classification()
+
+    assert rules.is_highly_sensitive(HDS.alias)
+    assert rules.must_be_encrypted(HDS.alias)
+
+
+def test_encrypted_hds_alias_is_restricted(generated_input):
+    from data_protection import decrypt_value
+    from sensitivity import Classification
+    from thinx_named_graph_pipeline import validated_named_graph_upload
+    from rdflib import Dataset
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    actor = next(
+        graph.subjects(RDF.type, THINX.Trafficker)
+    )
+
+    ciphertext = graph.value(actor, HDS.alias)
+
+
+
+    _, _, profile, _ = generated_input
+
+    calls = []
+
+    def upload(payload):
+        calls.append(payload)
+        return {"success": True}
+
+    result = validated_named_graph_upload(
+        graph,
+        profile,
+        upload,
+        version_uri=str(VERSION),
+    )
+
+    assert result["validation_report"]["can_upload"]
+    assert len(calls) == 1
+
+    dataset = Dataset()
+    dataset.parse(data=calls[0], format="nquads")
+
+    restricted = Classification.restricted_graph(VERSION)
+
+    assert (
+        actor, HDS.alias, ciphertext
+    ) in dataset.graph(restricted)
+
+    assert (
+        actor, HDS.alias, ciphertext
+    ) not in dataset.graph(VERSION)
+
+    assert decrypt_value(str(ciphertext)) == "SyntheticActor987"
+    assert b"SyntheticActor987" not in calls[0]
+
+
+def test_plaintext_hds_alias_is_blocked(
+    generated_input, tmp_path
+):
+    from thinx_named_graph_pipeline import validated_named_graph_upload
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    actor = next(
+        graph.subjects(RDF.type, THINX.Trafficker)
+    )
+
+    graph.add((
+        actor, HDS.alias, Literal("Synthetic plaintext alias")
+    ))
+
+    _, _, profile, _ = generated_input
+
+    calls = []
+
+    with pytest.raises(
+        ValueError, match="Unprotected sensitive"
+    ):
+        validated_named_graph_upload(
+            graph,
+            profile,
+            calls.append,
+            version_uri=str(VERSION),
+        )
+
+    assert not calls
+
+    # Independently verify the SHACL protection layer.
+    with pytest.raises(DT3UploadBlocked):
+        assess(graph, profile, tmp_path, calls)
+
+    assert not calls
+
+
+def test_hds_alias_feedback_does_not_expose_values():
+    import json
+    from dt3_public_feedback import public_validation_report
+
+    report = public_validation_report({
+        "can_upload": False,
+        "issues": [{
+            "severity": "Violation",
+            "property_uri": str(HDS.alias),
+            "value": "PRIVATE_ALIAS_SENTINEL",
+            "message": "PRIVATE_MESSAGE_SENTINEL",
+        }],
+    })
+
+    assert report["status"] == "blocked"
+    assert report["issues"][0]["code"] == "PROTECTION_INVALID"
+    assert "PRIVATE_" not in json.dumps(report)
+
+
+def test_generated_actor_uses_shared_hds_model(generated_input):
+    graph = generate_for_test(generated_input)["graph"]
+
+    actor = next(
+        graph.subjects(RDF.type, THINX.Trafficker)
+    )
+
+    assert (actor, RDF.type, HDS.Actor) in graph
+    assert (actor, RDF.type, HDS.Person) in graph
+    assert (actor, RDF.type, PROV.Agent) in graph
+
+    assert (
+        actor,
+        HDS.sensitivity,
+        HDS.SensitiveDataInstance,
+    ) in graph
+
+    assert graph.value(
+        actor, HDS.alias
+    ) is not None
+
+    assert graph.value(
+        actor, THINX.alias
+    ) is None
+
+
+def test_generated_incident_uses_shared_date_property(
+    generated_input,
+):
+    graph = generate_for_test(generated_input)["graph"]
+
+    event = next(
+        graph.subjects(RDF.type, HDS.Incident)
+    )
+
+    assert graph.value(
+        event, SCHEMA.startDate
+    ) == Literal("2024", datatype=XSD.gYear)
+
+    assert graph.value(
+        event, THINX.eventDate
+    ) is None
+
+    assert graph.value(
+        event, THINX.datePrecision
+    ) == Literal("year")
+
+
+def test_missing_shared_actor_type_blocks_upload(
+    generated_input, tmp_path
+):
+    graph = generate_for_test(generated_input)["graph"]
+
+    _, _, profile, _ = generated_input
+
+    actor = next(
+        graph.subjects(RDF.type, THINX.Trafficker)
+    )
+
+    graph.remove((actor, RDF.type, HDS.Actor))
+
+    calls = []
+
+    with pytest.raises(DT3UploadBlocked):
+        assess(graph, profile, tmp_path, calls)
 
     assert not calls
