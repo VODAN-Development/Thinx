@@ -830,7 +830,7 @@ def activate_connection(connection_id):
 def get_active_connection():
     """Get the currently active connection"""
     try:
-        active_connection = connection_manager.get_active_connection()
+        active_connection = chosen_connection(None)
         
         if not active_connection:
             return jsonify({
@@ -884,10 +884,7 @@ def execute_query():
             }), 400
         
         # Get connection (use specified or active)
-        if connection_id:
-            connection = connection_manager.get_connection(connection_id)
-        else:
-            connection = connection_manager.get_active_connection()
+        connection = chosen_connection(connection_id)
         
         if not connection:
             return jsonify({
@@ -927,10 +924,7 @@ def get_data():
         offset = request.args.get('offset', 0, type=int)
         
         # Get connection
-        if connection_id:
-            connection = connection_manager.get_connection(connection_id)
-        else:
-            connection = connection_manager.get_active_connection()
+        connection = chosen_connection(connection_id)
         
         if not connection:
             return jsonify({
@@ -997,10 +991,7 @@ def get_statistics():
         connection_id = request.args.get('connection_id')
         
         # Get connection
-        if connection_id:
-            connection = connection_manager.get_connection(connection_id)
-        else:
-            connection = connection_manager.get_active_connection()
+        connection = chosen_connection(connection_id)
         
         if not connection:
             return jsonify({
