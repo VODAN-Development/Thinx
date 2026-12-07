@@ -426,8 +426,9 @@ def test_live_allegrograph_ingestion(
     assert response.status_code == 200
     assert int(response.text.strip()) == total
 
-    # Dataset B: independent source, approval and version.
-    from openpyxl import load_workbook
+    # Dataset B: independently labelled source and approval.
+    from openpyxl import Workbook
+    from dt2_pipeline_input import load_approved_pipeline_input
     import dt2_mapping_record
 
     first_record_id = w["ingestion_payload"]["decision_record_id"]
@@ -439,30 +440,30 @@ def test_live_allegrograph_ingestion(
         ).read_text(encoding="utf-8")
     )
 
-    reverse_mapping = {
-        target: source
-        for source, target in first_record["mapping"].items()
-    }
+    columns_a = list(w["payload"]["columns"])
 
-    workbook = load_workbook(w["path"])
+    columns_b = [
+        "incident_year",
+        "event_location",
+        "trafficker_alias",
+        "interview_number",
+        "ransom_paid",
+    ]
+
+    assert not set(columns_a).intersection(columns_b)
+
+    # Create an independently labelled synthetic workbook.
+    workbook = Workbook()
     sheet = workbook.active
 
-    # Restore original source column names and create
-    # a different synthetic dataset.
-    for cell in sheet[1]:
-        target = cell.value
-
-        if target == "TraffickingEvent.date":
-            sheet.cell(2, cell.column).value = "2025"
-
-        elif target == "Agent.alias":
-            sheet.cell(2, cell.column).value = " mockalias "
-
-        elif target == "Ransom.amount":
-            sheet.cell(2, cell.column).value = 750
-
-        if target in reverse_mapping:
-            cell.value = reverse_mapping[target]
+    sheet.append(columns_b)
+    sheet.append([
+        "2025",
+        "MockTown",
+        " mockalias ",
+        "P001",
+        750,
+    ])
 
     workbook.save(w["path"])
     workbook.close()
@@ -473,9 +474,114 @@ def test_live_allegrograph_ingestion(
 
     assert second_hash != result["source_sha256"]
 
+    # Explicit researcher decisions for the new source labels.
+    w["payload"]["columns"] = columns_b
+
+    w["payload"]["mandatory_decisions"] = {
+        "incident_date": {
+            "source": "incident_year",
+            "target": "TraffickingEvent.date",
+        },
+        "incident_location": {
+            "source": "event_location",
+            "target": "Location.name",
+        },
+        "trafficker": {
+            "source": "trafficker_alias",
+            "target": "Agent.alias",
+        },
+        "interviewee_number": {
+            "source": "interview_number",
+            "target": "Interviewee.id",
+        },
+    }
+
+    class DatasetBMockMapper:
+        def is_available(self):
+            return True
+
+        def suggest_mapping(
+            self, columns, schema, model=None
+        ):
+            assert columns == ["ransom_paid"]
+
+            w["calls"].append({
+                "columns": columns,
+                "schema": schema,
+            })
+
+            return {
+                "mapping": {
+                    "ransom_paid": "Ransom.amount",
+                },
+                "transformations": {},
+            }
+
+    monkeypatch.setattr(
+        w["module"],
+        "SmartMapper",
+        DatasetBMockMapper,
+    )
+
     second_record_id = applied_record_id(w)
 
     assert second_record_id != first_record_id
+
+    second_record = json.loads(
+        (
+            dt2_mapping_record.RUNS_DIR
+            / f"{second_record_id}.json"
+        ).read_text(encoding="utf-8")
+    )
+
+    expected_mapping = {
+        "incident_year": "TraffickingEvent.date",
+        "event_location": "Location.name",
+        "trafficker_alias": "Agent.alias",
+        "interview_number": "Interviewee.id",
+        "ransom_paid": "Ransom.amount",
+    }
+
+    assert second_record["mapping"] == expected_mapping
+
+    assert second_record["researcher_approved"] is True
+
+    assert set(first_record["mapping"].values()) == set(
+        second_record["mapping"].values()
+    )
+
+    assert second_record["approval_context"][
+        "source_sha256"
+    ] == second_hash
+
+    approved_b = load_approved_pipeline_input(
+        w["workspace"],
+        second_record_id,
+        w["researcher_id"],
+    )
+
+    assert approved_b["rows"] == [{
+        "TraffickingEvent.date": "2025",
+        "Location.name": "MockTown",
+        "Agent.alias": " mockalias ",
+        "Interviewee.id": "P001",
+        "Ransom.amount": 750,
+    }]
+
+    assert w["calls"][-1]["columns"] == ["ransom_paid"]
+
+    print("\n===== D-T2 MAPPING ACCEPTANCE EVIDENCE =====")
+
+    print(json.dumps({
+        "dataset_a_columns": columns_a,
+        "dataset_b_columns": columns_b,
+        "dataset_a_mapping": first_record["mapping"],
+        "dataset_b_mapping": second_record["mapping"],
+        "same_semantic_targets": True,
+        "independent_approval_records": True,
+        "approved_values_preserved": True,
+        "ai_received_only_remaining_columns": True,
+    }, indent=2))
 
     second_version = (
         "https://example.test/dataset-B/version/1"
@@ -625,3 +731,95 @@ def test_live_allegrograph_ingestion(
         "actor_uri": rows[0]["actor"]["value"],
         "duplicate_upload_status": duplicate.status_code,
     }, indent=2))
+
+
+def test_api_returns_safe_consent_feedback(ingestion):
+    w = ingestion
+
+    graph = Graph().parse(
+        w["metadata_path"], format="turtle"
+    )
+
+    graph.remove((
+        URIRef(VERSION),
+        THINX.underConsent,
+        None,
+    ))
+
+    graph.serialize(
+        destination=w["metadata_path"],
+        format="turtle",
+    )
+
+    response = ingest(w)
+
+    assert response.status_code == 422
+    assert not w["upload_calls"]
+
+    report = response.get_json()["validation_report"]
+
+    assert report["can_upload"] is False
+    assert report["status"] == "blocked"
+
+    assert any(
+        issue["code"] == "CONSENT_INVALID"
+        for issue in report["issues"]
+    )
+
+    assert "technical_error" not in report
+
+    for issue in report["issues"]:
+        assert "value" not in issue
+        assert "record" not in issue
+        assert "property_uri" not in issue
+
+
+def test_api_returns_safe_purpose_warning(ingestion):
+    w = ingestion
+
+    graph = Graph().parse(
+        w["metadata_path"], format="turtle"
+    )
+
+    graph.remove((
+        URIRef(VERSION),
+        DPV.hasPurpose,
+        None,
+    ))
+
+    graph.serialize(
+        destination=w["metadata_path"],
+        format="turtle",
+    )
+
+    response = ingest(w)
+
+    assert response.status_code == 200, response.get_json()
+    assert len(w["upload_calls"]) == 1
+
+    report = response.get_json()["result"]["validation_report"]
+
+    assert report["status"] == "passed_with_warnings"
+    assert report["can_upload"] is True
+
+    assert any(
+        issue["code"] == "PURPOSE_REVIEW"
+        for issue in report["issues"]
+    )
+
+
+def test_api_returns_safe_success_report(ingestion):
+    w = ingestion
+
+    response = ingest(w)
+
+    assert response.status_code == 200
+
+    report = response.get_json()["result"]["validation_report"]
+
+    assert report["can_upload"] is True
+    assert report["counts"]["Violation"] == 0
+
+    assert "technical_error" not in report
+    assert "target_coverage" not in report
+    assert "required_target_coverage" not in report

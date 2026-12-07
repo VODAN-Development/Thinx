@@ -1398,6 +1398,7 @@ def push_to_allegrograph():
     )
 
     from dt3_preupload_flow import DT3UploadBlocked
+    from dt3_public_feedback import public_validation_report
 
     data = request.get_json(silent=True)
 
@@ -1470,6 +1471,10 @@ def push_to_allegrograph():
                 "Upload verification failed."
             )
 
+        result["validation_report"] = public_validation_report(
+            result["validation_report"]
+        )
+
         return jsonify({
             "success": True,
             "message": "Validated RDF upload verified.",
@@ -1477,10 +1482,13 @@ def push_to_allegrograph():
             "result": result,
         }), 200
 
-    except DT3UploadBlocked:
+    except DT3UploadBlocked as exc:
         return jsonify({
             "success": False,
             "error": "SHACL validation failed. Upload blocked.",
+            "validation_report": public_validation_report(
+                exc.report
+            ),
         }), 422
 
     except VersionAlreadyExists:
