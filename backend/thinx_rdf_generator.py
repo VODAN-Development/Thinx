@@ -83,6 +83,20 @@ def parse_date(value):
     text = text_value(value).strip()
 
     try:
+        if re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T"
+            r"[0-9]{2}:[0-9]{2}:[0-9]{2}"
+            r"(?:\.[0-9]+)?"
+            r"(?:Z|[+-][0-9]{2}:[0-9]{2})?",
+            text,
+        ):
+            datetime.fromisoformat(
+                text[:-1] + "+00:00"
+                if text.endswith("Z")
+                else text
+            )
+            return Literal(text, datatype=XSD.dateTime), "day"
+
         if re.fullmatch(r"[0-9]{4}", text):
             date(int(text), 1, 1)
             return Literal(text, datatype=XSD.gYear), "year"

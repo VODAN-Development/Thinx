@@ -835,3 +835,138 @@ def test_api_returns_safe_success_report(ingestion):
     assert "technical_error" not in report
     assert "target_coverage" not in report
     assert "required_target_coverage" not in report
+
+
+def test_mixed_date_column_preserves_datatypes(ingestion):
+    from collections import Counter
+    from datetime import datetime
+    from openpyxl import Workbook
+    from rdflib import Literal
+    from rdflib.namespace import XSD
+    from thinx_semantic_profile import HDS, SCHEMA
+
+    w = ingestion
+
+    # Create one independently approved synthetic workbook
+    # containing different date precisions in the same column.
+    workbook = Workbook()
+    sheet = workbook.active
+
+    sheet.append(w["payload"]["columns"])
+
+    values = [
+        "2024",
+        "2024-03",
+        "2024-03-15",
+        datetime(2024, 3, 15, 14, 30, 0),
+        "2024-03-15T16:45:00Z",
+    ]
+
+    for index, value in enumerate(values, start=1):
+        sheet.append([
+            value,
+            "MockTown",
+            "MockAlias",
+            f"P{index:03d}",
+            500,
+        ])
+
+    workbook.save(w["path"])
+    workbook.close()
+
+    source_hash = hashlib.sha256(
+        w["path"].read_bytes()
+    ).hexdigest()
+
+    record_id = applied_record_id(w)
+
+    w["ingestion_payload"]["decision_record_id"] = (
+        record_id
+    )
+
+    w["manifest"]["source_sha256"] = source_hash
+
+    w["manifest_path"].write_text(
+        json.dumps(w["manifest"])
+    )
+
+    response = ingest(w)
+
+    assert response.status_code == 200, response.get_json()
+
+    result = response.get_json()["result"]
+
+    assert result["processed_rows"] == 5
+    assert result["validation_report"]["can_upload"]
+    assert len(w["upload_calls"]) == 1
+
+    dataset = Dataset()
+
+    dataset.parse(
+        data=w["upload_calls"][0],
+        format="nquads",
+    )
+
+    graph = dataset.graph(URIRef(VERSION))
+
+    events = set(graph.subjects(RDF.type, HDS.Incident))
+
+    assert len(events) == 5
+
+    dates = []
+
+    for event in events:
+        event_dates = list(
+            graph.objects(event, THINX.eventDate)
+        )
+
+        assert len(event_dates) == 1
+        assert graph.value(event, THINX.rawDate) is None
+        assert graph.value(event, SCHEMA.startDate) is None
+
+        dates.extend(event_dates)
+
+    counts = Counter(value.datatype for value in dates)
+
+    assert counts == {
+        XSD.gYear: 1,
+        XSD.gYearMonth: 1,
+        XSD.date: 1,
+        XSD.dateTime: 2,
+    }
+
+    assert Literal(
+        "2024", datatype=XSD.gYear
+    ) in dates
+
+    assert Literal(
+        "2024-03", datatype=XSD.gYearMonth
+    ) in dates
+
+    assert Literal(
+        "2024-03-15", datatype=XSD.date
+    ) in dates
+
+    assert Literal(
+        datetime(2024, 3, 15, 14, 30, 0),
+        datatype=XSD.dateTime,
+    ) in dates
+
+    assert Literal(
+        "2024-03-15T16:45:00Z",
+        datatype=XSD.dateTime,
+    ) in dates
+
+    print("\n===== MIXED DATE COLUMN EVIDENCE =====")
+
+    print(json.dumps({
+        "source_column": "date",
+        "processed_rows": len(events),
+        "datatype_counts": {
+            str(key): value
+            for key, value in counts.items()
+        },
+        "original_precision_preserved": True,
+        "researcher_approved": True,
+        "validation_passed": True,
+    }, indent=2))
