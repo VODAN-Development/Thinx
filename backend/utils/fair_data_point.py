@@ -13,7 +13,7 @@ from urllib3.exceptions import InsecureRequestWarning
 class FairDataPointClient:
     """Client for interacting with FAIR Data Point API"""
     
-    def __init__(self, fdp_url: str = "https://fairdp.colo.ba.be", verify_ssl: bool = True):
+    def __init__(self, fdp_url: str = "https://fairdp.eepa.be", verify_ssl: bool = True):
         """
         Initialize FAIR Data Point client
         
@@ -170,8 +170,20 @@ class FairDataPointClient:
             data = response.json()
             
             if isinstance(data, list) and len(data) > 0:
-                dataset_info = data[0]
-                return self._parse_dataset_info(dataset_info, data)
+                # JSON-LD graph nodes have no guaranteed order.
+                # Select the requested DCAT Dataset explicitly.
+                matches = [
+                    node for node in data
+                    if isinstance(node, dict)
+                    and node.get("@id") == dataset_url
+                    and "http://www.w3.org/ns/dcat#Dataset"
+                    in node.get("@type", [])
+                ]
+
+                if len(matches) != 1:
+                    return None
+
+                return self._parse_dataset_info(matches[0], data)
             
             return None
         except Exception as e:
@@ -326,7 +338,7 @@ def get_eepa_catalogs(verify_ssl: bool = True) -> List[Dict]:
     """Get all available catalogs from EEPA FAIR Data Point
     
     Args:
-        verify_ssl: Whether to verify SSL certificates (default: False for compatibility)
+        verify_ssl: Whether to verify SSL certificates (default: True)
     """
     client = FairDataPointClient(verify_ssl=verify_ssl)
     return client.get_catalogs()
@@ -336,7 +348,7 @@ def get_eepa_fdp_info(verify_ssl: bool = True) -> Optional[Dict]:
     """Get EEPA FAIR Data Point metadata
     
     Args:
-        verify_ssl: Whether to verify SSL certificates (default: False for compatibility)
+        verify_ssl: Whether to verify SSL certificates (default: True)
     """
     client = FairDataPointClient(verify_ssl=verify_ssl)
     return client.get_fdp_metadata()

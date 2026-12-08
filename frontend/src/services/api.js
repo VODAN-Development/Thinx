@@ -176,25 +176,16 @@ export default {
     return response.data
   },
 
-  async suggestMapping(columns, model = 'llama3', signal = null) {
-    const config = signal ? { signal } : {}
-    const response = await apiClient.post('/suggest-mapping', { columns, model }, config)
-    return response.data
-  },
-  async applyMapping(
-    mapping,
-    researcherApproved = false,
-    dateKind = 'unknown',
-    interviewDateApproved = false
-  ) {
-    const response = await apiClient.post('/apply-mapping', {
-      mapping,
-      researcher_approved: researcherApproved,
-      date_kind: dateKind,
-      interview_date_approved: interviewDateApproved
-    })
-    return response.data
-  },
+  async suggestMapping(request, signal = null) {
+  const config = signal ? { signal } : {}
+  const response = await apiClient.post('/suggest-mapping', request, config)
+  return response.data
+},
+  async applyMapping(request) {
+  const response = await apiClient.post('/apply-mapping', request)
+  return response.data
+},
+
 
 
   async getDataPreview() {
@@ -237,9 +228,29 @@ export default {
   },
 
   // Push to AllegroGraph
-  async pushToAllegroGraph(connectionId) {
+  async suggestValueReview(connectionId, decisionRecordId) {
+    const response = await apiClient.post('/value-review/suggest', {
+      connection_id: connectionId,
+      decision_record_id: decisionRecordId
+    }, { timeout: 600000 })
+    return response.data
+  },
+
+  async approveValueReview(connectionId, decisionRecordId, reviewId, decisions) {
+    const response = await apiClient.post('/value-review/approve', {
+      connection_id: connectionId,
+      decision_record_id: decisionRecordId,
+      review_id: reviewId,
+      decisions
+    })
+    return response.data
+  },
+
+  async pushToAllegroGraph(connectionId, decisionRecordId, valueDecisionRecordId = null) {
     const response = await apiClient.post('/push-to-allegrograph', {
-      connection_id: connectionId
+      connection_id: connectionId,
+      decision_record_id: decisionRecordId,
+      value_decision_record_id: valueDecisionRecordId
     })
     return response.data
   },

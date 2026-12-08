@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Thinx platform integrates with the **EEPA FAIR Data Point** (https://fairdp.colo.ba.be), allowing researchers to discover and access sensitive refugee and human trafficking research datasets through a FAIR (Findable, Accessible, Interoperable, Reusable) data infrastructure.
+The Thinx platform integrates with the **EEPA FAIR Data Point** (https://fairdp.eepa.be), allowing researchers to discover and access sensitive refugee and human trafficking research datasets through a FAIR (Findable, Accessible, Interoperable, Reusable) data infrastructure.
 
 ## What is a FAIR Data Point
 
@@ -50,7 +50,7 @@ Data is well-described and can be used in different contexts:
 The EEPA FAIR Data Point contains multiple data catalogs. Researchers can browse these catalogs to discover datasets before requesting access.
 
 **Access the FDP:**
-- URL: https://fairdp.colo.ba.be
+- URL: https://fairdp.eepa.be
 - Browse catalogs and datasets through web interface
 - View metadata without requiring authentication
 
@@ -134,7 +134,7 @@ Thinx implements **FAIR-OLR** (FAIR - Ontology-based Layered Routing) principles
 
 ### Step 1: Discover Dataset
 
-1. Visit EEPA FAIR Data Point: https://fairdp.colo.ba.be
+1. Visit EEPA FAIR Data Point: https://fairdp.eepa.be
 2. Browse catalogs
 3. Find dataset of interest
 4. Review metadata and access conditions
@@ -176,7 +176,7 @@ Thinx implements **FAIR-OLR** (FAIR - Ontology-based Layered Routing) principles
 ### Fetch FDP Metadata
 
 ```http
-GET /api/fair-metadata?url=https://fairdp.colo.ba.be/catalog/dataset-id
+GET /api/fair-metadata?url=https://fairdp.eepa.be/catalog/dataset-id
 ```
 
 **Response:**
@@ -292,7 +292,7 @@ Thinx follows these standards:
 
 **Solutions**:
 - Check internet connection
-- Verify URL is correct: https://fairdp.colo.ba.be
+- Verify URL is correct: https://fairdp.eepa.be
 - Try accessing from different network
 - Contact FDP administrator
 
@@ -319,7 +319,7 @@ Thinx follows these standards:
 ## References
 
 - **FAIR Principles**: https://www.go-fair.org/fair-principles/
-- **EEPA FAIR Data Point**: https://fairdp.colo.ba.be
+- **EEPA FAIR Data Point**: https://fairdp.eepa.be
 - **DCAT Vocabulary**: https://www.w3.org/TR/vocab-dcat-2/
 - **RDF Primer**: https://www.w3.org/TR/rdf11-primer/
 - **SPARQL Query Language**: https://www.w3.org/TR/sparql11-query/

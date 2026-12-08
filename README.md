@@ -1,851 +1,596 @@
-# Thinx: Human Trafficking Research Platform
+# THINX — Human Trafficking Research Platform
 
-**Project:** Thinx  
-**Course:** Data Science in Practice (Leiden University)
+**Data Science in Practice · Leiden University · FieldLab 2026**
 
-## Documentation Guide
+THINX supports humanitarian and social-science research by converting researcher-coded spreadsheets into machine-actionable RDF, using a shared Humanitarian Data Space (HDS) Common Data Model (CDM). The platform combines researcher-controlled mapping, local AI suggestions, semantic validation, AllegroGraph storage and SPARQL querying.
 
-**Quick Navigation:**
+**Integration snapshot (8 December 2026):** D-T1–D-T4, researcher-approved column mapping, individual value review and semantic ingestion have been verified with synthetic data on `Doruk-DT-integration` (tested implementation commit `b163ce7`). The HDS Thinx extension is pinned to candidate commit `a43b22cb8adb5b7d7dd87fa93d6d86fa91df8a7a`, pending upstream approval. Live local AI, AllegroGraph ingestion, dataset revision preservation and EEPA FDP metadata discovery have been verified. Production deployment, remaining ETL fields, incident detail improvements and real EEPA data ingestion remain pending. See [E2E verification](docs/E2E_VERIFICATION.md) for evidence and scope. This README does not certify production readiness.
 
-| User Type | Documentation |
-|-----------|---------------|
-| New User | [QUICK_START.md](QUICK_START.md) - Installation and setup |
-| Researcher | [USER_GUIDE.md](USER_GUIDE.md) - Complete user guide |
-| Administrator | [ADMIN_GUIDE.md](ADMIN_GUIDE.md) - Deployment and management |
-| Support | [FAQ.md](FAQ.md) - Common questions |
+## Contents
 
-**Additional Documentation:**
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - System design and components
-- [docs/AI_MAPPER.md](docs/AI_MAPPER.md) - AI Smart Mapper setup and usage
-- [docs/](docs/) - Complete technical documentation
-- `check-setup.ps1` / `check-setup.sh` - System prerequisites validation
-
----
-
-## Table of Contents
-
-- [Introduction](#introduction)
-- [Quick Start](#quick-start)
-- [User Guide](#user-guide)
-- [AI Smart Mapper](#ai-smart-mapper)
-- [Developer Guide](#developer-guide)
+- [Deployment](#deployment)
+- [Researcher workflow](#researcher-workflow)
+- [Querying data](#querying-data)
+- [Semantic architecture](#semantic-architecture)
+- [Ontology inventory](#ontology-inventory)
+- [Security](#security)
+- [Verification](#verification)
+- [Known limitations](#known-limitations)
 - [Troubleshooting](#troubleshooting)
-- [Project Background](#project-background)
-- [License](#license)
 
----
+## Deployment
 
-## Introduction
+### 1. Prerequisites
 
-Thinx is a research platform designed to help social scientists and humanitarian researchers analyze human trafficking data without programming skills. Built at Leiden University, this tool enables exploration of interview data, visualization of patterns, and generation of insights about refugee trafficking routes and victim experiences.
+Install Git, Docker Engine with Docker Compose v2 (Docker Desktop on Windows/macOS) and a modern browser. Linux is recommended for central deployment. For local testing, the earlier deployment guide recommends at least 4 GB RAM without AI and 16 GB with AI; allow at least 20 GB free storage and additional space for datasets and model downloads. The full stack configures an 8 GB AllegroGraph shared-memory limit; allocate sufficient Docker resources for the actual workload. Ports 80 and 443 must be available.
 
-### Core Capabilities
+```sh
+docker --version
+docker compose version
+git --version
+```
 
-- **Database Connectivity** - Connect to research databases using simple configuration forms
-- **Data Visualization** - View statistics, charts, and tables without writing code
-- **AI-Assisted Processing** - Automatic mapping of interview columns to standard formats
-- **Pattern Analysis** - Explore trafficking routes, victim demographics, and crime patterns
-- **Privacy-First Design** - All data processing occurs on local infrastructure
+### 2. Obtain the integration source
 
-### Target Users
+For this pre-merge snapshot:
 
-- Researchers studying human trafficking and migration
-- Data analysts working with interview and survey data
-- Policy makers requiring evidence-based insights
-- Students learning about data science in humanitarian contexts
+```sh
+git clone --branch Doruk-DT-integration https://github.com/amomen9/Thinx.git
+cd Thinx
+git log -1 --oneline
+```
 
-### Key Features
+For the final release, use the reviewed branch or tag in [VODAN-Development/Thinx](https://github.com/VODAN-Development/Thinx) once the team has published it. Do not mix files from different branches. The final team README should update this clone command to the published release.
 
-| Feature | Description | Benefit |
-|---------|-------------|---------|
-| Simple Setup | Single-command installation | Minimal technical expertise required |
-| Multiple Datasets | Connect to different research databases | Compare data from multiple sources |
-| FAIR Data Discovery | Browse EEPA data catalogs | Find relevant datasets before requesting access |
-| Interactive Dashboards | Point-and-click data exploration | Immediate pattern visibility |
-| AI Smart Mapper | Automatic column organization | Reduces manual data preparation |
-| Local processing | Data and AI models stay on your own infrastructure | Nothing is sent to an external service |
+### 3. Configure `.env`
 
-For detailed usage instructions, see [USER_GUIDE.md](USER_GUIDE.md).
+Copy the existing template. Do not overwrite an existing deployment's configuration.
 
-For FAIR Data Point integration, see [docs/FAIR_DATA_POINT.md](docs/FAIR_DATA_POINT.md).
+```sh
+# Linux / macOS
+cp .env.example .env
+```
 
----
-
-## Quick Start
-
-### Prerequisites Verification
-
-Run the automated checker to verify your system:
-
-**Windows:**
 ```powershell
-.\check-setup.ps1
+# Windows PowerShell
+Copy-Item .env.example .env
 ```
 
-**Mac/Linux:**
-```bash
-chmod +x check-setup.sh
-./check-setup.sh
+Edit `.env` locally. Replace all secret placeholders with independently generated values. For example, on a machine with Python installed, run the following locally; use a different output for each secret or key. Use `python` instead of `python3` if that is the installed command.
+
+```sh
+# Run separately for SECRET_KEY and ID_HMAC_KEY
+python3 -c "import secrets; print(secrets.token_hex(32))"
+# Run separately for CONNECTION_ENCRYPTION_KEY and DATA_ENCRYPTION_KEY
+python3 -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
+# AllegroGraph password
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-This script verifies:
-- Docker installation and status
-- Available disk space
-- Port availability
-- Project files integrity
+| Variable | Value or purpose |
+| --- | --- |
+| `SECRET_KEY` | Unique random application secret; required. |
+| `CONNECTION_ENCRYPTION_KEY` | Unique Fernet-compatible key; required. |
+| `DATA_ENCRYPTION_KEY` | Separate Fernet-compatible key for semantic ingestion. |
+| `ID_HMAC_KEY` | Stable secret, at least 32 characters, for deterministic identifiers. |
+| `AGRAPH_SUPER_USER` / `AGRAPH_SUPER_PASSWORD` | Local database initial administrator and strong password; password required. |
+| `AGRAPH_HOST` / `AGRAPH_PORT` | `allegrograph` / `10035` within Docker. |
+| `COMPOSE_PROFILES` | `full` for the complete stack. |
+| `FLASK_ENV` / `FLASK_DEBUG` | `production` / `false`. |
+| `THINX_DOMAIN` / `THINX_TLS` / `THINX_BIND` | `localhost` / `internal` / `127.0.0.1` for local HTTPS. |
+| `VITE_API_URL` / `CORS_ORIGINS` | Leave API URL empty for same-origin requests; `https://localhost` for CORS. |
+| `OLLAMA_HOST` | `http://ollama:11434` for the bundled AI service. Explicitly replace the bare hostname in `.env.example` with this full URL for value review. |
+| `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` | Optional first account bootstrap on an empty user store; otherwise register the first account in the UI. |
+| `ALLOW_REGISTRATION` | `true` for initial registration if needed; set `false` afterwards if accounts should be created by an administrator. |
+| `DT2_MANDATORY_MODE` | `strict` (default) or `marked`. |
+| `DT2_REQUIRE_INTERVIEWEE` | `0` (warning, default) or `1` (mandatory). |
+| `THINX_INGESTION_MANIFEST` | Trusted manifest path inside the backend container; add this setting for the synthetic ingestion workflow below. Leave unset until configured. |
 
-### System Requirements
+Never commit `.env`, keys, passwords or private datasets. Preserve existing deployment keys and data volumes during updates. For security details, see [Security](#security).
 
-| Requirement | Purpose | Source |
-|------------|---------|--------|
-| Docker Desktop | Application runtime | [docker.com/get-started](https://docker.com/get-started) |
-| Web Browser | Interface access | Chrome, Firefox, Edge, or Safari |
-| 2GB Disk Space | Application storage | Available on system drive |
-| Dataset Credentials | Research data access | Contact data provider |
+### 4. Start THINX
 
-Note: Run `check-setup.ps1` (Windows) or `check-setup.sh` (Mac/Linux) to verify system automatically.
+From the repository root:
 
-### Installation Steps
-
-**Step 1: Verify Docker Status**
-- Check for Docker whale icon in taskbar/menu bar
-- If not visible, open Docker Desktop application
-
-**Step 2: Download Project**
-- Using Git: `git clone [repository-url]`
-- Or download and extract ZIP file
-
-**Step 3: Open Terminal**
-- **Windows**: Search for "PowerShell" or "Command Prompt"
-- **Mac**: Search for "Terminal"
-- Navigate to project: `cd path/to/DataScienceInPractice`
-
-**Step 4: Start Application**
-
-Choose deployment option:
-
-**Option A: Full System (Recommended)**
-Includes database, AI features, and interface.
-```bash
-docker compose --profile full up --build
+```sh
+docker compose --profile full up -d --build
+docker compose ps
 ```
 
-**Option B: Without AI Features**
-Faster startup, excludes automatic data mapping.
-```bash
-docker compose --profile no-ai up --build
+Once images are built, normal startup is:
+
+```sh
+docker compose --profile full up -d
 ```
 
-**Step 5: Wait for Startup**
-Monitor terminal output for completion messages:
-- `frontend_1 | ready in XXX ms`
-- `backend_1 | Running on http://0.0.0.0:5000`
+The full profile starts Caddy, the Vue frontend, Flask backend, AllegroGraph and Ollama. The `no-ai` profile excludes Ollama; select it instead of `full` in `COMPOSE_PROFILES` as well. If AI is unavailable, the current suggestion API cannot supply mappings for remaining columns; the four explicitly selected concepts still form the core mapping contract.
 
-Initial startup: 2-5 minutes
-Subsequent startups: 30-60 seconds
+Open **https://localhost**. Caddy is the HTTPS entry point and forwards `/api/*` to Flask. The current Compose configuration does not publish ports 5000, 8080, 10035 or 11434 directly. Older documentation describing HTTP access on those ports predates this configuration.
 
-**Step 6: Access Application**
-Open browser to: **http://localhost:8080**
+Caddy uses its own local certificate authority by default. Follow [docs/SECURITY_TLS.md](docs/SECURITY_TLS.md) to trust the CA from your own local deployment. The certificate can be copied with:
 
----
-
-## Application Access
-
-After startup, the following services are available:
-
-| Service | URL | Purpose |
-|---------|-----|---------|
-| Main Interface | http://localhost:8080 | Primary user interface |
-| API Server | http://localhost:5000 | Backend (typically not accessed directly) |
-| Database Admin | http://localhost:10035 | Advanced users - raw data access |
-
----
-
-## User Guide
-
-This section explains platform usage without requiring programming knowledge.
-
-### Understanding Connections
-
-A connection is a saved configuration for database access. Similar to a browser bookmark, Thinx stores database connections for easy switching between datasets.
-
-**Purpose:** Research data resides in secure databases (AllegroGraph). Connections store:
-- Database server address
-- Repository name
-- Authentication credentials
-
-Connection details are typically provided by research coordinators or data providers.
-
-### Adding a Dataset Connection
-
-#### Step 1: Access Connection Form
-
-Locate and click "Add New Connection" button.
-
-#### Step 2: Complete Connection Form
-
-| Field | Description | Input | Example |
-|-------|-------------|-------|---------|
-| Connection Name | User-defined identifier | Any memorable name | "Libya Study 2024" or "Main Dataset" |
-| Server URL/IP | Database location | From data provider | `allegrograph` (Docker)<br>`192.168.1.100` (remote) |
-| Port | Network port | Usually 10035 | `10035` |
-| Repository Name | Specific database | From data provider | `humantrafficking` or `research_data` |
-| Username | Authentication | From data provider | `researcher1` |
-| Password | Authentication | From data provider | stored on the server, see the note below |
-
-Note: database passwords are stored on the server in **backend/data/connections.json** and are
-never sent back to the browser. They are **not** encrypted at rest yet, so that file and the
-volume holding it must be treated as a secret. Use an account with the least privilege the
-work needs, not a database administrator account.
-
-#### Step 3: Save Configuration
-
-1. Click "Save Connection"
-2. Wait for connection verification
-3. Success indicator: "Connection created successfully"
-4. New connection appears in list
-
-#### Connection Issues
-
-If connection fails, verify:
-
-| Problem | Check | Solution |
-|---------|-------|----------|
-| Connection refused | Database status | Contact data provider or restart Docker |
-| Invalid credentials | Username/password | Verify credentials (avoid typos) |
-| Unknown host | Server address | Confirm server URL with data provider |
-| Timeout | Network connectivity | Check internet connection or firewall |
-
-For detailed troubleshooting, see [Troubleshooting](#troubleshooting) section.
-
-### Viewing and Exploring Data
-
-#### Step 1: Select Connection
-
-Locate desired dataset in Connections List.
-
-#### Step 2: Activate and View
-
-Click "View Data" button next to chosen connection.
-
-Result:
-1. Database connection established
-2. Connection marked as "Active"
-3. Data Viewer screen displays
-
-#### Step 3: Interface Overview
-
-The Data Viewer contains three sections:
-
-**Statistics Dashboard (Top)**
-
-Displays four key metrics:
-
-| Metric | Description | Use |
-|--------|-------------|-----|
-| Victims | Total victims in dataset | Understand research scale |
-| Crimes | Criminal incidents recorded | View documented abuse events |
-| Borders | Unique border crossings | Identify migration routes |
-| Total Triples | Database size (technical) | Approximately total data points × 3 |
-
-**Data Table (Middle)**
-
-Spreadsheet view of victim records:
-- **Victim ID** - Unique identifier (e.g., `victim_001`)
-- **Age** - Age at interview (or "N/A" if not recorded)
-- **Gender** - Gender identity (Male, Female, Non-binary, or Unknown)
-- **Nationality** - Country of origin
-
-**Navigation Controls (Bottom)**
-- Refresh Data - Reload if database updated
-- Results per page - Display 25, 50, 100, or 200 rows
-- Previous/Next - Navigate between pages
-- Page indicator - Current page display
-
-### Managing Multiple Connections
-
-To work with multiple datasets:
-
-1. Return to Connection Manager (click "Back to Connections")
-2. View all saved connections
-3. Click "Activate" to switch datasets
-4. Click "Edit" to modify connection details
-5. Click "Delete" to remove connection
-
-### FAIR-OLR Compliance
-
-This system adheres to FAIR-OLR (Findable, Accessible, Interoperable, Reusable - Ownership, Locale, Regulatory) principles:
-
-- **Findable:** Datasets discoverable through external FAIR Data Points (FDPs)
-- **Accessible:** Data accessible via standard protocols (SPARQL, HTTP) with authentication
-- **Interoperable:** Data uses `hds_cdm.ttl` Common Data Model for semantic consistency
-- **Reusable:** Data structured with clear licensing and provenance metadata
-
----
-
-## AI Smart Mapper
-
-### Overview
-
-The AI Smart Mapper is an experimental feature using local Large Language Models (LLMs) to automatically suggest mappings between data columns and Common Data Model (CDM) fields. This reduces manual work when structuring interview data.
-
-**Key Features:**
-- Local processing - the model runs in your own container, so column names and sample values never leave the host
-- Intelligent Mapping - AI understands context and suggests matches
-- Fast Setup - Download models directly from UI
-- High Accuracy - Uses state-of-the-art open-source models
-
-### Quick Start
-
-#### 1. Start with Full Profile
-
-AI mapper requires Ollama service:
-
-```bash
-docker compose --profile full up --build
+```sh
+docker compose --profile full cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
 ```
 
-This starts all services including Ollama container.
+Use your OS trust-store procedure for this verified local CA; do not disable certificate verification. Check `https://localhost/api/health` and the service statuses. On Linux, the repository also provides `scripts/check_tls.sh`. These checks were exercised in the isolated Windows Compose deployment on 7 December 2026; repeat them on each new deployment. Public TLS and production deployment are not verified.
 
-#### 2. Navigate to Step 3
+For a managed server with a real DNS name, the administrator configures `THINX_DOMAIN`, `THINX_TLS`, `THINX_BIND` and the matching `CORS_ORIGINS` according to the TLS guide. Do not expose a development installation to external users before the deployment and access checks are completed.
 
-1. Upload data file in Step 2
-2. Go to Step 3: Schema & Validation
-3. Locate "AI Smart Mapper" section
+### 5. Set up the first administrator and AI model
 
-#### 3. Download Model
+On a fresh user store, register an account through the application; the first account is the administrator. The default minimum password length is 12 characters. If initial administrator settings were supplied, use that account instead. There is no shared default THINX login. Application credentials are distinct from AllegroGraph credentials.
 
-In "Download New Model" section:
+For local AI suggestions, install an Ollama model and select it in the mapping interface:
 
-1. Enter model name (e.g., `llama3.2`)
-2. Click "Download"
-3. Wait 5-15 minutes for download (model size dependent)
-4. Click "Refresh" to view in list
-
-#### 4. Generate Mappings
-
-1. Select downloaded model from dropdown
-2. Click "Suggest Mappings"
-3. Review AI suggestions in table
-4. Click "Apply Mapping to File" to restructure data
-
-### Model Selection
-
-Browse complete model library at [ollama.com/library](https://ollama.com/library)
-
-**Recommended Models:**
-
-| Model Name | Size | Best For | Use Case |
-|------------|------|----------|----------|
-| `llama3.2` | 2GB | General use, good accuracy | Standard recommendation |
-| `phi3` | 2.3GB | Fast processing | Limited resources |
-| `mistral` | 4GB | High accuracy | Better results needed |
-| `gemma2:2b` | 1.6GB | Lightweight | Quick testing |
-
-Selection guidance:
-- New users: Start with `llama3.2` (balanced speed and quality)
-- Better accuracy: Try `mistral` or `llama3:8b`
-- Fast processing: Use `phi3` or `gemma2:2b`
-
-### Operation
-
-```
-Data File → AI Analyzer → Suggested Mappings → Apply → Structured Data
-                 ↓
-          (Ollama + LLM Model)
+```sh
+docker compose --profile full exec ollama ollama pull llama3.2:3b
+docker compose --profile full exec ollama ollama list
 ```
 
-Process flow:
-1. Upload Excel/JSON file with arbitrary column names
-2. AI compares columns to CDM schema
-3. Returns mapping (e.g., "name" → "victim_name")
-4. Automatically renames columns in file
-5. Continue to RDF generation with structured data
+### 6. Connect to AllegroGraph
 
-Note: All processing occurs locally in Docker containers. Sensitive data never leaves local infrastructure.
+Use the connection manager to add an AllegroGraph connection, test it, save it and select it. For the local stack:
 
-### Documentation
+| Field | Example |
+| --- | --- |
+| Connection name | Synthetic THINX test |
+| Host | `allegrograph` |
+| Port | `10035` |
+| Repository | `thinx_doruk_demo` (dedicated synthetic repository) |
+| Username/password | Credentials supplied by the administrator |
 
-For comprehensive information including technical details, troubleshooting, and configuration, see [docs/AI_MAPPER.md](docs/AI_MAPPER.md).
+The administrator should provision or verify the repository and its permissions before ingestion. The current semantic ingestion transport does not create repositories. Do not manually load the legacy `hds_cdm.ttl` or use the retired direct uploader. The verified ingestion pipeline loads the pinned ontology itself.
 
----
+### 7. Configure a synthetic ingestion dataset (administrator only)
 
-## Developer Guide
+The current semantic API deliberately permits only synthetic local ingestion. The administrator must create a trusted manifest for the selected connection and original workbook. Use a private local folder available inside the backend container, for example an untracked folder under the repository mounted as `/workspace`. Never add the manifest or private metadata to Git. The connection must refer to a local AllegroGraph host and a repository whose name starts with `thinx_doruk_`.
 
-This section is for developers and maintainers who need to install, modify, or extend the application.
+A minimal **synthetic-only** manifest (`manifest.json`) looks like this (replace the two placeholders with the actual connection ID and original workbook SHA-256):
 
-### Prerequisites
-
-- Docker (20.10+) and Docker Compose (2.0+)
-- Git (optional, for cloning)
-- Node.js (20.x LTS) - for local frontend development only
-- Python (3.11+) - for local backend development only
-
-### Development Mode
-
-For active development with hot-reload:
-
-**Backend (Flask):**
-```bash
-cd backend
-pip install -r requirements.txt
-python app.py
-# Server runs on http://localhost:5000
-```
-
-**Frontend (Vue.js):**
-```bash
-cd frontend
-npm install
-npm run dev
-# Server runs on http://localhost:8080
-```
-
-### Stopping Application
-
-```bash
-# Stop containers (preserves data)
-docker compose stop
-
-# Stop and remove containers (preserves data in volumes)
-docker compose down
-
-# Stop and remove everything including data
-docker compose down -v
-```
-
-### Architecture
-
-The application uses microservices architecture with three containers:
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                  Docker Compose Network                  │
-│                                                           │
-│  ┌──────────────┐    ┌──────────────┐    ┌───────────┐ │
-│  │   Frontend   │◄──►│   Backend    │◄──►│AllegroGraph│
-│  │   Vue.js     │    │   Flask API  │    │  Database  │
-│  │   (Port 80)  │    │  (Port 5000) │    │(Port 10035)│
-│  └──────────────┘    └──────────────┘    └───────────┘ │
-└─────────────────────────────────────────────────────────┘
-```
-
-**Technology Stack:**
-
-| Component | Technology | Purpose |
-|-----------|-----------|---------|
-| Frontend | Vue.js 3 + Vite | User interface |
-| Backend | Flask 3.0 | REST API |
-| Database | AllegroGraph 8.0 | RDF triple store |
-| Web Server | Nginx (Alpine) | Frontend serving |
-| Containerization | Docker Compose | Orchestration |
-
-For detailed architecture documentation, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-### Data Processing Pipeline
-
-The project includes a complete data processing pipeline for converting raw interview data into RDF format:
-
-#### 1. Data Extraction and Cleaning
-
-**Purpose:** Clean and organize raw data into structured format.
-
-- **Input:** Raw interview data in Excel format
-- **Process:**
-  - `processing.ipynb`: Cleans and standardizes data
-  - `json_creator.ipynb`: Merges duplicate records and creates final JSON
-- **Outputs:**
-  - `victims.json`: Structured dataset with one entry per interview
-  - `cleaned_data.json`: Final clean dataset with one record per victim
-
-#### 2. Data Storage (RDF Conversion)
-
-**Purpose:** Convert structured data into RDF format and store in AllegroGraph.
-
-**Key Steps:**
-1. Loading CDM (`hds_cdm.ttl`): Load Common Data Model ontology
-2. RDF Triple Generation: Transform victim attributes into RDF triples
-3. Saving RDF Data: Save as `Human_trafficking_output.ttl`
-4. Uploading to AllegroGraph: Push data to database
-
-**Script:** `push_to_allegrograph.py`
-
-```python
-# Basic usage
-python push_to_allegrograph.py
-```
-
-#### 3. Data Analytics
-
-**Purpose:** Analyze and visualize structured data using SPARQL queries.
-
-The `sparql queries/` folder contains sample queries:
-
-**Production Queries (full datasets):**
-- `count_abuse_witnessed.rq` - Total victims who witnessed abuses
-- `top10_highest_victim_borders.rq` - Top 10 borders by victim count
-- `victim_count_by_border_and_trafficker.rq` - Trafficker-border relationships
-- `total_extortion_amount_per_border.rq` - Total extortion by border
-- `max_extortion_amount_per_border.rq` - Maximum extortion per border
-
-**Mock Data Queries (testing):**
-- `mock_data_test.rq` - Basic victim information retrieval
-- `mock_extortion_analysis.rq` - Extortion statistics by nationality
-- `mock_crime_stats.rq` - Crime type frequency analysis
-
-Note: Use mock data queries when testing with files from `Mock data/` folder.
-
-### Modifying the Common Data Model
-
-The Common Data Model (CDM) is defined in `hds_cdm.ttl` and reflected in `backend/models.py`. To modify:
-
-#### Adding a New Field to Existing Entity
-
-**Example:** Add `birthdate` field to Victim entity
-
-**Step 1: Update CDM Schema**
-
-File: `backend/models.py`
-
-```python
-CDM_SCHEMA = {
-    'Victim': {
-        'description': 'Personal information about trafficking victims',
-        'fields': [
-            # ... existing fields ...
-            {'name': 'birthdate', 'type': 'string', 'required': False, 
-             'sensitive': True, 'gdpr_category': 'personal'},
-        ]
-    },
-    # ... rest of schema ...
+```json
+{
+  "synthetic_only": true,
+  "value_review_required": true,
+  "source_sha256": "REPLACE_WITH_ORIGINAL_WORKBOOK_SHA256",
+  "connection_id": "REPLACE_WITH_CONFIGURED_CONNECTION_ID",
+  "dataset_scope": "synthetic-demo-001",
+  "base_uri": "https://example.test/resource/",
+  "version_uri": "https://example.test/dataset/demo/version/1"
 }
 ```
 
-**Step 2: Update Backend Query**
+Compute the hash before applying any mapping, using `sha256sum` on Linux or `Get-FileHash -Algorithm SHA256` on PowerShell (lowercase hexadecimal). The source file must match this fingerprint. Store `metadata.ttl` beside the manifest, for example:
 
-File: `backend/app.py` - Find `get_data()` function:
+```turtle
+@prefix thinx: <https://thinx.example/ns#> .
+@prefix dcat: <http://www.w3.org/ns/dcat#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix dpv: <https://w3id.org/dpv#> .
 
-```python
-query = f"""
-PREFIX ht: <http://example.org/humantrafficking/>
-
-SELECT DISTINCT ?victim ?age ?gender ?nationality ?birthdate
-WHERE {{
-    ?victim a ht:Victim .
-    OPTIONAL {{ ?victim ht:age ?age }}
-    OPTIONAL {{ ?victim ht:gender ?gender }}
-    OPTIONAL {{ ?victim ht:nationality ?nationality }}
-    OPTIONAL {{ ?victim ht:birthdate ?birthdate }}
-}}
-LIMIT {limit}
-OFFSET {offset}
-"""
+<https://example.test/dataset/demo/version/1>
+    a dcat:Dataset, thinx:DatasetVersion ;
+    thinx:dataOwner <https://example.test/owner/demo> ;
+    thinx:underConsent <https://example.test/consent/demo> ;
+    dpv:hasPurpose <https://example.test/purpose/demo> .
+<https://example.test/owner/demo> a prov:Agent .
+<https://example.test/consent/demo> a dpv:Consent .
+<https://example.test/purpose/demo> a dpv:Purpose .
 ```
 
-**Step 3: Update Frontend DataViewer**
+These are fictional test metadata, not evidence of real consent. Set `THINX_INGESTION_MANIFEST` to the actual in-container manifest path, e.g. `/workspace/.thinx-local/manifest.json`, and apply environment changes using `docker compose --profile full up -d backend`. The manifest must match the connection, source and dataset version. Use a distinct version URI for new versions. Do not change the original source fingerprint to bypass approval checks. For the full request contract, see [docs/SEMANTIC_INGESTION_API.md](docs/SEMANTIC_INGESTION_API.md).
 
-File: `frontend/src/components/DataViewer.vue`
+## Researcher workflow
 
-```vue
-<template>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th>Victim ID</th>
-        <th>Age</th>
-        <th>Gender</th>
-        <th>Nationality</th>
-        <th>Birth Date</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr v-for="(row, index) in data" :key="index">
-        <td>{{ truncateUri(row.victim) }}</td>
-        <td>{{ row.age || 'N/A' }}</td>
-        <td>{{ row.gender || 'N/A' }}</td>
-        <td>{{ row.nationality || 'N/A' }}</td>
-        <td>{{ row.birthdate || 'N/A' }}</td>
-      </tr>
-    </tbody>
-  </table>
-</template>
+The following describes the tested synthetic browser workflow and backend contract. On this integration branch, shared-workspace upload, mapping and ingestion operations require an administrator; the researcher supplies the mapping decisions with appropriate administrator support. Full browser ingestion was verified with four fixed decisions, and separately with an additional real AI-assisted `Ransom.amount` mapping. Incident characteristics and per-cell value review have also been verified in a separate synthetic test.
+
+### 1. Prepare and upload a spreadsheet
+
+Use a synthetic `.xlsx` file for testing. The semantic adapter reads the first worksheet and expects unique, nonempty column headers. Keep an independent original copy because the mapping stage renames the working copy's headers. For a minimal example:
+
+| date | place | alias | participant | amount |
+| --- | --- | --- | --- | ---: |
+| 2024 | MockTown | MockAlias | P001 | 500 |
+| 2024-03 | MockTown | MockAlias | P002 | 700 |
+
+Preserve the source precision (e.g. format a year-month as text in Excel). Use one uploaded dataset at a time. JSON arrays with consistent keys are also accepted by the mapping adapter; the legacy upload UI offers additional formats that are not verified for this new ingestion path.
+
+### 2. Confirm the three core semantic concepts and interviewee number
+
+The researcher, not the AI, decides which source columns represent these concepts:
+
+| Researcher decision | Mapping target | RDF representation |
+| --- | --- | --- |
+| Incident date | `TraffickingEvent.date` | `schema:startDate` for an event date; `thinx:interviewDate` for an approved interview stand-in |
+| Incident location | `Location.name` | Shared place and `hds:LocationAssertion` with `hds:incidentLocation` |
+| Trafficker identity | One of `Agent.name`, `Agent.alias`, `Agent.id` | `hds:Actor` with encrypted `foaf:name`, `hds:alias` or `thinx:traffickerRaw` |
+| Interviewee number | `Interviewee.id` | Neutral, dataset-scoped `thinx:Interviewee` identifier |
+
+All four decisions must be explicitly present. Select **Not available in dataset** for an unavailable concept rather than guessing. In strict mode the three core concepts must have values; marked mode records explicit missing concepts. The default interviewee policy warns when the number is absent; the administrator may configure it as mandatory. An interviewee number alone does not establish that the person is a victim, witness or reporter.
+
+Select whether the mapped date describes an event or an interview. An interview date can be an explicitly approved stand-in but is not stored as the actual incident date. The pipeline preserves year (`xsd:gYear`), year-month (`xsd:gYearMonth`), date (`xsd:date`) and date-time (`xsd:dateTime`) per value; it does not invent a missing month or day. Unparsed dates require review.
+
+### 3. Request AI suggestions and approve the mapping
+
+The AI mapper may suggest mappings only for remaining columns and non-reserved targets. Inspect each suggestion, correct incorrect assignments and leave irrelevant or unsupported fields unmapped. Confirm the complete mapping explicitly before applying it. AI suggestions are not evidence of semantic correctness.
+
+The current generator accepts the eight mapping targets shown in the ontology inventory. The optional `Ransom.amount` and review-enabled `Attribute.type` fields are supported; other non-empty unsupported approved fields are rejected. The `date_kind` control is mapping metadata, not a regular source field. The broader mapping schema and full optional-field ETL are still being integrated.
+
+The backend binds the approval to the researcher and source fingerprint and returns a decision record ID after applying the mapping. A changed dataset or changed mandatory plan requires a new approval. The approval token expires after 30 minutes.
+
+### 4. Review flagged source values
+
+After applying the approved column mapping, continue to Step 5
+and select the configured connection.
+
+For review-enabled manifests:
+
+1. Click **Review flagged values**.
+2. Inspect each flagged date or incident characteristic and its local AI suggestion.
+3. Approve a supported suggestion, edit it using an allowed alternative, or reject it.
+4. Click **Save individual decisions** before publication.
+
+Missing information cannot be inferred. Dates cannot be assigned
+unsupported precision. Original source cells remain unchanged.
+The researcher makes the final decision; an AI suggestion alone
+does not authorise a correction.
+
+See [Individual researcher value review](#d-t2-individual-researcher-value-review-8-december-2026)
+for supported fields and verification evidence.
+
+### 5. Validate and ingest
+
+In the browser, confirm the mapping, select **Apply Mapping to File**, then **Continue to Processing**, **Continue to Export**, and select the target connection. Complete the required value review before clicking **Push to AllegroGraph**. The frontend submits the approved mapping record and selected connection to the semantic ingestion API. The backend checks trusted metadata, verifies the pinned ontology, generates RDF, applies the combined SHACL profile and uploads the validated named-graph snapshot. A blocking violation prevents upload; warnings require review. The browser reports validation status and verified upload status separately; successful validation alone is not a database upload.
+
+| API step | Endpoint |
+| --- | --- |
+| Upload workbook | `POST /api/upload` |
+| Retrieve columns and schema | `GET /api/file-columns`, `GET /api/schema` |
+| Request suggestions | `POST /api/suggest-mapping` |
+| Apply reviewed mapping | `POST /api/apply-mapping` |
+| Review flagged values | `POST /api/value-review/suggest` |
+| Save individual decisions | `POST /api/value-review/approve` |
+| Ingest | `POST /api/push-to-allegrograph` |
+| Query | `POST /api/query` |
+
+Use the authenticated API client and the payloads in [docs/SEMANTIC_INGESTION_API.md](docs/SEMANTIC_INGESTION_API.md). Ingestion takes `connection_id`, `decision_record_id` and, for review-enabled manifests, `value_decision_record_id`; consent, namespace and version metadata come from the trusted server-side manifest. A duplicate version is rejected with HTTP 409. Do not delete or overwrite an existing version as a retry strategy.
+
+## Querying data
+
+After a verified upload, select the appropriate connection and use the SPARQL query interface where available, or the authenticated `POST /api/query` endpoint with the query string and explicit `connection_id`. The browser Data Viewer summary counts were verified with three synthetic datasets, and independent SPARQL queries confirmed the stored entities. The legacy victim-oriented detail table remains pending and can display “No data found” even when incidents are present.
+
+### Example 1: Incidents, dates and places
+
+The example assumes the synthetic manifest above. Substitute only version graph IRIs to which the user has authorised access.
+
+```sparql
+PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#>
+PREFIX schema: <http://schema.org/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?incident ?date ?place ?placeId
+WHERE {
+  GRAPH <https://example.test/dataset/demo/version/1> {
+    ?incident a hds:Incident ;
+              hds:hasLocation ?assertion .
+    ?assertion hds:locationType hds:incidentLocation ;
+               hds:standardisedLocation ?placeId ;
+               rdfs:label ?place .
+    OPTIONAL { ?incident schema:startDate ?date . }
+  }
+}
 ```
 
-**Step 4: Rebuild and Test**
+### Example 2: Shared actor and place identifiers across two versions
 
-```bash
-# Rebuild containers
-docker compose up --build
+The version IRIs below are from the verified synthetic live test. Both versions must be present in the same repository and authorised for the current user. This query compares stable identifiers, not plaintext actor names.
 
-# Test application at http://localhost
+```sparql
+PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#>
+
+SELECT ?actor ?placeId (COUNT(DISTINCT ?version) AS ?versions)
+WHERE {
+  VALUES ?version {
+    <https://example.test/value-review-A/version/2>
+    <https://example.test/value-review-B/version/1>
+  }
+  GRAPH ?version {
+    ?incident a hds:Incident ;
+              hds:involves ?actor ;
+              hds:hasLocation ?assertion .
+    ?assertion hds:locationType hds:incidentLocation ;
+               hds:standardisedLocation ?placeId .
+  }
+}
+GROUP BY ?actor ?placeId
+HAVING (COUNT(DISTINCT ?version) > 1)
 ```
 
-#### GDPR Categories
+Exact-match HMAC lookup across two synthetic versions was verified through a server-side test, without passing a plaintext alias to SPARQL. A production actor-search endpoint is not yet available. Matching identifiers are not proof that two real-world people or places are identical. Both README SPARQL query patterns were independently executed successfully against the synthetic AllegroGraph repository on 8 December 2026, substituting only the relevant version graph IRIs. This does not establish production query authorisation. Cross-repository federation is separate from the verified same-repository, multi-version query.
 
-Use these categories for sensitive data:
+## Semantic architecture
 
-- `'personal'` - Name, age, contact info
-- `'special_category'` - Race, ethnicity, sexual orientation
-- `'criminal_offense'` - Crime details
-- `None` - Non-sensitive data
-
-### API Documentation
-
-**Base URL:**
+```mermaid
+flowchart TD
+  A[Researcher-coded Excel or JSON] --> B[Four explicit mapping decisions]
+  B --> C[AI suggestions for remaining columns]
+  C --> D[Researcher column mapping approval]
+  D --> E[Dataset-bound mapping record]
+  E --> V{Value review required?}
+  V -->|Yes| R[Detect flagged source values]
+  R --> S[Local AI date and vocabulary suggestions]
+  S --> T[Researcher approve, edit or reject]
+  T --> U[Encrypted version-bound decision record]
+  U --> F[RDF generation using accepted values]
+  V -->|No| F
+  G[Pinned HDS CDM and trusted metadata] --> F
+  F --> H[Named graph preparation and SHACL gate]
+  H -->|Blocking violation| I[Review feedback; no upload]
+  H -->|Validated snapshot| J[AllegroGraph]
+  J --> K[Queries against stored RDF]
 ```
-http://localhost:5000/api
+
+| Component | Role |
+| --- | --- |
+| Caddy | HTTPS entry point and routing |
+| Vue.js / Vite | Researcher interface |
+| Flask | Authentication, mapping, ingestion and query APIs |
+| Ollama | Optional local AI mapping suggestions |
+| RDFLib / pySHACL | Ontology loading, RDF generation and validation |
+| AllegroGraph | RDF named graphs and SPARQL |
+| FAIR Data Point (FDP) | Dataset metadata discovery; see [FDP guide](docs/FAIR_DATA_POINT.md) |
+
+The active ingestion implementation is `backend/thinx_ingestion_service.py` with the approved mapping adapter, RDF generator, combined validation profile, named-graph pipeline and transport. The previous `processing.ipynb`, `json_creator.ipynb`, `hds_cdm.ttl` and `push_to_allegrograph.py` workflow is not the active semantic ingestion path. Do not use a second direct upload route to bypass approval or validation.
+
+## Ontology inventory
+
+The complete term-by-term inventory, including all HDS declarations and scheme members, THINX-specific terms, external vocabularies, SHACL shapes, sensitivity vocabulary and legacy terms, is in **[docs/ONTOLOGY_INVENTORY.md](docs/ONTOLOGY_INVENTORY.md)**. The inventory distinguishes generated data, declared terms, validation-only terms and proposed or unsupported mappings.
+
+| Component | Count |
+| --- | ---: |
+| HDS ontology triples | 529 |
+| HDS OWL classes | 15 |
+| HDS object / datatype / annotation properties | 18 / 29 / 1 |
+| HDS SKOS schemes / concepts | 3 / 46 |
+| HDS incident characteristic instances | 7 |
+| Upstream SHACL node shapes | 34 |
+| Combined SHACL triples / node shapes | 1,072 / 55 |
+| Mapping schema fields | 20 (8 supported, 1 control, 11 pending) |
+
+The pinned files and their SHA-256 hashes are in [`ontology/hds/manifest.json`](ontology/hds/manifest.json). The local `thinx:` namespace is `https://thinx.example/ns#`; it is provisional, not a confirmed production namespace.
+
+### Main terms used by the current generator
+
+| Semantic element | Terms |
+| --- | --- |
+| Incident | `hds:Incident`, `hds:incidentDomain`, `hds:humanTrafficking`, `dcterms:isPartOf` |
+| Date | `schema:startDate`, `thinx:dateKind`, `thinx:datePrecision`, `thinx:interviewDate`, `thinx:rawDate` |
+| Actor | `hds:Actor`, `hds:Person`, `hds:involves`, `hds:actorType`, `hds:alias`, `foaf:name`, `prov:Agent`, `thinx:Trafficker`, `thinx:traffickerRaw` |
+| Actor marking | `hds:sensitivity`, `hds:SensitiveDataInstance` |
+| Place | `dcterms:Location`, `schema:location`, `rdfs:label` |
+| Location assertion | `hds:LocationAssertion`, `hds:hasLocation`, `hds:locationType`, `hds:incidentLocation`, `hds:standardisedLocation`, `hds:associatedEventOrStage` |
+| Interviewee | `thinx:Interviewee`, `thinx:interviewee`, `prov:Agent` |
+| Ransom | `thinx:Ransom`, `thinx:ransom`, `thinx:amount` |
+| Incident characteristics | `hds:incidentCharacteristic`, `thinx:rawIncidentCharacteristic` |
+| Missing information | `thinx:missingConcept` |
+| Version / metadata | `dcat:Dataset`, `thinx:DatasetVersion`, `thinx:dataOwner`, `thinx:underConsent`, `dpv:Consent`, `dpv:hasPurpose`, `dpv:Purpose` |
+| Restricted graph metadata | `thinx:RestrictedGraph`, `thinx:sensitivityLevel`, `thinx:HighlySensitive`, `dpv:hasPersonalData`, `dpv:hasTechnicalMeasure`, `dpv:hasDataSubject`, `dpv:VulnerableDataSubject` |
+
+`schema:endDate` is part of the validation profile but not yet produced by source date-range transformation. Legacy `thinx:eventDate`, `thinx:eventEndDate` and `thinx:alias` are not emitted by the current generator. Existing legacy alias protection is retained. See the full inventory for exact namespaces and the other declared and referenced terms.
+
+## Security
+
+THINX handles interview data about human trafficking, so every request to the backend API needs a signed, time-limited Bearer token; only a few endpoints such as login are public. Administrator functions such as user management and debug queries are admin-only. A connection to AllegroGraph belongs to the account that created it, and a researcher can only query, read statistics from or push to their own connections. All traffic goes through Caddy over HTTPS, and with `FLASK_ENV=production` the Flask debugger is never exposed.
+
+Sensitive data is protected at three levels. AllegroGraph connection passwords are stored encrypted with `CONNECTION_ENCRYPTION_KEY`. During semantic ingestion, sensitive literal values are encrypted (`enc:v1`, Fernet) with `DATA_ENCRYPTION_KEY`, and persons, actors and locations receive stable identifiers derived with HMAC from `ID_HMAC_KEY`, so the same entity gets the same identifier across uploads without the identifier revealing the name. Each field is classified with DPV personal data categories, and sensitive and special-category values are written to a separate restricted named graph per dataset version. Intermediate files that hold plaintext data are deleted after a successful push unless `KEEP_INTERMEDIATE_FILES` is set.
+
+### Key management
+
+The four secrets in `.env` (`SECRET_KEY`, `CONNECTION_ENCRYPTION_KEY`, `DATA_ENCRYPTION_KEY`, `ID_HMAC_KEY`) are generated once per deployment and are never committed. Whoever runs the deployment is responsible for storing them and keeping an offline backup. If `DATA_ENCRYPTION_KEY` is lost, the encrypted values in the graph can no longer be read. If `ID_HMAC_KEY` changes, every stable identifier changes and new uploads can no longer be linked to earlier ones. Changing `SECRET_KEY` only logs all users out. Do not share administrator or database passwords in chat; rotate a password if it has been exposed.
+
+### Not yet implemented
+
+Graph-level authorisation inside AllegroGraph (a role that cannot read the restricted graphs) and the final key custody on the EEPA deployment still have to be set up. See [Known limitations](#known-limitations).
+
+### Further reading
+
+- [Data protection](docs/DATA_PROTECTION.md)
+- [Data sensitivity and DPV classification](docs/DATA_SENSITIVITY.md)
+- [Encryption at rest](docs/SECURITY_ENCRYPTION_AT_REST.md)
+- [TLS](docs/SECURITY_TLS.md)
+- [Working with real data](docs/SECURITY_REAL_DATA.md)
+
+## Verification
+
+### Latest regression and live verification (8 December 2026)
+
+| Check | Result |
+| --- | --- |
+| Backend regression | 280 passed, 1 intentionally skipped, 121 warnings, 6 subtests passed |
+| Ontology loader | 11 passed |
+| FDP regression subset | 7 passed (included in backend total) |
+| Value review datasets / versions | 2 / 3 |
+| Individual researcher decisions | 18 (5 approve, 1 edit, 12 reject) |
+| Value review RDF quads | 1,919 (1,889 normal / 30 restricted) |
+| Live FDP catalogs / THINX datasets / distributions | 4 / 2 / 2 |
+| FDP TLS verification | Enabled and verified |
+| README SPARQL examples | Both passed with synthetic graph URIs |
+| Frontend build and browser FDP discovery | Passed |
+
+The skipped test requires explicit opt-in for live AllegroGraph
+ingestion. Independent live ingestion tests were performed
+separately. Remaining warnings concern dependency deprecations
+and namespace inspection.
+
+### Earlier isolated browser/API verification (7 December 2026)
+
+| Check | Result |
+| --- | --- |
+| Backend regression after connection ownership fix | 265 passed, 1 skipped, 111 warnings; 6 subtests passed |
+| Earlier ontology loader suite (separate run) | 11 passed |
+| Dataset versions / distinct incidents | 3 / 8 |
+| Distinct actor / location / interviewee identifiers | 4 / 4 / 8 |
+| Stored RDF statements (version / restricted graphs) | 1,848 (1,840 / 8) |
+| Real local AI mapping | `llama3.2:3b`, HTTP 200; `ransom_amount` → `Ransom.amount` |
+| Semantic validation on successful uploads | 0 violations, 0 warnings, 0 info |
+| Sequential duplicate / invalid mapping protection | HTTP 409; six invalid requests rejected |
+| Connection ownership | Four endpoints corrected; non-admin rejection and admin access verified |
+
+See [E2E verification and handover](docs/E2E_VERIFICATION.md) for detailed evidence, test scope and limitations. The three-dataset test used an isolated synthetic repository; the actor and location matches do not establish real-world entity identity.
+
+### Earlier candidate regression and live ingestion evidence
+
+Evidence from the earlier local regression environment on 7 December 2026:
+
+| Check | Result |
+| --- | --- |
+| Pinned ontology loader | 11 passed |
+| Backend regression | 259 passed, 1 opt-in live test skipped by default; 6 subtests passed |
+| Semantic profile subset (included in the backend total) | 35 passed |
+| Mixed-date Excel acceptance (included in the backend total) | 5 rows, 4 RDF datatypes; mocked final transport |
+| Live local AllegroGraph acceptance | 1 passed separately |
+| Dataset versions / distinct incidents | 2 / 2 |
+| Shared actor / place IDs | 1 / 1 |
+| Distinct interviewee IDs / location assertions | 2 / 2 |
+| Total uploaded quads | 1,158 (579 per version, including 1 restricted quad per version) |
+| HMAC exact / normalised / nonmatch search | 2 / 2 / 0 matches |
+| Duplicate version upload | HTTP 409 |
+
+Live repository: `thinx_doruk_e2e_61cd83f66207`. First upload payload SHA-256: `f38728ec465ac35dc972fe20c015547164371966b9da89fdd1d4b528ca0c15e9`. The tests verified source mapping approval, the shared actor model, year dates, encrypted alias placement and stable identifier matching. The mixed-date test separately checked all four datatypes through the Excel-to-validation path. Mocked AI tests verify the mapper's restricted input contract, not model accuracy.
+
+For a local development environment with the backend requirements, pytest and root-level ontology bundle available on the Python path:
+
+```sh
+# From repository root (Linux/macOS)
+export PYTHONPATH="$PWD:$PWD/backend"
+python -m pytest -q tests/test_hds_cdm_loader.py
+(cd backend && python -m pytest -q)
 ```
 
-#### Connection Management
+For Windows PowerShell set `$env:PYTHONPATH = "$($PWD.Path);$($PWD.Path)\backend"` and run the same pytest commands from the respective directories. These are source-level test instructions; the recorded results were obtained in the team's isolated Docker regression environment. The opt-in live test requires explicit local test credentials, a fresh dedicated synthetic repository and a test flag; do not run it against a real dataset. See `backend/tests/test_thinx_ingestion_api.py` for its safety checks.
 
-**GET /api/connections**
-- Get all saved connections
-- Response: `{ success: true, connections: [...], count: 2 }`
+The earlier FDP boolean-return test was replaced by seven assertion-based regression tests. Live EEPA FDP metadata retrieval was independently verified with TLS verification enabled. RDFLib deprecation warnings also remain.
 
-**POST /api/connections**
-- Create new connection
-- Body: `{ name, host, port, repository, username, password }`
-- Response: `{ success: true, message: "...", connection: {...} }`
+## Known limitations
 
-**GET /api/connections/:id**
-- Get specific connection
-- Response: `{ success: true, connection: {...} }`
-
-**PUT /api/connections/:id**
-- Update connection
-- Response: `{ success: true, connection: {...} }`
-
-**DELETE /api/connections/:id**
-- Delete connection
-- Response: `{ success: true, message: "..." }`
-
-**POST /api/connections/:id/activate**
-- Set active connection
-- Response: `{ success: true, message: "..." }`
-
-**GET /api/connections/active**
-- Get active connection
-- Response: `{ success: true, connection: {...} }`
-
-#### Data Operations
-
-**GET /api/data**
-- Query victim data
-- Params: `connection_id` (optional), `limit`, `offset`
-- Response: `{ success: true, data: [...], count: 50 }`
-
-**POST /api/query**
-- Execute custom SPARQL query
-- Body: `{ query: "SELECT ...", connection_id: "..." }`
-- Response: `{ success: true, results: [...] }`
-
-**GET /api/statistics**
-- Get dataset statistics
-- Params: `connection_id` (optional)
-- Response: `{ success: true, statistics: {...} }`
-
-#### Metadata
-
-**GET /api/ontology**
-- Get CDM structure
-- Response: `{ success: true, ontology: {...} }`
-
-**GET /api/health**
-- Health check
-- Response: `{ status: "healthy", service: "flask_api", timestamp: "..." }`
-
----
+- Candidate CDM approval and a final pinned-version regression are still required.
+- The current ingestion manifest blocks real EEPA ingestion. The final deployment, trusted metadata and production namespace must be agreed and verified by the team.
+- The synthetic browser ingestion workflow is integrated and tested. The incident detail table and Ali's remaining mapping-driven ETL are pending. Eleven draft fields are not generated; date range transformation is not implemented.
+- Shared workspace isolation, actual graph-level authorisation and production actor-search integration are pending; the live tests use synthetic data and a local test administrator.
+- A mapping updates the workspace file in place. A separate immutable raw-data archive and atomic concurrent version protection have not been implemented. Upload verification checks graph counts, not full remote content equality.
+- Stable IDs depend on a consistent resource base, key and scope; source-local actor IDs and interviewee numbers are dataset-scoped. Normalised names/aliases and location names are not reliable real-world entity resolution. Row-index incident identifiers are stable only with the same version and row ordering.
+- Live EEPA FDP catalog, dataset and distribution metadata discovery has been verified with TLS enabled. Final metadata publication, distribution contact points and access to restricted research datasets remain outstanding. No general FAIR-OLR compliance certification is claimed.
 
 ## Troubleshooting
 
-### Connection refused when accessing http://localhost
+| Symptom | Action |
+| --- | --- |
+| `.env` validation error | Set required variables from the template; do not use placeholder keys. |
+| HTTPS unavailable | Check `docker compose ps`, Caddy logs and port availability; follow the TLS guide for local CA trust. |
+| Database connection refused | Check AllegroGraph logs, internal host `allegrograph`, port and credentials. |
+| Repository creation HTTP 500 | Inspect AllegroGraph logs and `docker compose exec allegrograph df -h /dev/shm`; insufficient shared memory was observed in the older local test container. The current Compose file sets `shm_size: 8gb`. Avoid deleting repositories or volumes. |
+| AI model unavailable | Check full profile, `OLLAMA_HOST` and installed model list. |
+| Mapping rejected | Recheck mandatory decisions, supported targets, source fingerprint and approval expiry. |
+| HTTP 422 | Review the validation report and resolve blocking issues. |
+| HTTP 409 | The version already exists; inspect it before creating a new version. |
+| HTTP 503 | The trusted ingestion manifest is not configured. |
+| HTTP 502 | Inspect repository state before retrying; transport failure can occur after writing. |
 
-**Solution:**
-1. Check if containers are running: `docker compose ps`
-2. Restart services: `docker compose restart`
-3. Check logs: `docker compose logs frontend`
+For routine operations:
 
-### Failed to connect to AllegroGraph
-
-**Solution:**
-1. Verify AllegroGraph is running: `docker compose logs allegrograph`
-2. Check credentials are correct
-3. Try accessing directly: http://localhost:10035
-
-### Frontend shows "API Error: No response from server"
-
-**Solution:**
-1. Check backend is running: `docker compose ps backend`
-2. Check backend logs: `docker compose logs backend`
-3. Verify CORS is enabled in `backend/app.py`
-
-### No data found in repository
-
-**Solution:**
-1. Verify data uploaded to AllegroGraph using `push_to_allegrograph.py`
-2. Check repository name matches
-3. Test with simple SPARQL query in AllegroGraph console
-
-### Changes not appearing after editing code
-
-**Solution:**
-```bash
-# Rebuild containers
-docker compose up --build
-
-# Or rebuild specific service
-docker compose up --build backend
+```sh
+docker compose ps
+docker compose logs --tail=100 backend
+docker compose --profile full stop
+docker compose --profile full up -d
 ```
 
-### Port already in use
+Do not use `docker compose down -v` to troubleshoot: it deletes volumes. For backups and administration see the administrator guide and current team deployment procedures; verify the actual storage mounts before changing or recreating a database container.
 
-**Solution:**
-```bash
-# Find process using port 80 (Windows)
-netstat -ano | findstr :80
+## Further documentation
 
-# Find process using port 80 (Mac/Linux)
-lsof -i :80
+- [Ontology inventory](docs/ONTOLOGY_INVENTORY.md) — complete version-specific reference.
+- [Semantic ingestion API](docs/SEMANTIC_INGESTION_API.md) — developer payload and validation contract.
+- [Deployment notes](thinx_deployment.md) and [Administrator guide](ADMIN_GUIDE.md) — operational background; older HTTP access and setup commands are superseded by the Caddy configuration above.
+- [User guide](USER_GUIDE.md) and [Quick start](QUICK_START.md) — interface background; some instructions predate the tested semantic workflow. Use this README for the current synthetic ingestion flow.
+- [E2E verification and handover](docs/E2E_VERIFICATION.md) — observed regression, browser, SPARQL and AI test evidence.
+- [AI Smart Mapper](docs/AI_MAPPER.md), [FAIR Data Point](docs/FAIR_DATA_POINT.md) and [Architecture](docs/ARCHITECTURE.md) — component documentation.
+- [Documentation index](docs/README.md).
 
-# Stop other services or change ports in docker-compose.yml
-```
+## Project background and license
 
----
+THINX is a research prototype developed in the Data Science in Practice course at Leiden University, focusing on human trafficking and migration research. We acknowledge the FieldLab team, research partners and the HDS CDM maintainers. See [LICENSE](LICENSE) for the application license and [the vendored HDS license](ontology/hds/LICENSE) for the ontology bundle.
 
-## Project Background
+## Researcher review and dataset revision verification
 
-Thinx is a course project for Data Science in Practice at Leiden University's Master's programme. The project demonstrates practical application of:
-- Data engineering and ETL pipelines
-- Semantic web technologies (RDF, SPARQL, ontologies)
-- Modern web architecture (microservices, containerization)
-- Ethical data management
-- Full-stack development (Flask backend + Vue.js frontend)
+The ingestion workflow displays source processing warnings alongside
+SHACL validation feedback. Researchers can identify flagged source
+rows without automatic correction of source values.
 
-The platform focuses on analyzing, cleaning, and visualizing data about human trafficking, particularly in North Africa.
+Live synthetic browser tests verified that blocking violations
+prevent publication, non-blocking warnings allow validated ingestion,
+and researcher-corrected datasets can be published as separate
+versions while preserving earlier version statement counts and
+stable shared identifiers.
 
-### Research Context
+See [E2E verification evidence](docs/E2E_VERIFICATION.md) for the
+test results and remaining scope limitations.
 
-Human trafficking is a humanitarian crisis affecting refugees fleeing difficult situations. Many refugees are promised safe passage but are instead taken hostage, exploited, or abused. This application helps researchers:
+## D-T2: Individual researcher value review (8 December 2026)
 
-- Document trafficking patterns through structured data
-- Analyze migration routes and identify high-risk areas
-- Support humanitarian efforts with actionable insights
-- Inform policy-making with evidence-based research
+The limited value-level review workflow supports incident dates and
+seven pinned HDS incident characteristic concepts.
 
-### Dataset
+For synthetic testing:
 
-The dataset is based on interviews with refugees and contains:
-- Transit routes through Libya and North Africa
-- Trafficker information and criminal networks
-- Abuse reports (sexual violence, extortion, deaths)
-- Border crossing details and geographic data
+1. Set `value_review_required: true` in the trusted ingestion
+   manifest.
+2. Ensure the local Ollama model `llama3.2:3b` is available.
+3. Upload the original spreadsheet and approve the column mappings.
+4. Map an applicable incident characteristic column to `Attribute.type`.
+5. In Step 5, select the configured connection and click
+   **Review flagged values**.
+6. Inspect each original value and AI suggestion.
+7. Approve, edit or reject each flagged value individually.
+8. Click **Save individual decisions**, then publish the validated RDF.
 
-### Mock Data for Testing
+For a revision, the administrator configures a distinct version URI
+and corresponding metadata. Review and approval are bound to that
+version and source snapshot.
 
-The `Mock data/` folder contains sample datasets for testing and learning:
+Only accepted corrections and semantic links are applied to flagged
+values. Already recognised vocabulary values remain valid.
+Missing information is not inferred. Original source cells remain
+unchanged.
 
-**Interview_mock_comprehensive.csv (Recommended)**
-- Complete CDM-aligned dataset with 10 realistic cases
-- Covers all entities: Victim, Incident, Trafficker, Location
-- Suitable for testing AI Smart Mapper with proper Entity.field mappings
-- Includes varied scenarios: trafficking, smuggling, kidnapping
+Decision records contain the researcher identity, timestamp, source
+and mapped fingerprints, dataset/version binding, original value,
+AI suggestion and final decision. Records are encrypted at rest
+using the existing application encryption mechanism.
 
-**Legacy Excel files** (Interview_mock_1.xlsx, Interview_mock_2.xlsx, Interview_mock_3.xlsx)
-- Original test files (may need column updates)
+Incident characteristic links are stored in the restricted graph.
+Original characteristic values are encrypted.
 
-**Use mock data for:**
-- Testing AI mapping and data transformation features
-- Learning Thinx workflow with realistic data
-- Development without exposing sensitive information
-- Platform capability demonstrations
+### Value review verification
 
-See `Mock data/README.md` for detailed usage instructions and CDM mapping examples.
+| Check | Result |
+| --- | --- |
+| Synthetic datasets | 2 |
+| Published dataset versions | 3 |
+| Individual decisions | 18 |
+| Approve / edit / reject | 5 / 1 / 12 |
+| Normal / restricted RDF quads | 1889 / 30 |
+| Total RDF quads | 1919 |
+| Backend regression | 274 passed, 1 skipped |
+| Ontology loader | 11 passed |
+| Frontend build | Passed |
 
-### Ethical Considerations
+The earlier dataset version's graph counts and sorted SPARQL
+result fingerprints remained unchanged after revision.
 
-Expectations for anyone running this platform:
-- Pseudonymised at source - the platform does not anonymise anything for you
-- Consent-based - only load data you have permission to process
-- Special-category data - routes, abuses and sexual violence fields fall under GDPR
-  Article 9, and trafficker records under Article 10, so a DPIA, access control,
-  access logging and a retention rule are your responsibility
-- Research-only - for academic and humanitarian purposes
-- Mock data available - safe testing data in `Mock data/` folder
+This is a limited, synthetic, administrator-only implementation.
+Comprehensive vocabulary harmonisation, arbitrary date correction,
+automatic version provisioning, production access controls and
+real-data ingestion remain outside the verified scope.
 
-Security status: this is a research prototype. See SECURITY_FIXES.md for what has
-been hardened on this branch and what is still open.
-
----
-
-## Experimental AI Features
-
-This project includes experimental AI integration using [Ollama](https://ollama.com/) to provide "Smart Mapping" capabilities. This allows automatic suggestion of mappings between uploaded file columns and the Common Data Model (CDM).
-
-### Enabling AI Features
-
-1. Start application with AI profile:
-   ```bash
-   docker compose --profile ai up --build
-   ```
-
-2. Pull LLM model (first time only):
-   ```bash
-   docker exec -it ollama_service ollama pull llama3
-   ```
-   Note: Requires approximately 4GB disk space and time depending on internet connection.
-
-3. "Smart Map" feature available in API.
-
----
-
-## Querying Multiple Repositories (Federated Queries)
-
-AllegroGraph doesn't support SPARQL SERVICE clauses for cross-repository queries on the same server. To query multiple repositories (e.g., danieltesfa, Kai Smits, Morgana), use the Python script approach:
-
-**Usage:**
-```bash
-pip install -r federated_requirements.txt
-python federated_query.py
-```
-
-This script uses AllegroGraph's REST API to query all repositories and combines results into CSV files for aggregate statistics, border analysis, and demographics.
-
----
-
-## License
-
-MIT License - See LICENSE file for details
-
----
-
-## Additional Documentation
-
-For complete documentation index, see [docs/README.md](docs/README.md).
-
-Core documentation:
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - Detailed architecture documentation
-- [docs/DOCKER_USAGE.md](docs/DOCKER_USAGE.md) - Docker deployment guide
-- [docs/AI_MAPPER.md](docs/AI_MAPPER.md) - AI Smart Mapper guide
-- [docs/FAIR_DATA_POINT.md](docs/FAIR_DATA_POINT.md) - FAIR Data Point integration
-
----
-
-## Support and Contact
-
-- **GitHub Repository:** https://github.com/Justin2280/DataScienceInPractice
-- **Documentation:** See additional markdown files in repository
-- **Issues:** Report bugs or request features via GitHub Issues
-
----
-
-## Acknowledgments
-
-- Leiden University - Data Science in Practice course
-- FIELD Lab - Human trafficking research initiative
-- AllegroGraph - RDF database platform
-
----
-
-**Last Updated:** December 2025  
-**Version:** 2.0.0  
-**Architecture:** Flask API + Vue.js SPA
+See [E2E verification](docs/E2E_VERIFICATION.md) for detailed evidence.

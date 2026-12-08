@@ -15,7 +15,8 @@ def save_mapping_decision(
     date_kind,
     researcher_approved,
     interview_date_approved,
-    source_filename
+    source_filename,
+    approval_context=None
 ):
     """Save metadata for a successfully applied mapping."""
 
@@ -48,6 +49,10 @@ def save_mapping_decision(
         "status": "mapping_applied"
     }
 
+
+    if approval_context is not None:
+        record["approval_context"] = approval_context
+
     record_path = RUNS_DIR / f"{record_id}.json"
     temp_path = RUNS_DIR / f".{record_id}.tmp"
     try:
@@ -66,7 +71,9 @@ def apply_with_decision_record(
     mapping,
     date_kind,
     researcher_approved,
-    interview_date_approved
+    interview_date_approved,
+    approval_context=None,
+    expected_source_sha256=None
 ):
     """Apply a staged mapping and save its decision record."""
 
@@ -91,6 +98,32 @@ def apply_with_decision_record(
 
         # Preserve the original before replacing it.
         shutil.copy2(source_path, backup_path)
+
+        import hashlib
+
+        if expected_source_sha256 is not None:
+            backup_sha256 = hashlib.sha256(
+                backup_path.read_bytes()
+            ).hexdigest()
+
+            current_sha256 = hashlib.sha256(
+                source_path.read_bytes()
+            ).hexdigest()
+
+            if (
+                backup_sha256 != expected_source_sha256
+                or current_sha256 != expected_source_sha256
+            ):
+                raise ValueError("Dataset changed during mapping.")
+
+        if approval_context is not None:
+            approval_context = {
+                **approval_context,
+                "mapped_sha256": hashlib.sha256(
+                    staged_path.read_bytes()
+                ).hexdigest(),
+            }
+
         os.replace(staged_path, source_path)
         replaced = True
 
@@ -100,7 +133,8 @@ def apply_with_decision_record(
             date_kind,
             researcher_approved,
             interview_date_approved,
-            source_path.name
+            source_path.name,
+            approval_context=approval_context
         )
 
         return record_id
