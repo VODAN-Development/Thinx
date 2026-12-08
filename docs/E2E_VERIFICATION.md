@@ -426,3 +426,37 @@ These results establish the correctness of the documented
 query patterns for the tested synthetic datasets. They do
 not establish production authorisation, real-world entity
 resolution or federated cross-repository query support.
+
+## Combined team integration verification (8 December 2026)
+
+Implementation commit: a511a88.
+
+Integrated contributions:
+- Emre's Security README update (7a0d8de).
+- Agata's incident-based Data Viewer (f47ce13).
+- Statistics API compatibility corrections.
+- Separate incident and interview date display.
+
+Regression results:
+- Backend: 280 passed, 1 skipped, 131 warnings.
+- Six subtests passed.
+- Statistics and authorisation subset: 6 passed.
+- Ontology loader: 11 passed.
+
+Live browser verification against thinx_doruk_browser_e2e:
+- 8 interviewees.
+- 8 trafficking events.
+- 4 distinct locations.
+- 1848 RDF statements.
+- All eight incident rows displayed.
+- Mixed date precision displayed correctly.
+- Previous empty Data Viewer issue resolved.
+
+The interview-date column was displayed, but a populated
+stand-in value was not tested in this browser session.
+
+The existing synthetic E2E environment was used.
+This does not establish production deployment readiness.
+
+Pending: final CDM repinning, namespace alignment,
+consent policy confirmation and remaining ETL integration.
