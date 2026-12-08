@@ -196,12 +196,11 @@ class AllegroGraphClient:
                     """
                 ),
 
-                "total_victims": count(
-                    "victim",
+                "total_interviewees": count(
+                    "interviewee",
                     """
-                    ?incident hds:involves ?victim .
-                    ?victim a hds:Person ;
-                        hds:actorType "victim" .
+                    ?incident thinx:interviewee ?interviewee .
+                    ?interviewee a thinx:Interviewee .
                     """
                 ),
             }

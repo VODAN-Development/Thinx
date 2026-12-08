@@ -918,22 +918,25 @@ def execute_query():
 
 @app.route('/api/data', methods=['GET'])
 def get_data():
-    """Get data from active connection with optional filters"""
+    """Return one row per incident in the current dataset-version graphs."""
     try:
         connection_id = request.args.get('connection_id')
         limit = request.args.get('limit', 100, type=int)
         offset = request.args.get('offset', 0, type=int)
-        
-        # Get connection
+
+        if not 1 <= limit <= 1000 or offset < 0:
+            return jsonify({
+                'success': False,
+                'error': 'Limit must be between 1 and 1000; offset must be non-negative.'
+            }), 400
+
         connection = chosen_connection(connection_id)
-        
         if not connection:
             return jsonify({
                 'success': False,
                 'error': 'No connection specified or active'
             }), 400
-        
-        # Create AllegroGraph client
+
         ag_client = AllegroGraphClient(
             connection['host'],
             connection['port'],
@@ -941,35 +944,52 @@ def get_data():
             connection['username'],
             connection['password']
         )
-        
-        # Query for victim data
+
+        # Match the incident and location scope used by get_statistics().
+        # Do not query the separate restricted named graphs.
         query = f"""
-        PREFIX hds: <http://example.org/hds#>
+        PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#>
+        PREFIX thinx: <https://thinx.example/ns#>
+        PREFIX schema: <http://schema.org/>
+        PREFIX dcterms: <http://purl.org/dc/terms/>
         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-        SELECT DISTINCT ?victim ?age ?gender ?nationality
+        SELECT ?incident
+               (GROUP_CONCAT(DISTINCT ?eventDateText; SEPARATOR=", ") AS ?date)
+               (GROUP_CONCAT(DISTINCT ?interviewDateText; SEPARATOR=", ") AS ?interview_date)
+               (GROUP_CONCAT(DISTINCT ?locationText; SEPARATOR=", ") AS ?location)
         WHERE {{
-            ?victim a hds:Victim .
-            OPTIONAL {{ ?victim hds:age ?age }}
-            OPTIONAL {{ ?victim hds:gender ?gender }}
-            OPTIONAL {{ ?victim hds:nationality ?nationality }}
+            GRAPH ?version {{
+                ?version a thinx:DatasetVersion .
+                ?incident a hds:Incident ;
+                    dcterms:isPartOf ?version .
+                OPTIONAL {{
+                    ?incident schema:location ?place ;
+                        hds:hasLocation ?assertion .
+                    ?place a dcterms:Location .
+                    ?assertion a hds:LocationAssertion ;
+                        hds:locationType hds:incidentLocation ;
+                        hds:standardisedLocation ?standardised .
+                    FILTER (STR(?place) = STR(?standardised))
+                    OPTIONAL {{ ?place rdfs:label ?placeLabel . }}
+                }}
+                OPTIONAL {{ ?incident schema:startDate ?eventDate . }}
+                OPTIONAL {{ ?incident thinx:interviewDate ?interviewDate . }}
+                BIND(COALESCE(STR(?eventDate), "") AS ?eventDateText)
+                BIND(COALESCE(STR(?interviewDate), "") AS ?interviewDateText)
+                BIND(COALESCE(STR(?placeLabel), STR(?place), "") AS ?locationText)
+            }}
         }}
+        GROUP BY ?incident
+        ORDER BY STR(?incident)
         LIMIT {limit}
         OFFSET {offset}
         """
-        
-        results = protect_results(ag_client.execute_query(query), g.current_user)
-        
-        # Only counts and types are logged, never data values (D-S9).
-        print(f"[Data] Query returned {len(results)} results")
-        if len(results) == 0:
-            # Debug: Check what's actually in the repository
-            try:
-                debug_query = "SELECT DISTINCT ?type WHERE { ?s a ?type } LIMIT 20"
-                types = ag_client.execute_query(debug_query)
-                print(f"[Data] Types found in repository: {types}")
-            except Exception as debug_error:
-                print(f"[Data] Debug query failed: {debug_error}")
-        
+
+        rows = ag_client.execute_query(query)
+        results = protect_results(rows, g.current_user)
+
+        # Log counts only, never incident details.
+        app.logger.info('[Data] Query returned %s incidents', len(results))
         return jsonify({
             'success': True,
             'data': results,
@@ -977,12 +997,9 @@ def get_data():
             'limit': limit,
             'offset': offset
         }), 200
-        
+
     except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
+        return jsonify(safe_error(e, 'Failed to load incident data')), 500
 
 
 @app.route('/api/statistics', methods=['GET'])
