@@ -460,3 +460,34 @@ This does not establish production deployment readiness.
 
 Pending: final CDM repinning, namespace alignment,
 consent policy confirmation and remaining ETL integration.
+
+## Combined upstream CDM candidate verification (8 December 2026)
+
+A local combined CDM candidate was constructed from:
+
+- Upstream main: 137664eb5ade09ea2b5fe9c94c5b1e365cea480b
+- PR #2: d6dcad20eaa1c68bc0a52c16396301c26f2538ad
+- PR #3: 67fcb8c8cbbf1cfaecfbf3eae0f9e0ba53edf1e6
+- Local combined commit: c1a8305a1b6d8bedb3ffdd3521bdf0b0904b83f8
+
+Both PRs merged locally without conflicts.
+
+Comparison with the currently pinned HDS CDM candidate:
+- Ontology: 529 triples in each graph.
+- SHACL shapes: 670 triples in each graph.
+- Both RDF graph comparisons returned isomorphic=True.
+- Normalized LICENSE text was identical.
+- File hashes differed, but no RDF graph differences were found.
+
+Combined upstream CDM regression:
+- 45 tests passed.
+- 172 subtests passed.
+- 1 warning.
+- Execution time: 28.59 seconds.
+
+The existing pinned ontology and SHACL graphs are semantically
+equivalent to this combined candidate.
+
+No runtime ontology changes were necessary at this stage.
+The local candidate does not constitute an approved upstream release.
+Final repinning remains pending official upstream integration.
