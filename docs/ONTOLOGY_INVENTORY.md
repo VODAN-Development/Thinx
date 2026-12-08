@@ -151,7 +151,7 @@ The following are concept IRIs, not RDF predicates. Only `hds:humanTrafficking`,
 
 ### Incident characteristic instances
 
-These are typed `hds:IncidentCharacteristic`, not additional SKOS concepts. Optional coercion transformation is pending; the current generator does not assert these instances for research rows.
+These are typed `hds:IncidentCharacteristic`, not additional SKOS concepts. The current generator links recognised or researcher-accepted incident characteristic values to these seven HDS instances in review-enabled ingestion. These links are stored in the restricted graph.
 
 | Instance | Value |
 | --- | --- |
