@@ -78,6 +78,7 @@ ADMIN_ONLY_ENDPOINTS = {
     'upload_file', 'validate_data', 'run_notebook', 'push_to_allegrograph',
     'get_file_columns', 'pull_model', 'apply_mapping', 'get_data_preview',
     'transform_column', 'suggest_mapping',
+    'suggest_value_review', 'approve_value_review',
 }
 
 def token_version(user):
@@ -1376,6 +1377,174 @@ def run_notebook():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+def value_review_directory():
+    return Path(app.config.get(
+        "DT2_VALUE_REVIEW_DIR",
+        DATA_DIR / "value_reviews",
+    ))
+
+
+def value_review_context(data):
+    from dt2_pipeline_input import load_approved_pipeline_input
+    from thinx_ingestion_metadata import load_ingestion_manifest
+
+    if not isinstance(data, dict):
+        raise ValueError("Invalid value review request.")
+
+    connection_id = data.get("connection_id")
+    record_id = data.get("decision_record_id")
+
+    if (
+        not isinstance(connection_id, str)
+        or not connection_id
+        or not isinstance(record_id, str)
+        or not record_id
+    ):
+        raise ValueError("Connection and mapping approval required.")
+
+    connection = owned_connection(connection_id)
+
+    if not connection:
+        raise ValueError("Connection not found.")
+
+    manifest_path = app.config.get(
+        "THINX_INGESTION_MANIFEST"
+    ) or os.getenv("THINX_INGESTION_MANIFEST")
+
+    if not manifest_path:
+        raise ValueError("Trusted ingestion metadata required.")
+
+    manifest, _ = load_ingestion_manifest(
+        manifest_path, connection_id, connection
+    )
+
+    if manifest.get("value_review_required") is not True:
+        raise ValueError("Value review is not enabled for this version.")
+
+    approved = load_approved_pipeline_input(
+        app.config.get("DT2_WORKSPACE", "/workspace"),
+        record_id,
+        g.current_user["id"],
+    )
+
+    if approved["source_sha256"] != manifest["source_sha256"]:
+        raise ValueError("Dataset does not match ingestion manifest.")
+
+    return approved, {
+        "dataset_scope": manifest["dataset_scope"],
+        "version_uri": manifest["version_uri"],
+        "connection_id": connection_id,
+    }
+
+
+@app.route('/api/value-review/suggest', methods=['POST'])
+def suggest_value_review():
+    from dt2_value_review import (
+        collect_issues, suggest_values, VOCABULARY,
+        source_supported_dates,
+    )
+    from dt2_value_decisions import create_review
+    from thinx_semantic_profile import load_semantic_profile
+
+    try:
+        approved, context = value_review_context(
+            request.get_json(silent=True)
+        )
+
+        bundle, _ = load_semantic_profile()
+
+        model = "llama3.2:3b"
+
+        issues = suggest_values(
+            collect_issues(approved),
+            bundle.ontology,
+            model=model,
+        )
+
+        review_id = create_review(
+            value_review_directory(),
+            approved,
+            context,
+            issues,
+            model,
+        )
+
+        public_issues = []
+
+        for issue in issues:
+            options = []
+
+            if issue["kind"] == "unknown_vocabulary":
+                options = list(VOCABULARY)
+            elif issue["kind"] == "unreadable_date":
+                options = source_supported_dates(
+                    issue["original"]
+                )
+
+            public_issues.append({
+                **issue,
+                "options": options,
+            })
+
+        response = jsonify({
+            "success": True,
+            "review_id": review_id,
+            "version_uri": context["version_uri"],
+            "issues": public_issues,
+        })
+
+        response.headers["Cache-Control"] = "no-store"
+
+        return response, 200
+
+    except ValueError:
+        return jsonify({
+            "success": False,
+            "error": "Value review request is invalid or unavailable.",
+        }), 400
+
+    except Exception:
+        return jsonify({
+            "success": False,
+            "error": "Local value review service unavailable.",
+        }), 503
+
+
+@app.route('/api/value-review/approve', methods=['POST'])
+def approve_value_review():
+    from dt2_value_decisions import approve_review
+
+    try:
+        data = request.get_json(silent=True)
+
+        approved, context = value_review_context(data)
+
+        record_id = approve_review(
+            value_review_directory(),
+            approved,
+            context,
+            data.get("review_id"),
+            data.get("decisions"),
+        )
+
+        return jsonify({
+            "success": True,
+            "value_decision_record_id": record_id,
+        }), 200
+
+    except (ValueError, KeyError, TypeError):
+        return jsonify({
+            "success": False,
+            "error": "Value review decisions could not be verified.",
+        }), 400
+
+    except Exception:
+        return jsonify({
+            "success": False,
+            "error": "Value review storage unavailable.",
+        }), 503
+
+
 @app.route('/api/push-to-allegrograph', methods=['POST'])
 def push_to_allegrograph():
     """Ingest only approved and semantically validated datasets."""
@@ -1455,6 +1624,14 @@ def push_to_allegrograph():
             dataset_scope=manifest["dataset_scope"],
             version_uri=manifest["version_uri"],
             expected_source_sha256=manifest["source_sha256"],
+            value_review_required=(
+                manifest.get("value_review_required") is True
+            ),
+            value_decision_record_id=data.get(
+                "value_decision_record_id"
+            ),
+            value_review_directory=value_review_directory(),
+            review_connection_id=connection_id,
         )
 
         if result["upload_result"].get("verified") is not True:

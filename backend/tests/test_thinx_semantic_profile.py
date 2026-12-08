@@ -439,7 +439,7 @@ def test_unsupported_field_is_not_silently_discarded(
 ):
     approved, _, _, _ = generated_input
 
-    approved["rows"][0]["Attribute.type"] = "detention"
+    approved["rows"][0]["Attribute.id"] = "unsupported-id"
 
     with pytest.raises(ValueError, match="unsupported approved target"):
         generate_for_test(generated_input)
@@ -951,3 +951,199 @@ def test_missing_shared_actor_type_blocks_upload(
         assess(graph, profile, tmp_path, calls)
 
     assert not calls
+
+
+def test_reviewed_values_enter_validated_rdf(generated_input):
+    import copy
+
+    from data_protection import decrypt_value
+    from thinx_rdf_generator import generate_rdf
+    from thinx_named_graph_pipeline import (
+        validated_named_graph_upload,
+    )
+    from sensitivity import Classification
+    from rdflib import Dataset
+
+    approved, bundle, profile, metadata = generated_input
+
+    approved["rows"][0]["TraffickingEvent.date"] = "15 April 2024"
+    approved["rows"][0]["Attribute.type"] = "Mobile phone taken away"
+
+    original = copy.deepcopy(approved)
+
+    generated = generate_rdf(
+        approved,
+        bundle,
+        metadata,
+        base_uri=BASE,
+        dataset_scope="synthetic-review",
+        version_uri=str(VERSION),
+        accepted_values={
+            "1:TraffickingEvent.date": "2024-04-15",
+            "1:Attribute.type": "Phone confiscation",
+        },
+    )
+
+    assert approved == original
+
+    graph = generated["graph"]
+    event = next(graph.subjects(RDF.type, HDS.Incident))
+
+    assert graph.value(
+        event, SCHEMA.startDate
+    ) == Literal("2024-04-15", datatype=XSD.date)
+
+    assert graph.value(
+        event, HDS.incidentCharacteristic
+    ) == HDS.coercionPhoneConfiscation
+
+    raw = graph.value(
+        event, THINX.rawIncidentCharacteristic
+    )
+
+    assert decrypt_value(str(raw)) == "Mobile phone taken away"
+
+    raw_date = graph.value(event, THINX.rawDate)
+
+    assert decrypt_value(str(raw_date)) == "15 April 2024"
+
+    calls = []
+
+    def upload(payload):
+        calls.append(payload)
+        return {"success": True}
+
+    result = validated_named_graph_upload(
+        graph,
+        profile,
+        upload,
+        version_uri=str(VERSION),
+    )
+
+    assert result["validation_report"]["can_upload"]
+    assert len(calls) == 1
+
+    dataset = Dataset()
+    dataset.parse(data=calls[0], format="nquads")
+
+    restricted = dataset.graph(
+        Classification.restricted_graph(VERSION)
+    )
+
+    public = dataset.graph(VERSION)
+
+    link = (
+        event,
+        HDS.incidentCharacteristic,
+        HDS.coercionPhoneConfiscation,
+    )
+
+    assert link in restricted
+    assert link not in public
+
+    assert (
+        event, THINX.rawIncidentCharacteristic, raw
+    ) in restricted
+
+    assert (
+        event, THINX.rawDate, raw_date
+    ) in restricted
+
+    assert b"Mobile phone taken away" not in calls[0]
+    assert b"15 April 2024" not in calls[0]
+
+
+def test_rejected_values_remain_unmapped(generated_input):
+    from data_protection import decrypt_value
+
+    approved, _, _, _ = generated_input
+
+    approved["rows"][0]["TraffickingEvent.date"] = "Spring 2024"
+    approved["rows"][0]["Attribute.type"] = "Unknown source code"
+
+    result = generate_for_test(generated_input)
+
+    graph = result["graph"]
+
+    event = next(graph.subjects(RDF.type, HDS.Incident))
+
+    assert graph.value(event, SCHEMA.startDate) is None
+    assert graph.value(event, HDS.incidentCharacteristic) is None
+
+    raw = graph.value(
+        event, THINX.rawIncidentCharacteristic
+    )
+
+    assert decrypt_value(str(raw)) == "Unknown source code"
+
+    assert any(
+        item["concept"] == "incident_characteristic"
+        for item in result["warnings"]
+    )
+
+
+def test_known_characteristic_uses_cdm_concept(generated_input):
+    approved, _, _, _ = generated_input
+
+    approved["rows"][0]["Attribute.type"] = "Detention"
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    event = next(graph.subjects(RDF.type, HDS.Incident))
+
+    assert graph.value(
+        event, HDS.incidentCharacteristic
+    ) == HDS.coercionDetention
+
+
+def test_missing_characteristic_is_not_inferred(generated_input):
+    approved, _, _, _ = generated_input
+
+    approved["rows"][0]["Attribute.type"] = None
+
+    result = generate_for_test(generated_input)
+
+    graph = result["graph"]
+
+    event = next(graph.subjects(RDF.type, HDS.Incident))
+
+    assert graph.value(event, HDS.incidentCharacteristic) is None
+
+    assert any(
+        item["concept"] == "incident_characteristic"
+        for item in result["warnings"]
+    )
+
+
+def test_invalid_accepted_value_cannot_enter_rdf(generated_input):
+    from thinx_rdf_generator import generate_rdf
+
+    approved, bundle, _, metadata = generated_input
+
+    approved["rows"][0]["Attribute.type"] = "Unknown source code"
+
+    with pytest.raises(ValueError, match="Invalid accepted value"):
+        generate_rdf(
+            approved,
+            bundle,
+            metadata,
+            base_uri=BASE,
+            dataset_scope="synthetic-review",
+            version_uri=str(VERSION),
+            accepted_values={
+                "1:Attribute.type": "Invented concept"
+            },
+        )
+
+
+def test_hds_characteristics_are_masked_for_unprivileged_user():
+    from data_protection import protect_results
+
+    source = [{"characteristic": str(HDS.coercionBeating)}]
+
+    result = protect_results(
+        source,
+        {"is_admin": False, "can_view_sensitive": False}
+    )
+
+    assert result == [{"characteristic": "<restricted>"}]

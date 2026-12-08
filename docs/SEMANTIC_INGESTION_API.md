@@ -1,4 +1,4 @@
-﻿# THINX Semantic Ingestion API
+# THINX Semantic Ingestion API
 
 ## 1. Scope
 
@@ -202,6 +202,7 @@ Currently supported RDF generation targets:
 | Agent.id | Yes |
 | Interviewee.id | Yes |
 | Ransom.amount | Yes |
+| Attribute.type | Yes, with enabled value review |
 
 Only one trafficker identity field is accepted per row.
 
@@ -368,7 +369,7 @@ Security and deployment:
 
 ## 13. Known limitations
 
-- Actual browser frontend integration is pending.
+- Synthetic browser integration is verified; production deployment remains pending.
 - AI mapping accuracy is not established by mocked AI tests.
 - Full optional-field transformation is pending.
 - Restricted named graphs do not establish access control.
@@ -378,3 +379,61 @@ Security and deployment:
   matching normalised names or aliases.
 - Final official CDM extensions require further alignment.
 - Real EEPA data ingestion remains disabled.
+
+## 14. Individual value review API
+
+Enable this workflow using `value_review_required: true`
+in the trusted synthetic ingestion manifest.
+
+After column mapping approval, submit:
+
+POST /api/value-review/suggest
+
+Required request fields:
+
+- connection_id
+- decision_record_id
+
+The response contains review_id, version_uri and issues.
+Each issue contains the data row, field, original value,
+issue kind, suggestion and allowed edit options.
+
+POST /api/value-review/approve
+
+Required request fields:
+
+- connection_id
+- decision_record_id
+- review_id
+- decisions
+
+Each decision contains issue_id, action and value.
+
+Supported actions:
+
+- approve: accept the stored AI suggestion; value must be null.
+- edit: select a permitted alternative value.
+- reject: leave the flagged value unmapped; value must be null.
+
+Missing source information cannot be approved or inferred.
+Every flagged issue requires an individual decision.
+
+The successful response returns value_decision_record_id.
+
+For review-enabled ingestion, include this additional ID in
+POST /api/push-to-allegrograph along with the connection ID
+and approved column mapping record ID.
+
+The server checks the researcher, dataset fingerprints,
+connection and dataset version before applying accepted values.
+
+Successful ingestion also returns accepted_value_count
+and value_decision_record_id.
+
+Review and approval endpoints are administrator-only under
+the current shared workspace policy. Decision records are
+encrypted and stored in the application data directory
+under value_reviews by default.
+
+The supported review fields are TraffickingEvent.date and
+Attribute.type. Broader field support remains future work.

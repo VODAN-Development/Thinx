@@ -181,7 +181,7 @@ These are fictional test metadata, not evidence of real consent. Set `THINX_INGE
 
 ## Researcher workflow
 
-The following describes the tested synthetic browser workflow and backend contract. On this integration branch, shared-workspace upload, mapping and ingestion operations require an administrator; the researcher supplies the mapping decisions with appropriate administrator support. Full browser ingestion was verified with four fixed decisions, and separately with an additional real AI-assisted `Ransom.amount` mapping. Other optional fields and real-data workflows remain outside the verified scope.
+The following describes the tested synthetic browser workflow and backend contract. On this integration branch, shared-workspace upload, mapping and ingestion operations require an administrator; the researcher supplies the mapping decisions with appropriate administrator support. Full browser ingestion was verified with four fixed decisions, and separately with an additional real AI-assisted `Ransom.amount` mapping. Incident characteristics and per-cell value review have also been verified in a separate synthetic test.
 
 ### 1. Prepare and upload a spreadsheet
 
@@ -213,7 +213,7 @@ Select whether the mapped date describes an event or an interview. An interview 
 
 The AI mapper may suggest mappings only for remaining columns and non-reserved targets. Inspect each suggestion, correct incorrect assignments and leave irrelevant or unsupported fields unmapped. Confirm the complete mapping explicitly before applying it. AI suggestions are not evidence of semantic correctness.
 
-The current generator accepts the seven mapping targets shown in the ontology inventory. The optional `Ransom.amount` field is supported; other non-empty unsupported approved fields are rejected. The `date_kind` control is mapping metadata, not a regular source field. The broader mapping schema and full optional-field ETL are still being integrated.
+The current generator accepts the eight mapping targets shown in the ontology inventory. The optional `Ransom.amount` and review-enabled `Attribute.type` fields are supported; other non-empty unsupported approved fields are rejected. The `date_kind` control is mapping metadata, not a regular source field. The broader mapping schema and full optional-field ETL are still being integrated.
 
 The backend binds the approval to the researcher and source fingerprint and returns a decision record ID after applying the mapping. A changed dataset or changed mandatory plan requires a new approval. The approval token expires after 30 minutes.
 
@@ -227,6 +227,8 @@ In the browser, confirm the mapping, select **Apply Mapping to File**, then **Co
 | Retrieve columns and schema | `GET /api/file-columns`, `GET /api/schema` |
 | Request suggestions | `POST /api/suggest-mapping` |
 | Apply reviewed mapping | `POST /api/apply-mapping` |
+| Review flagged values | `POST /api/value-review/suggest` |
+| Save individual decisions | `POST /api/value-review/approve` |
 | Ingest | `POST /api/push-to-allegrograph` |
 | Query | `POST /api/query` |
 
@@ -326,7 +328,7 @@ The complete term-by-term inventory, including all HDS declarations and scheme m
 | HDS incident characteristic instances | 7 |
 | Upstream SHACL node shapes | 34 |
 | Combined SHACL triples / node shapes | 1,072 / 55 |
-| Mapping schema fields | 20 (7 supported, 1 control, 12 pending) |
+| Mapping schema fields | 20 (8 supported, 1 control, 11 pending) |
 
 The pinned files and their SHA-256 hashes are in [`ontology/hds/manifest.json`](ontology/hds/manifest.json). The local `thinx:` namespace is `https://thinx.example/ns#`; it is provisional, not a confirmed production namespace.
 
@@ -342,6 +344,7 @@ The pinned files and their SHA-256 hashes are in [`ontology/hds/manifest.json`](
 | Location assertion | `hds:LocationAssertion`, `hds:hasLocation`, `hds:locationType`, `hds:incidentLocation`, `hds:standardisedLocation`, `hds:associatedEventOrStage` |
 | Interviewee | `thinx:Interviewee`, `thinx:interviewee`, `prov:Agent` |
 | Ransom | `thinx:Ransom`, `thinx:ransom`, `thinx:amount` |
+| Incident characteristics | `hds:incidentCharacteristic`, `thinx:rawIncidentCharacteristic` |
 | Missing information | `thinx:missingConcept` |
 | Version / metadata | `dcat:Dataset`, `thinx:DatasetVersion`, `thinx:dataOwner`, `thinx:underConsent`, `dpv:Consent`, `dpv:hasPurpose`, `dpv:Purpose` |
 | Restricted graph metadata | `thinx:RestrictedGraph`, `thinx:sensitivityLevel`, `thinx:HighlySensitive`, `dpv:hasPersonalData`, `dpv:hasTechnicalMeasure`, `dpv:hasDataSubject`, `dpv:VulnerableDataSubject` |
@@ -410,7 +413,7 @@ The FDP test currently emits `PytestReturnNotNoneWarning`; a returned boolean is
 
 - Candidate CDM approval and a final pinned-version regression are still required.
 - The current ingestion manifest blocks real EEPA ingestion. The final deployment, trusted metadata and production namespace must be agreed and verified by the team.
-- The synthetic browser ingestion workflow is integrated and tested. The incident detail table and Ali's remaining mapping-driven ETL are pending. Twelve draft fields are not generated; date range transformation is not implemented.
+- The synthetic browser ingestion workflow is integrated and tested. The incident detail table and Ali's remaining mapping-driven ETL are pending. Eleven draft fields are not generated; date range transformation is not implemented.
 - Shared workspace isolation, actual graph-level authorisation and production actor-search integration are pending; the live tests use synthetic data and a local test administrator.
 - A mapping updates the workspace file in place. A separate immutable raw-data archive and atomic concurrent version protection have not been implemented. Upload verification checks graph counts, not full remote content equality.
 - Stable IDs depend on a consistent resource base, key and scope; source-local actor IDs and interviewee numbers are dataset-scoped. Normalised names/aliases and location names are not reliable real-world entity resolution. Row-index incident identifiers are stable only with the same version and row ordering.
@@ -471,3 +474,61 @@ stable shared identifiers.
 See [E2E verification evidence](docs/E2E_VERIFICATION.md) for the
 test results and remaining scope limitations.
 
+## D-T2: Individual researcher value review (8 December 2026)
+
+The limited value-level review workflow supports incident dates and
+seven pinned HDS incident characteristic concepts.
+
+For synthetic testing:
+
+1. Set `value_review_required: true` in the trusted ingestion
+   manifest.
+2. Ensure the local Ollama model `llama3.2:3b` is available.
+3. Upload the original spreadsheet and approve the column mappings.
+4. Map an applicable incident characteristic column to `Attribute.type`.
+5. In Step 5, select the configured connection and click
+   **Review flagged values**.
+6. Inspect each original value and AI suggestion.
+7. Approve, edit or reject each flagged value individually.
+8. Click **Save individual decisions**, then publish the validated RDF.
+
+For a revision, the administrator configures a distinct version URI
+and corresponding metadata. Review and approval are bound to that
+version and source snapshot.
+
+Only accepted corrections and semantic links are applied to flagged
+values. Already recognised vocabulary values remain valid.
+Missing information is not inferred. Original source cells remain
+unchanged.
+
+Decision records contain the researcher identity, timestamp, source
+and mapped fingerprints, dataset/version binding, original value,
+AI suggestion and final decision. Records are encrypted at rest
+using the existing application encryption mechanism.
+
+Incident characteristic links are stored in the restricted graph.
+Original characteristic values are encrypted.
+
+### Value review verification
+
+| Check | Result |
+| --- | --- |
+| Synthetic datasets | 2 |
+| Published dataset versions | 3 |
+| Individual decisions | 18 |
+| Approve / edit / reject | 5 / 1 / 12 |
+| Normal / restricted RDF quads | 1889 / 30 |
+| Total RDF quads | 1919 |
+| Backend regression | 274 passed, 1 skipped |
+| Ontology loader | 11 passed |
+| Frontend build | Passed |
+
+The earlier dataset version's graph counts and sorted SPARQL
+result fingerprints remained unchanged after revision.
+
+This is a limited, synthetic, administrator-only implementation.
+Comprehensive vocabulary harmonisation, arbitrary date correction,
+automatic version provisioning, production access controls and
+real-data ingestion remain outside the verified scope.
+
+See [E2E verification](docs/E2E_VERIFICATION.md) for detailed evidence.

@@ -45,6 +45,46 @@ def load_classification():
         PD.Identifying,
     ))
 
+    # Shared CDM characteristic links receive the same
+    # protection as the existing Thinx coercion property.
+    for predicate in (
+        THINX.sensitivityLevel,
+        THINX.personalDataCategory,
+        THINX.protection,
+    ):
+        for value in list(graph.objects(THINX.coercion, predicate)):
+            graph.add((
+                HDS.incidentCharacteristic,
+                predicate,
+                value,
+            ))
+
+    raw_property = THINX.rawIncidentCharacteristic
+
+    graph.add((
+        raw_property,
+        THINX.sensitivityLevel,
+        THINX.HighlySensitive,
+    ))
+
+    graph.add((
+        raw_property,
+        THINX.protection,
+        DPV.Encryption,
+    ))
+
+    for category in list(
+        graph.objects(
+            THINX.coercion,
+            THINX.personalDataCategory,
+        )
+    ):
+        graph.add((
+            raw_property,
+            THINX.personalDataCategory,
+            category,
+        ))
+
     return Classification(graph)
 
 

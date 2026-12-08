@@ -172,7 +172,9 @@ Source: `backend/thinx_rdf_generator.py`, `backend/thinx_ingestion_metadata.py`,
 | Incident | `hds:Incident`, `hds:incidentDomain`, `hds:humanTrafficking`, `dcterms:isPartOf` | One incident per input row, associated with its dataset version. |
 | Incident date | `schema:startDate`, `thinx:dateKind`, `thinx:datePrecision` | Preserves known year, month, day or datetime. |
 | Interview stand-in | `thinx:interviewDate`, `thinx:dateKind` | Explicitly approved; never emitted as the incident start date. |
-| Unparsed date | `thinx:rawDate` | Encrypted source text, with review warning. |
+| Unparsed date | `thinx:rawDate` | Encrypted source text, retained after approved normalisation or with a review warning. |
+| Incident characteristic | `hds:incidentCharacteristic` | Known or researcher-accepted HDS concept, stored in the restricted graph. |
+| Raw incident characteristic | `thinx:rawIncidentCharacteristic` | Encrypted original source value. |
 | Missing concept | `thinx:missingConcept` | Explicit marker under applicable missing-data policy. |
 | Actor | `hds:Actor`, `hds:Person`, `prov:Agent`, `thinx:Trafficker`, `hds:actorType`, `hds:involves` | Reported role, not a finding of responsibility. |
 | Actor identity | `foaf:name`, `hds:alias`, `thinx:traffickerRaw` | One selected identity field per row; encrypted. |
@@ -191,7 +193,7 @@ RDF typing uses `rdf:type`. Explicit literal datatypes include `xsd:string`, `xs
 | Status | Terms |
 | --- | --- |
 | Runtime classes | `thinx:Trafficker`, `thinx:Interviewee`, `thinx:Ransom`, `thinx:DatasetVersion`, `thinx:RestrictedGraph` |
-| Runtime predicates | `thinx:dateKind`, `thinx:datePrecision`, `thinx:interviewDate`, `thinx:rawDate`, `thinx:missingConcept`, `thinx:traffickerRaw`, `thinx:interviewee`, `thinx:ransom`, `thinx:amount`, `thinx:dataOwner`, `thinx:underConsent`, `thinx:sensitivityLevel` |
+| Runtime predicates | `thinx:rawIncidentCharacteristic`, `thinx:dateKind`, `thinx:datePrecision`, `thinx:interviewDate`, `thinx:rawDate`, `thinx:missingConcept`, `thinx:traffickerRaw`, `thinx:interviewee`, `thinx:ransom`, `thinx:amount`, `thinx:dataOwner`, `thinx:underConsent`, `thinx:sensitivityLevel` |
 | Validation / proposed fields not emitted by current row generator | `thinx:earliestDate`, `thinx:latestDate`, `thinx:restriction`, `thinx:interviewPlace`, `thinx:locationLevel`, `thinx:coercionExperienced`, `thinx:coercionWitnessed`, `thinx:interviewLocation`, `thinx:interviewLocationRaw` |
 | Classified but not currently emitted | `thinx:age`, `thinx:ageRaw`, `thinx:coercion` |
 | Legacy / compatibility | `thinx:alias` (still protected), `thinx:eventDate`, `thinx:eventEndDate` (superseded by `schema:startDate`, `schema:endDate`) |
@@ -212,7 +214,7 @@ Most local runtime terms are used directly by code and/or SHACL, not formally de
 | `Location.level` | pending |
 | `Location.role` | pending |
 | `Attribute.id` | pending |
-| `Attribute.type` | pending |
+| `Attribute.type` | supported with enabled value review |
 | `Agent.id` | supported |
 | `Agent.role` | pending |
 | `Agent.name` | supported |
@@ -224,7 +226,7 @@ Most local runtime terms are used directly by code and/or SHACL, not formally de
 | `Ransom.payment_method` | pending |
 | `Interviewee.id` | supported |
 
-Six draft classes, 20 fields: 7 supported targets, 1 mapping-control field, 12 pending. Non-empty unsupported approved fields are rejected, not silently discarded. `date_kind` is request metadata rather than a source-column mapping. The draft schema is not the HDS ontology.
+Six draft classes, 20 fields: 8 supported targets, 1 mapping-control field, 11 pending. Non-empty unsupported approved fields are rejected, not silently discarded. `date_kind` is request metadata rather than a source-column mapping. The draft schema is not the HDS ontology.
 
 ## 5. SHACL inventory
 
@@ -348,6 +350,8 @@ The local sensitivity ontology contains 110 triples, one RDFS class (`thinx:Sens
 | `thinx:ageRaw` | `thinx:Personal` | No | No | `pd:Age` | — |
 | `thinx:alias` | `thinx:HighlySensitive` | Yes | Yes | `pd:Identifying`, `pd:Name` | `dpv:Encryption` |
 | `thinx:coercion` | `thinx:HighlySensitive` | No | Yes | `pd:Criminal`, `pd:Sexual`, `pd:Vulnerability` | `dpv:AccessControlMethod` |
+| `hds:incidentCharacteristic` | `thinx:HighlySensitive` | No | Yes | `pd:Criminal`, `pd:Sexual`, `pd:Vulnerability` | `dpv:AccessControlMethod` |
+| `thinx:rawIncidentCharacteristic` | `thinx:HighlySensitive` | Yes | Yes | `pd:Criminal`, `pd:Sexual`, `pd:Vulnerability` | `dpv:Encryption` |
 | `thinx:interviewDate` | `thinx:Personal` | No | No | `pd:Identifying` | — |
 | `thinx:interviewLocation` | `thinx:HighlySensitive` | Yes | Yes | `pd:Location` | `dpv:Encryption` |
 | `thinx:interviewLocationRaw` | `thinx:HighlySensitive` | Yes | Yes | `pd:Location` | `dpv:Encryption` |
@@ -379,3 +383,26 @@ The local sensitivity ontology contains 110 triples, one RDFS class (`thinx:Sens
 The candidate was tested with 11 ontology loader tests, 259 backend tests passed (1 opt-in live test skipped by default), and a separate successful local AllegroGraph test. The live test used two synthetic dataset versions and 1,158 quads; shared actor and place identifiers and encrypted alias graph placement were verified. The live test exercised year dates; the five-row mixed-date acceptance test exercised all four temporal datatypes with mocked final transport. No EEPA ingestion, real-world identity resolution, browser workflow or complete FDP deployment is established by these tests.
 
 Update this inventory after the final team ETL integration or any change to the pinned CDM.
+
+### Active incident characteristic vocabulary
+
+The value review implementation uses the following seven
+individuals from the pinned HDS ontology:
+
+- `hds:coercionDetention`
+- `hds:coercionBeating`
+- `hds:coercionTorture`
+- `hds:coercionKilling`
+- `hds:coercionPhoneConfiscation`
+- `hds:coercionSexualViolence`
+- `hds:coercionExtortion`
+
+The mapping target `Attribute.type` generates
+`hds:incidentCharacteristic` links.
+
+The runtime protection profile extends the existing coercion
+classification to these links. Raw source values are encrypted
+using `thinx:rawIncidentCharacteristic`.
+
+No upstream ontology declarations or pinned ontology bytes
+were modified by this implementation.

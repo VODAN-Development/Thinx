@@ -660,7 +660,8 @@
           </label>
           <select 
             id="targetConnection" 
-            v-model="selectedConnectionId" 
+            v-model="selectedConnectionId"
+            :disabled="!!processing || ingestionVerified"
             class="form-select"
           >
             <option value="">-- Select a connection --</option>
@@ -675,6 +676,92 @@
           <small class="text-muted">
             Choose which AllegroGraph repository to upload your RDF data to
           </small>
+        </div>
+
+        <div v-if="selectedConnectionId && decisionRecordId" class="card mb-4">
+          <div class="card-body">
+            <h5>Value-Level Researcher Review</h5>
+            <p class="text-muted">
+              For review-enabled dataset versions, inspect flagged dates and
+              incident characteristics before publication. Source cells remain unchanged.
+            </p>
+
+            <button
+              class="btn btn-outline-primary mb-3"
+              :disabled="!!processing || ingestionVerified"
+              @click="loadValueReview"
+            >
+              {{ processing === 'value-review' ? 'Generating local AI suggestions...' : 'Review flagged values' }}
+            </button>
+
+            <div v-if="valueReviewError" class="alert alert-warning">
+              {{ valueReviewError }}
+            </div>
+
+            <div v-if="valueReview">
+              <p><strong>Dataset version:</strong> {{ valueReview.version_uri }}</p>
+              <p>{{ valueReview.issues.length }} flagged source cell(s).</p>
+
+              <fieldset :disabled="!!processing || ingestionVerified || !!valueDecisionRecordId">
+                <div
+                  v-for="issue in valueReview.issues"
+                  :key="issue.issue_id"
+                  class="border rounded p-3 mb-3"
+                >
+                  <h6>Data row {{ issue.row }} - {{ issue.field }}</h6>
+                  <p><strong>Issue:</strong> {{ issue.kind }}</p>
+                  <p><strong>Original:</strong> {{ issue.original ?? '[missing]' }}</p>
+                  <p><strong>AI suggestion:</strong> {{ issue.suggestion ?? 'No safe suggestion' }}</p>
+
+                  <label class="form-label">Researcher decision</label>
+                  <select
+                    class="form-select mb-2"
+                    v-model="valueDecisions[issue.issue_id].action"
+                  >
+                    <option value="">Select a decision</option>
+                    <option value="approve" :disabled="issue.suggestion === null">
+                      Approve AI suggestion
+                    </option>
+                    <option value="edit" :disabled="!issue.options.length">
+                      Edit / choose alternative
+                    </option>
+                    <option value="reject">
+                      Reject / leave unmapped
+                    </option>
+                  </select>
+
+                  <select
+                    v-if="valueDecisions[issue.issue_id].action === 'edit'"
+                    class="form-select"
+                    v-model="valueDecisions[issue.issue_id].value"
+                  >
+                    <option value="">Select an allowed value</option>
+                    <option
+                      v-for="option in issue.options"
+                      :key="option"
+                      :value="option"
+                    >
+                      {{ option }}
+                    </option>
+                  </select>
+                </div>
+
+                <button
+                  class="btn btn-primary"
+                  :disabled="!canSaveValueDecisions || !!processing"
+                  @click="saveValueDecisions"
+                >
+                  Save individual decisions
+                </button>
+              </fieldset>
+
+              <div v-if="valueDecisionRecordId" class="alert alert-success mt-3">
+                Researcher decisions recorded successfully.
+                <div>Decision record: {{ valueDecisionRecordId }}</div>
+                Only accepted corrections and semantic links will be applied.
+              </div>
+            </div>
+          </div>
         </div>
 
         <div v-if="selectedConnectionId && !processingResult" class="success-box">
@@ -732,7 +819,7 @@
           <button 
             class="btn btn-success btn-lg" 
             @click="handleExport"
-            :disabled="!selectedConnectionId || !decisionRecordId || !!processing || ingestionVerified"
+            :disabled="!selectedConnectionId || !decisionRecordId || !!processing || ingestionVerified || (!!valueReview && !valueDecisionRecordId)"
           >
             <i class="fas fa-upload me-2"></i> Push to AllegroGraph
           </button>
@@ -784,7 +871,11 @@ export default {
       fixedMapping: {}, mappingWarnings: [], mappingError: '', decisionRecordId: null,
       semanticReport: null, ingestionVerified: false,
       processingWarnings: [],
-      supportedTargets: ['TraffickingEvent.date', 'Location.name', 'Agent.name', 'Agent.alias', 'Agent.id', 'Interviewee.id', 'Ransom.amount'],
+      valueReview: null,
+      valueDecisions: {},
+      valueDecisionRecordId: null,
+      valueReviewError: '',
+      supportedTargets: ['TraffickingEvent.date', 'Location.name', 'Agent.name', 'Agent.alias', 'Agent.id', 'Interviewee.id', 'Ransom.amount', 'Attribute.type'],
       mappingLoading: false,
       applyingMapping: false,
       suggestedMapping: null,
@@ -826,7 +917,30 @@ export default {
     }
   },
 
+  watch: {
+    selectedConnectionId() {
+      this.clearValueReview()
+    },
+    decisionRecordId() {
+      this.clearValueReview()
+    }
+  },
+
   computed: {
+    canSaveValueDecisions() {
+      if (!this.valueReview || this.valueDecisionRecordId) return false
+
+      return this.valueReview.issues.every(issue => {
+        const decision = this.valueDecisions[issue.issue_id]
+
+        if (!decision || !decision.action) return false
+        if (decision.action === 'reject') return true
+        if (decision.action === 'approve') return issue.suggestion !== null
+
+        return decision.action === 'edit' &&
+          issue.options.includes(decision.value)
+      })
+    },
     remainingColumnCount() {
       return this.mappingColumns.filter(column => !Object.values(this.mandatorySources).includes(column)).length
     },
@@ -1246,6 +1360,88 @@ export default {
       return labels[category] || category
     },
 
+    clearValueReview() {
+      this.valueReview = null
+      this.valueDecisions = {}
+      this.valueDecisionRecordId = null
+      this.valueReviewError = ''
+    },
+
+    async loadValueReview() {
+      if (!this.selectedConnectionId || !this.decisionRecordId || this.processing || this.ingestionVerified) return
+
+      this.clearValueReview()
+      this.processing = 'value-review'
+
+      const connectionId = this.selectedConnectionId
+      const mappingId = this.decisionRecordId
+
+      try {
+        const response = await api.suggestValueReview(connectionId, mappingId)
+
+        if (connectionId !== this.selectedConnectionId || mappingId !== this.decisionRecordId) return
+
+        if (!response.success || !response.review_id || !Array.isArray(response.issues)) {
+          throw new Error('Invalid value review response.')
+        }
+
+        this.valueDecisions = Object.fromEntries(
+          response.issues.map(issue => [
+            issue.issue_id,
+            { action: '', value: '' }
+          ])
+        )
+
+        this.valueReview = response
+      } catch (error) {
+        this.valueReviewError = error.response?.data?.error || error.message
+      } finally {
+        this.processing = false
+      }
+    },
+
+    async saveValueDecisions() {
+      if (!this.canSaveValueDecisions || this.processing || this.ingestionVerified) return
+
+      this.processing = 'value-approval'
+      this.valueReviewError = ''
+
+      const connectionId = this.selectedConnectionId
+      const mappingId = this.decisionRecordId
+      const reviewId = this.valueReview.review_id
+
+      const decisions = this.valueReview.issues.map(issue => {
+        const decision = this.valueDecisions[issue.issue_id]
+
+        return {
+          issue_id: issue.issue_id,
+          action: decision.action,
+          value: decision.action === 'edit' ? decision.value : null
+        }
+      })
+
+      try {
+        const response = await api.approveValueReview(
+          connectionId,
+          mappingId,
+          reviewId,
+          decisions
+        )
+
+        if (connectionId !== this.selectedConnectionId || mappingId !== this.decisionRecordId || reviewId !== this.valueReview?.review_id) return
+
+        if (!response.success || !response.value_decision_record_id) {
+          throw new Error('No approved value decision record returned.')
+        }
+
+        this.valueDecisionRecordId = response.value_decision_record_id
+      } catch (error) {
+        this.valueReviewError = error.response?.data?.error || error.message
+      } finally {
+        this.processing = false
+      }
+    },
+
     async handleExport() {
       if (!this.selectedConnectionId || !this.decisionRecordId || this.processing || this.ingestionVerified) {
         alert('Please select a target connection')
@@ -1266,7 +1462,11 @@ export default {
       this.processingWarnings = []
 
       try {
-        const response = await api.pushToAllegroGraph(this.selectedConnectionId, this.decisionRecordId)
+        const response = await api.pushToAllegroGraph(
+          this.selectedConnectionId,
+          this.decisionRecordId,
+          this.valueDecisionRecordId
+        )
         
         this.semanticReport = response.result?.validation_report || null
         this.processingWarnings = Array.isArray(response.result?.processing_warnings)

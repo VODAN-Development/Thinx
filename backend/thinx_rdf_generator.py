@@ -27,6 +27,7 @@ SUPPORTED_TARGETS = {
     "Agent.id",
     "Interviewee.id",
     "Ransom.amount",
+    "Attribute.type",
 }
 
 
@@ -123,8 +124,42 @@ def generate_rdf(
     base_uri,
     dataset_scope,
     version_uri,
+    accepted_values=None,
 ):
     """Return a semantic graph and processing warnings."""
+
+    from dt2_value_review import (
+        collect_issues,
+        validate_suggestion,
+        canonical_vocabulary,
+        vocabulary_options,
+    )
+
+    if accepted_values is None:
+        accepted_values = {}
+
+    if not isinstance(accepted_values, dict):
+        raise ValueError("Invalid reviewed values.")
+
+    issues = {
+        issue["issue_id"]: issue
+        for issue in collect_issues(approved)
+    }
+
+    for issue_id, value in accepted_values.items():
+        if (
+            issue_id not in issues
+            or validate_suggestion(
+                issues[issue_id], value
+            ) != value
+            or value is None
+        ):
+            raise ValueError("Invalid accepted value.")
+
+    vocabulary = {}
+
+    if any("Attribute.type" in row for row in approved["rows"]):
+        vocabulary = vocabulary_options(bundle.ontology)
 
     base = resource_base(base_uri)
     version = URIRef(version_uri)
@@ -221,6 +256,21 @@ def generate_rdf(
             ))
 
             parsed, precision = parse_date(value)
+
+            reviewed_date = accepted_values.get(
+                f"{index}:TraffickingEvent.date"
+            )
+
+            if parsed is None and reviewed_date is not None:
+                graph.add((
+                    event, THINX.rawDate,
+                    protected_literal(value)
+                ))
+
+                parsed, precision = parse_date(reviewed_date)
+
+                if parsed is None:
+                    raise ValueError("Invalid reviewed date.")
 
             if parsed is None:
                 # Preserve unreadable date text in encrypted form.
@@ -371,6 +421,43 @@ def generate_rdf(
             graph.add((interviewee, RDF.type, PROV.Agent))
             graph.add((interviewee, RDF.type, THINX.Interviewee))
             graph.add((event, THINX.interviewee, interviewee))
+
+        # Controlled incident characteristics.
+        if "Attribute.type" in row:
+            characteristic = row["Attribute.type"]
+
+            if missing(characteristic):
+                warnings.append({
+                    "row": index,
+                    "concept": "incident_characteristic",
+                    "message": "Source value not provided.",
+                })
+            else:
+                graph.add((
+                    event,
+                    THINX.rawIncidentCharacteristic,
+                    protected_literal(characteristic),
+                ))
+
+                label = canonical_vocabulary(characteristic)
+
+                if label is None:
+                    label = accepted_values.get(
+                        f"{index}:Attribute.type"
+                    )
+
+                if label is None:
+                    warnings.append({
+                        "row": index,
+                        "concept": "incident_characteristic",
+                        "message": "Unknown vocabulary value requires review.",
+                    })
+                else:
+                    graph.add((
+                        event,
+                        HDS.incidentCharacteristic,
+                        URIRef(vocabulary[label]),
+                    ))
 
         # Optional ransom amount: no currency is inferred.
         amount = row.get("Ransom.amount")

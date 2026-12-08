@@ -86,7 +86,7 @@ The 265 backend and 11 ontology loader passes are from separate runs, not a sing
 ## 7. Remaining work and handover
 
 - **Agata / frontend:** replace the victim-based detail table with incident-oriented rendering; agree backend response requirements if needed. The source-column reload button currently resets decisions and has little visible feedback; source columns already load on upload. Update the obsolete `hds_cdm.ttl` UI description and misleading legacy schema labels.
-- **Ali / ETL:** integrate the remaining draft fields and verify supported mappings; seven target fields currently generate RDF. Date-range transformation is not implemented.
+- **Ali / ETL:** integrate the remaining draft fields and verify supported mappings; seven target fields generated RDF in this earlier test. Date-range transformation is not implemented.
 - **CDM team:** obtain review/merge of the Thinx extension and date precision changes; repin exact approved upstream bytes and rerun tests. The current candidate is usable for synthetic testing only.
 - **Emre / security:** review the connection-ownership fix; verify actual graph-level access controls, restricted query access, least-privilege repository credentials, and deployment security. Shared-workspace operations remain admin-only; per-researcher workspace isolation is not implemented.
 - **Team / EEPA and FDP:** verify real deployment, approved metadata, dataset/distribution discovery, permissions, production namespace and consent requirements before enabling real data. The ingestion manifest deliberately enforces synthetic-only local ingestion. No production readiness, full GDPR compliance or general FAIR compliance is claimed.
@@ -187,11 +187,11 @@ connectivity.
 This implementation provides researcher-controlled column mapping,
 approval records, source issue reporting and versioned RDF ingestion.
 
-It does not implement individual AI-assisted vocabulary value
-approval or automatic application of approved vocabulary corrections.
-The value-level review requirements in Technical Plan v2 therefore
-remain partially addressed, pending confirmation of the revised
-project scope.
+At this earlier verification stage, individual AI-assisted vocabulary
+value approval and application of approved vocabulary corrections
+were not implemented. This limitation was subsequently addressed
+for a limited set of fields in the value review implementation
+documented below.
 
 Automatic EPAS batch retrieval, broader ETL field coverage,
 production consent metadata and production-level access controls
@@ -203,3 +203,143 @@ The encryption marker check does not constitute a complete
 cryptographic or access-control audit.
 
 All verification used synthetic data only.
+
+## D-T2 individual value review — final synthetic evidence
+
+Verification completed on 8 December 2026.
+
+Development branch: `Doruk-DT2-value-review`.
+Integration baseline: `cc4418c`.
+Dedicated repository: `thinx_doruk_value_review`.
+
+### Implementation
+
+- Detection of unreadable dates and unknown vocabulary values.
+- Real local Ollama `llama3.2:3b` per-cell suggestions.
+- Source-supported date normalisation with precision checks.
+- Allowlisted links to seven pinned HDS incident characteristics.
+- Individual researcher approve, edit and reject decisions.
+- Encrypted dataset-bound review and decision records.
+- Accepted values applied during validated RDF generation.
+- Original spreadsheet values retained.
+- Mandatory review gate for review-enabled manifests.
+- Browser interface in Step 5 of the existing workflow.
+
+### Real AI behaviour and researcher intervention
+
+The model successfully suggested:
+
+- 15 April 2024 -> 2024-04-15.
+- May 2025 -> 2025-05.
+- 20 June 2025 -> 2025-06-20.
+- Mobile phone taken away -> Phone confiscation.
+
+Incorrect suggestions were also observed, including Detention
+for Physical assault and Unknown source code.
+
+The researcher selected an alternative concept in the synthetic
+edit scenario and rejected unsupported suggestions. The incorrect
+Detention suggestion was excluded from Dataset A version 2.
+
+Missing values received no AI correction. Spring 2024 was left
+unmapped under the supported date-normalisation policy.
+
+### Browser and AllegroGraph results
+
+| Version | Normal graph | Restricted graph | Total |
+| --- | ---: | ---: | ---: |
+| A-v1 | 636 | 10 | 646 |
+| A-v2 | 640 | 12 | 652 |
+| B-v1 | 613 | 8 | 621 |
+| Total | 1889 | 30 | 1919 |
+
+| Version | Approve | Edit | Reject | SHACL violations | SHACL warnings |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A-v1 | 0 | 0 | 7 | 0 | 3 |
+| A-v2 | 3 | 1 | 3 | 0 | 1 |
+| B-v1 | 2 | 0 | 2 | 0 | 0 |
+
+All three browser uploads reported verified RDF ingestion.
+
+Independent SPARQL checks confirmed:
+
+- Dataset A-v1 retained only its originally valid structured date.
+- Dataset A-v2 contained 2024-04-15 (xsd:date),
+  2025-03 and 2025-05 (xsd:gYearMonth).
+- A-v2 contained Phone confiscation and Beating links.
+- A-v1 contained no incident characteristic links.
+- A-v2 characteristic links were in the restricted graph only.
+- Dataset B contained the approved date and Phone confiscation.
+- Dataset B retained the already valid Detention concept.
+- Missing date and interviewee values were explicitly marked.
+- Missing characteristic values remained unmapped.
+
+### Version preservation and source integrity
+
+A-v1 normal graph: 636 statements.
+
+Sorted SPARQL result SHA-256:
+5720cdf6494e0a69017e49a5799de950c8b94eccba47f22b859616e8d18f617d
+
+A-v1 restricted graph: 10 statements.
+
+Sorted SPARQL result SHA-256:
+416879285e2ee65a34a9047ada58ecd4d9cde2f3811642d5cbd791d3b6ca0493
+
+Both graph counts and result fingerprints remained unchanged
+after the later uploads.
+
+The original and mapped Excel data rows were compared directly.
+All original values and original source SHA-256 fingerprints
+remained unchanged.
+
+### Researcher accountability
+
+Three encrypted decision records were independently loaded
+and checked for version binding, researcher identity, timestamp
+and the expected decision counts.
+
+Total: 18 decisions, including five approvals, one edit and
+twelve rejections.
+
+Standalone smoke tests also rejected incomplete decisions,
+foreign researcher/version records, changed dataset fingerprints,
+invented dates and invalid vocabulary concepts.
+
+### Regression evidence
+
+- Backend: 274 passed, 1 skipped, 122 warnings,
+  6 subtests passed in 59.48 seconds.
+- Ontology loader: 11 passed in 3.04 seconds.
+- Semantic profile subset: 41 passed.
+- New value review API subset: 3 passed.
+- Frontend build: 103 modules, 2.65 seconds.
+- HTTPS backend health check: passed.
+
+The final regression snapshot was assembled from the integration
+baseline and the modified backend files. Live browser verification
+used the corresponding files in a separate Docker environment.
+
+The FDP boolean-return warning remains. No live FDP deployment
+claim follows from the backend regression.
+
+### Scope and remaining limitations
+
+This verification supports the D-T2 mechanism for incident dates
+and incident characteristics, not comprehensive vocabulary
+harmonisation across all CDM fields.
+
+Date edits are restricted to supported source-derived candidates.
+Additional independently verified information requires a revised
+source dataset. Missing values are never inferred.
+
+Version provisioning remains administrator-managed. Review records
+are version-bound and are not automatically transferred across
+arbitrary dataset revisions.
+
+The feature is limited to synthetic, administrator-only ingestion.
+Restricted graph placement and encrypted records do not establish
+complete production graph authorisation, cryptographic assurance,
+GDPR compliance or readiness for real EEPA data.
+
+The pinned HDS candidate still requires final upstream alignment.

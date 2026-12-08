@@ -1126,3 +1126,100 @@ def test_mixed_date_column_preserves_datatypes(ingestion):
         "researcher_approved": True,
         "validation_passed": True,
     }, indent=2))
+
+
+def test_required_value_review_cannot_be_bypassed(
+    ingestion, monkeypatch
+):
+    w = ingestion
+
+    directory = w["workspace"].parent / "value_reviews"
+
+    monkeypatch.setitem(
+        w["module"].app.config,
+        "DT2_VALUE_REVIEW_DIR",
+        str(directory),
+    )
+
+    w["manifest"]["value_review_required"] = True
+
+    w["manifest_path"].write_text(
+        json.dumps(w["manifest"])
+    )
+
+    response = ingest(w)
+
+    assert response.status_code == 400
+    assert not w["upload_calls"]
+
+    response = post(
+        w,
+        "/api/value-review/suggest",
+        w["ingestion_payload"],
+    )
+
+    assert response.status_code == 200, response.get_json()
+
+    review = response.get_json()
+
+    assert review["issues"] == []
+
+    response = post(
+        w,
+        "/api/value-review/approve",
+        {
+            **w["ingestion_payload"],
+            "review_id": review["review_id"],
+            "decisions": [],
+        },
+    )
+
+    assert response.status_code == 200, response.get_json()
+
+    record_id = response.get_json()[
+        "value_decision_record_id"
+    ]
+
+    w["ingestion_payload"][
+        "value_decision_record_id"
+    ] = record_id
+
+    response = ingest(w)
+
+    assert response.status_code == 200, response.get_json()
+
+    result = response.get_json()["result"]
+
+    assert result["value_decision_record_id"] == record_id
+    assert result["accepted_value_count"] == 0
+    assert len(w["upload_calls"]) == 1
+
+    assert len(list(directory.glob("*.json"))) == 2
+
+
+def test_value_review_requires_authentication(ingestion):
+    w = ingestion
+
+    for endpoint in (
+        "/api/value-review/suggest",
+        "/api/value-review/approve",
+    ):
+        response = w["client"].post(
+            endpoint,
+            json=w["ingestion_payload"],
+        )
+
+        assert response.status_code == 401
+
+
+def test_value_review_disabled_for_legacy_manifest(ingestion):
+    w = ingestion
+
+    response = post(
+        w,
+        "/api/value-review/suggest",
+        w["ingestion_payload"],
+    )
+
+    assert response.status_code == 400
+    assert not w["upload_calls"]

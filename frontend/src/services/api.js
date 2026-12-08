@@ -227,13 +227,32 @@ export default {
   },
 
   // Push to AllegroGraph
-  async pushToAllegroGraph(connectionId, decisionRecordId) {
-  const response = await apiClient.post('/push-to-allegrograph', {
-    connection_id: connectionId,
-    decision_record_id: decisionRecordId
-  })
-  return response.data
-},
+  async suggestValueReview(connectionId, decisionRecordId) {
+    const response = await apiClient.post('/value-review/suggest', {
+      connection_id: connectionId,
+      decision_record_id: decisionRecordId
+    }, { timeout: 600000 })
+    return response.data
+  },
+
+  async approveValueReview(connectionId, decisionRecordId, reviewId, decisions) {
+    const response = await apiClient.post('/value-review/approve', {
+      connection_id: connectionId,
+      decision_record_id: decisionRecordId,
+      review_id: reviewId,
+      decisions
+    })
+    return response.data
+  },
+
+  async pushToAllegroGraph(connectionId, decisionRecordId, valueDecisionRecordId = null) {
+    const response = await apiClient.post('/push-to-allegrograph', {
+      connection_id: connectionId,
+      decision_record_id: decisionRecordId,
+      value_decision_record_id: valueDecisionRecordId
+    })
+    return response.data
+  },
 
   // Health check
   async healthCheck() {
