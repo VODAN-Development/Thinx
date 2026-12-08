@@ -343,3 +343,64 @@ complete production graph authorisation, cryptographic assurance,
 GDPR compliance or readiness for real EEPA data.
 
 The pinned HDS candidate still requires final upstream alignment.
+
+## FDP endpoint and metadata parser correction
+
+Verification date: 8 December 2026.
+Development branch: Doruk-FDP-fix.
+Integration baseline: 4ef2c11.
+
+### Identified defects
+
+- The former FDP hostname did not match the TLS certificate.
+- The certificate contained fairdp.eepa.be and fairdp.eepa.eu.
+- The canonical FDP identifier was https://fairdp.eepa.be.
+- The dataset parser incorrectly assumed that the first
+  JSON-LD node represented the requested dataset.
+- The previous pytest test returned booleans rather than
+  enforcing successful outcomes through assertions.
+
+### Implemented corrections
+
+- Updated the default FDP endpoint to https://fairdp.eepa.be.
+- Selected dataset nodes using their exact identifier and
+  DCAT Dataset type, independently of JSON-LD node order.
+- Replaced the misleading test with seven deterministic tests.
+- Updated the frontend FDP link and FDP documentation.
+- Retained TLS certificate verification.
+
+### Live verification
+
+Four EEPA catalogs were retrieved successfully.
+
+The THINX catalog contained two datasets:
+
+| Dataset | Distribution | Metadata | Access URL | Contact point |
+| --- | --- | --- | --- | --- |
+| Sandbox | Sandbox | PASS | Present | Absent |
+| KS | KS01 | PASS | Present | Absent |
+
+Both distribution metadata requests returned HTTP 200.
+No direct download URL was present in either distribution.
+
+Distribution-level contact information remains an item
+for the metadata owner to review.
+
+No research dataset contents were downloaded or modified.
+No FDP metadata was written by these tests.
+
+### Final regression
+
+- Backend: 280 passed, 1 skipped, 121 warnings.
+- Six subtests passed.
+- Runtime: 58.50 seconds.
+- FDP regression subset: 7 passed.
+- Previous FDP boolean-return warning eliminated.
+- Remaining warnings concern RDFLib deprecations and
+  XSD namespace inspection.
+- The skipped test is the explicitly opt-in live
+  AllegroGraph ingestion test.
+
+The live FDP metadata tests establish connectivity and
+metadata discovery, not access to restricted research
+data, metadata publication or general FAIR compliance.

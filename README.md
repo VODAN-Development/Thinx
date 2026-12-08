@@ -407,7 +407,7 @@ python -m pytest -q tests/test_hds_cdm_loader.py
 
 For Windows PowerShell set `$env:PYTHONPATH = "$($PWD.Path);$($PWD.Path)\backend"` and run the same pytest commands from the respective directories. These are source-level test instructions; the recorded results were obtained in the team's isolated Docker regression environment. The opt-in live test requires explicit local test credentials, a fresh dedicated synthetic repository and a test flag; do not run it against a real dataset. See `backend/tests/test_thinx_ingestion_api.py` for its safety checks.
 
-The FDP test currently emits `PytestReturnNotNoneWarning`; a returned boolean is not adequate evidence of a working FDP deployment. RDFLib deprecation warnings also remain.
+The earlier FDP boolean-return test was replaced by seven assertion-based regression tests. Live EEPA FDP metadata retrieval was independently verified with TLS verification enabled. RDFLib deprecation warnings also remain.
 
 ## Known limitations
 
