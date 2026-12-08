@@ -87,6 +87,7 @@ class TestCDMStatistics(unittest.TestCase):
         self.assertEqual(stats["total_incidents"], 3)
         self.assertEqual(stats["total_locations"], 2)
         self.assertEqual(stats["total_victims"], 0)
+        self.assertEqual(stats["total_interviewees"], 1)
 
         self.connection.close.assert_called_once()
 
@@ -106,6 +107,7 @@ class TestCDMStatistics(unittest.TestCase):
         stats = self.client.get_statistics()
 
         self.assertEqual(stats["total_victims"], 1)
+        self.assertEqual(stats["total_interviewees"], 1)
 
     def test_query_failure_is_not_reported_as_zero(self):
         self.client.execute_query.side_effect = RuntimeError(

@@ -196,6 +196,15 @@ class AllegroGraphClient:
                     """
                 ),
 
+                "total_victims": count(
+                    "victim",
+                    """
+                    ?incident hds:involves ?victim .
+                    ?victim a hds:Person ;
+                        hds:actorType "victim" .
+                    """
+                ),
+
                 "total_interviewees": count(
                     "interviewee",
                     """

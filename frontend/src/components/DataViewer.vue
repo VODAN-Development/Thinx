@@ -82,7 +82,8 @@
           <thead>
             <tr>
               <th>Incident ID</th>
-              <th>Date</th>
+              <th>Incident Date</th>
+              <th>Interview Date (Stand-in)</th>
               <th>Location</th>
             </tr>
           </thead>
@@ -90,6 +91,7 @@
             <tr v-for="(row, index) in data" :key="index">
               <td><strong>{{ truncateUri(row.incident) }}</strong></td>
               <td>{{ cleanLiteral(row.date) }}</td>
+              <td>{{ cleanLiteral(row.interview_date) }}</td>
               <td>{{ cleanLiteral(row.location) }}</td>
             </tr>
           </tbody>
