@@ -380,10 +380,25 @@ The pinned files and their SHA-256 hashes are in [`ontology/hds/manifest.json`](
 
 ## Security
 
-For data protection, sensitivity classification and security measures, see:
+THINX handles interview data about human trafficking, so every request to the backend API needs a signed, time-limited Bearer token; only a few endpoints such as login are public. Administrator functions such as user management and debug queries are admin-only. A connection to AllegroGraph belongs to the account that created it, and a researcher can only query, read statistics from or push to their own connections. All traffic goes through Caddy over HTTPS, and with `FLASK_ENV=production` the Flask debugger is never exposed.
 
-- [Data Protection](docs/DATA_PROTECTION.md)
-- [Data Sensitivity](docs/DATA_SENSITIVITY.md)
+Sensitive data is protected at three levels. AllegroGraph connection passwords are stored encrypted with `CONNECTION_ENCRYPTION_KEY`. During semantic ingestion, sensitive literal values are encrypted (`enc:v1`, Fernet) with `DATA_ENCRYPTION_KEY`, and persons, actors and locations receive stable identifiers derived with HMAC from `ID_HMAC_KEY`, so the same entity gets the same identifier across uploads without the identifier revealing the name. Each field is classified with DPV personal data categories, and sensitive and special-category values are written to a separate restricted named graph per dataset version. Intermediate files that hold plaintext data are deleted after a successful push unless `KEEP_INTERMEDIATE_FILES` is set.
+
+### Key management
+
+The four secrets in `.env` (`SECRET_KEY`, `CONNECTION_ENCRYPTION_KEY`, `DATA_ENCRYPTION_KEY`, `ID_HMAC_KEY`) are generated once per deployment and are never committed. Whoever runs the deployment is responsible for storing them and keeping an offline backup. If `DATA_ENCRYPTION_KEY` is lost, the encrypted values in the graph can no longer be read. If `ID_HMAC_KEY` changes, every stable identifier changes and new uploads can no longer be linked to earlier ones. Changing `SECRET_KEY` only logs all users out. Do not share administrator or database passwords in chat; rotate a password if it has been exposed.
+
+### Not yet implemented
+
+Graph-level authorisation inside AllegroGraph (a role that cannot read the restricted graphs) and the final key custody on the EEPA deployment still have to be set up. See [Known limitations](#known-limitations).
+
+### Further reading
+
+- [Data protection](docs/DATA_PROTECTION.md)
+- [Data sensitivity and DPV classification](docs/DATA_SENSITIVITY.md)
+- [Encryption at rest](docs/SECURITY_ENCRYPTION_AT_REST.md)
+- [TLS](docs/SECURITY_TLS.md)
+- [Working with real data](docs/SECURITY_REAL_DATA.md)
 
 ## Verification
 
