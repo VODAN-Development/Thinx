@@ -168,3 +168,42 @@ hds:alias
     thinx:personalDataCategory pd:Name, pd:Identifying ;
     thinx:sensitivityLevel thinx:HighlySensitive ;
     thinx:protection dpv:Encryption .
+
+# Ali begin: Optional ETL fields: classification of the case number, coded values and their raw twins
+# Case number: a source-local code that leads back to one interview row.
+thinx:caseNumber
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+# Coded values from the controlled lists: not personal on their own.
+thinx:communicationTool thinx:sensitivityLevel thinx:NotPersonal .
+thinx:paymentMethod thinx:sensitivityLevel thinx:NotPersonal .
+thinx:currency thinx:sensitivityLevel thinx:NotPersonal .
+
+# Raw values that matched no list entry. Free text can hold names or numbers, so they are
+# stricter than the coded value and are not declared as raw twins of it.
+thinx:actorRoleRaw
+    rdfs:comment "Unmatched source value of hds:actorType, kept encrypted and stricter than its coded value."@en ;
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+thinx:communicationToolRaw
+    rdfs:comment "Unmatched source value of thinx:communicationTool, kept encrypted and stricter than its coded value."@en ;
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+thinx:paymentMethodRaw
+    rdfs:comment "Unmatched source value of thinx:paymentMethod, kept encrypted and stricter than its coded value."@en ;
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+thinx:currencyRaw
+    rdfs:comment "Unmatched source value of thinx:currency, kept encrypted and stricter than its coded value."@en ;
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+# Ali end: Optional ETL fields
