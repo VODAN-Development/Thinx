@@ -214,3 +214,59 @@ def test_optional_fields_absent_change_nothing(generated_input):
 
     assert set(graph.objects(None, HDS.locationType)) == {HDS.incidentLocation}
     assert URIRef(BASE + "ransom/") not in set(graph.subjects())
+
+
+def test_demo_queries_on_two_dataset_versions(generated_input):
+    from pathlib import Path
+
+    from rdflib import Dataset, Graph
+
+    from thinx_named_graph_pipeline import prepare_named_graphs
+    from thinx_rdf_generator import generate_rdf
+
+    approved, bundle, _, metadata = generated_input
+    queries = Path(__file__).resolve().parents[2] / "sparql queries"
+
+    def version_dataset(version, scope, rows):
+        meta = Graph()
+        for s, p, o in metadata:
+            meta.add((
+                version if s == VERSION else s, p,
+                version if o == VERSION else o,
+            ))
+        graph = generate_rdf(
+            dict(approved, rows=rows), bundle, meta,
+            base_uri=BASE, dataset_scope=scope, version_uri=str(version),
+        )["graph"]
+        return prepare_named_graphs(graph, str(version))
+
+    def row(place, alias):
+        return {
+            "TraffickingEvent.date": "2024",
+            "Location.name": place,
+            "Location.transit_point": "MockBorderPost",
+            "Agent.alias": alias,
+        }
+
+    combined = Dataset()
+    for dataset in (
+        version_dataset(URIRef(BASE + "dataset/1/version/1"), "synthetic-A",
+                        [row("MockTown", "SyntheticActorX"), row("MockCity", "SyntheticActorY")]),
+        version_dataset(URIRef(BASE + "dataset/2/version/1"), "synthetic-B",
+                        [row("MockTown", "syntheticactorx "), row("MockTown", "SyntheticActorZ")]),
+    ):
+        for quad in dataset.quads((None, None, None, None)):
+            combined.add(quad)
+
+    def run(name):
+        text = (queries / name).read_text(encoding="utf-8")
+        return [tuple(str(v) for v in r) for r in combined.query(text)]
+
+    assert run("demo_incidents_per_location.rq") == [
+        ("MockTown", "3", "2"),
+        ("MockCity", "1", "1"),
+    ]
+
+    traffickers = run("demo_traffickers_across_datasets.rq")
+    assert len(traffickers) == 1
+    assert traffickers[0][1:] == ("2", "2")
