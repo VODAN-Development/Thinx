@@ -404,3 +404,25 @@ No FDP metadata was written by these tests.
 The live FDP metadata tests establish connectivity and
 metadata discovery, not access to restricted research
 data, metadata publication or general FAIR compliance.
+
+## README query verification (8 December 2026)
+
+Both SPARQL examples were extracted directly from README.md
+and executed against the dedicated local synthetic repository
+thinx_doruk_value_review.
+
+Only the example version graph IRIs were substituted.
+
+Example 1 returned four distinct incidents from Dataset A
+version 2, including three structured dates and one incident
+without an inferred date.
+
+Example 2 returned one shared actor/place identifier pair
+across Dataset A version 2 and Dataset B version 1.
+
+The checks were read-only and did not modify any graph.
+
+These results establish the correctness of the documented
+query patterns for the tested synthetic datasets. They do
+not establish production authorisation, real-world entity
+resolution or federated cross-repository query support.

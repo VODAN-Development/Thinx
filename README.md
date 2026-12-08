@@ -4,7 +4,7 @@
 
 THINX supports humanitarian and social-science research by converting researcher-coded spreadsheets into machine-actionable RDF, using a shared Humanitarian Data Space (HDS) Common Data Model (CDM). The platform combines researcher-controlled mapping, local AI suggestions, semantic validation, AllegroGraph storage and SPARQL querying.
 
-**Integration snapshot (7 December 2026):** the D-T1–D-T4 backend and researcher-approved browser ingestion have been verified with synthetic data on `Doruk-DT-integration` (tested implementation baseline `845099a`). The HDS Thinx extension is pinned to candidate commit `a43b22cb8adb5b7d7dd87fa93d6d86fa91df8a7a`, not yet an approved upstream release. A fresh isolated local deployment, three dataset uploads and real local AI-assisted mapping were verified. The incident detail table, remaining ETL fields, production deployment and real EEPA/FDP integration remain pending. See [E2E verification](docs/E2E_VERIFICATION.md) for evidence and scope. This README does not certify production readiness.
+**Integration snapshot (8 December 2026):** D-T1–D-T4, researcher-approved column mapping, individual value review and semantic ingestion have been verified with synthetic data on `Doruk-DT-integration` (tested implementation commit `b163ce7`). The HDS Thinx extension is pinned to candidate commit `a43b22cb8adb5b7d7dd87fa93d6d86fa91df8a7a`, pending upstream approval. Live local AI, AllegroGraph ingestion, dataset revision preservation and EEPA FDP metadata discovery have been verified. Production deployment, remaining ETL fields, incident detail improvements and real EEPA data ingestion remain pending. See [E2E verification](docs/E2E_VERIFICATION.md) for evidence and scope. This README does not certify production readiness.
 
 ## Contents
 
@@ -79,7 +79,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 | `FLASK_ENV` / `FLASK_DEBUG` | `production` / `false`. |
 | `THINX_DOMAIN` / `THINX_TLS` / `THINX_BIND` | `localhost` / `internal` / `127.0.0.1` for local HTTPS. |
 | `VITE_API_URL` / `CORS_ORIGINS` | Leave API URL empty for same-origin requests; `https://localhost` for CORS. |
-| `OLLAMA_HOST` | `http://ollama:11434` for the bundled AI service. |
+| `OLLAMA_HOST` | `http://ollama:11434` for the bundled AI service. Explicitly replace the bare hostname in `.env.example` with this full URL for value review. |
 | `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` | Optional first account bootstrap on an empty user store; otherwise register the first account in the UI. |
 | `ALLOW_REGISTRATION` | `true` for initial registration if needed; set `false` afterwards if accounts should be created by an administrator. |
 | `DT2_MANDATORY_MODE` | `strict` (default) or `marked`. |
@@ -124,7 +124,7 @@ On a fresh user store, register an account through the application; the first ac
 For local AI suggestions, install an Ollama model and select it in the mapping interface:
 
 ```sh
-docker compose --profile full exec ollama ollama pull llama3
+docker compose --profile full exec ollama ollama pull llama3.2:3b
 docker compose --profile full exec ollama ollama list
 ```
 
@@ -151,6 +151,7 @@ A minimal **synthetic-only** manifest (`manifest.json`) looks like this (replace
 ```json
 {
   "synthetic_only": true,
+  "value_review_required": true,
   "source_sha256": "REPLACE_WITH_ORIGINAL_WORKBOOK_SHA256",
   "connection_id": "REPLACE_WITH_CONFIGURED_CONNECTION_ID",
   "dataset_scope": "synthetic-demo-001",
@@ -205,7 +206,7 @@ The researcher, not the AI, decides which source columns represent these concept
 | Trafficker identity | One of `Agent.name`, `Agent.alias`, `Agent.id` | `hds:Actor` with encrypted `foaf:name`, `hds:alias` or `thinx:traffickerRaw` |
 | Interviewee number | `Interviewee.id` | Neutral, dataset-scoped `thinx:Interviewee` identifier |
 
-All four decisions must be explicitly present. Select null for an unavailable concept rather than guessing. In strict mode the three core concepts must have values; marked mode records explicit missing concepts. The default interviewee policy warns when the number is absent; the administrator may configure it as mandatory. An interviewee number alone does not establish that the person is a victim, witness or reporter.
+All four decisions must be explicitly present. Select **Not available in dataset** for an unavailable concept rather than guessing. In strict mode the three core concepts must have values; marked mode records explicit missing concepts. The default interviewee policy warns when the number is absent; the administrator may configure it as mandatory. An interviewee number alone does not establish that the person is a victim, witness or reporter.
 
 Select whether the mapped date describes an event or an interview. An interview date can be an explicitly approved stand-in but is not stored as the actual incident date. The pipeline preserves year (`xsd:gYear`), year-month (`xsd:gYearMonth`), date (`xsd:date`) and date-time (`xsd:dateTime`) per value; it does not invent a missing month or day. Unparsed dates require review.
 
@@ -217,9 +218,29 @@ The current generator accepts the eight mapping targets shown in the ontology in
 
 The backend binds the approval to the researcher and source fingerprint and returns a decision record ID after applying the mapping. A changed dataset or changed mandatory plan requires a new approval. The approval token expires after 30 minutes.
 
-### 4. Validate and ingest
+### 4. Review flagged source values
 
-In the browser, confirm the mapping, select **Apply Mapping to File**, then **Continue to Processing**, **Continue to Export**, and select the target connection before **Push to AllegroGraph**. The frontend submits the approved mapping record and selected connection to the semantic ingestion API. The backend checks trusted metadata, verifies the pinned ontology, generates RDF, applies the combined SHACL profile and uploads the validated named-graph snapshot. A blocking violation prevents upload; warnings require review. The browser reports validation status and verified upload status separately; successful validation alone is not a database upload.
+After applying the approved column mapping, continue to Step 5
+and select the configured connection.
+
+For review-enabled manifests:
+
+1. Click **Review flagged values**.
+2. Inspect each flagged date or incident characteristic and its local AI suggestion.
+3. Approve a supported suggestion, edit it using an allowed alternative, or reject it.
+4. Click **Save individual decisions** before publication.
+
+Missing information cannot be inferred. Dates cannot be assigned
+unsupported precision. Original source cells remain unchanged.
+The researcher makes the final decision; an AI suggestion alone
+does not authorise a correction.
+
+See [Individual researcher value review](#d-t2-individual-researcher-value-review-8-december-2026)
+for supported fields and verification evidence.
+
+### 5. Validate and ingest
+
+In the browser, confirm the mapping, select **Apply Mapping to File**, then **Continue to Processing**, **Continue to Export**, and select the target connection. Complete the required value review before clicking **Push to AllegroGraph**. The frontend submits the approved mapping record and selected connection to the semantic ingestion API. The backend checks trusted metadata, verifies the pinned ontology, generates RDF, applies the combined SHACL profile and uploads the validated named-graph snapshot. A blocking violation prevents upload; warnings require review. The browser reports validation status and verified upload status separately; successful validation alone is not a database upload.
 
 | API step | Endpoint |
 | --- | --- |
@@ -232,7 +253,7 @@ In the browser, confirm the mapping, select **Apply Mapping to File**, then **Co
 | Ingest | `POST /api/push-to-allegrograph` |
 | Query | `POST /api/query` |
 
-Use the authenticated API client and the payloads in [docs/SEMANTIC_INGESTION_API.md](docs/SEMANTIC_INGESTION_API.md). Ingestion takes `connection_id` and `decision_record_id`; consent, namespace and version metadata come from the trusted server-side manifest. A duplicate version is rejected with HTTP 409. Do not delete or overwrite an existing version as a retry strategy.
+Use the authenticated API client and the payloads in [docs/SEMANTIC_INGESTION_API.md](docs/SEMANTIC_INGESTION_API.md). Ingestion takes `connection_id`, `decision_record_id` and, for review-enabled manifests, `value_decision_record_id`; consent, namespace and version metadata come from the trusted server-side manifest. A duplicate version is rejected with HTTP 409. Do not delete or overwrite an existing version as a retry strategy.
 
 ## Querying data
 
@@ -270,8 +291,8 @@ PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Mod
 SELECT ?actor ?placeId (COUNT(DISTINCT ?version) AS ?versions)
 WHERE {
   VALUES ?version {
-    <https://example.test/dataset/version/1>
-    <https://example.test/dataset-B/version/1>
+    <https://example.test/value-review-A/version/2>
+    <https://example.test/value-review-B/version/1>
   }
   GRAPH ?version {
     ?incident a hds:Incident ;
@@ -285,7 +306,7 @@ GROUP BY ?actor ?placeId
 HAVING (COUNT(DISTINCT ?version) > 1)
 ```
 
-Exact-match HMAC lookup across two synthetic versions was verified through a server-side test, without passing a plaintext alias to SPARQL. A production actor-search endpoint is not yet available. Matching identifiers are not proof that two real-world people or places are identical. These examples are adapted to the tested model; the exact README query text still needs final deployment verification. Cross-repository federation is separate from the verified same-repository, multi-version query.
+Exact-match HMAC lookup across two synthetic versions was verified through a server-side test, without passing a plaintext alias to SPARQL. A production actor-search endpoint is not yet available. Matching identifiers are not proof that two real-world people or places are identical. Both README SPARQL query patterns were independently executed successfully against the synthetic AllegroGraph repository on 8 December 2026, substituting only the relevant version graph IRIs. This does not establish production query authorisation. Cross-repository federation is separate from the verified same-repository, multi-version query.
 
 ## Semantic architecture
 
@@ -293,14 +314,20 @@ Exact-match HMAC lookup across two synthetic versions was verified through a ser
 flowchart TD
   A[Researcher-coded Excel or JSON] --> B[Four explicit mapping decisions]
   B --> C[AI suggestions for remaining columns]
-  C --> D[Researcher review and approval]
+  C --> D[Researcher column mapping approval]
   D --> E[Dataset-bound mapping record]
-  E --> F[RDF generation]
+  E --> V{Value review required?}
+  V -->|Yes| R[Detect flagged source values]
+  R --> S[Local AI date and vocabulary suggestions]
+  S --> T[Researcher approve, edit or reject]
+  T --> U[Encrypted version-bound decision record]
+  U --> F[RDF generation using accepted values]
+  V -->|No| F
   G[Pinned HDS CDM and trusted metadata] --> F
   F --> H[Named graph preparation and SHACL gate]
   H -->|Blocking violation| I[Review feedback; no upload]
   H -->|Validated snapshot| J[AllegroGraph]
-  J --> K[Authorised SPARQL queries]
+  J --> K[Queries against stored RDF]
 ```
 
 | Component | Role |
@@ -360,7 +387,27 @@ For data protection, sensitivity classification and security measures, see:
 
 ## Verification
 
-### Latest isolated browser/API verification (7 December 2026)
+### Latest regression and live verification (8 December 2026)
+
+| Check | Result |
+| --- | --- |
+| Backend regression | 280 passed, 1 intentionally skipped, 121 warnings, 6 subtests passed |
+| Ontology loader | 11 passed |
+| FDP regression subset | 7 passed (included in backend total) |
+| Value review datasets / versions | 2 / 3 |
+| Individual researcher decisions | 18 (5 approve, 1 edit, 12 reject) |
+| Value review RDF quads | 1,919 (1,889 normal / 30 restricted) |
+| Live FDP catalogs / THINX datasets / distributions | 4 / 2 / 2 |
+| FDP TLS verification | Enabled and verified |
+| README SPARQL examples | Both passed with synthetic graph URIs |
+| Frontend build and browser FDP discovery | Passed |
+
+The skipped test requires explicit opt-in for live AllegroGraph
+ingestion. Independent live ingestion tests were performed
+separately. Remaining warnings concern dependency deprecations
+and namespace inspection.
+
+### Earlier isolated browser/API verification (7 December 2026)
 
 | Check | Result |
 | --- | --- |
@@ -417,7 +464,7 @@ The earlier FDP boolean-return test was replaced by seven assertion-based regres
 - Shared workspace isolation, actual graph-level authorisation and production actor-search integration are pending; the live tests use synthetic data and a local test administrator.
 - A mapping updates the workspace file in place. A separate immutable raw-data archive and atomic concurrent version protection have not been implemented. Upload verification checks graph counts, not full remote content equality.
 - Stable IDs depend on a consistent resource base, key and scope; source-local actor IDs and interviewee numbers are dataset-scoped. Normalised names/aliases and location names are not reliable real-world entity resolution. Row-index incident identifiers are stable only with the same version and row ordering.
-- The final FDP deployment and metadata discovery must be independently checked. No general FAIR-OLR compliance certification is claimed.
+- Live EEPA FDP catalog, dataset and distribution metadata discovery has been verified with TLS enabled. Final metadata publication, distribution contact points and access to restricted research datasets remain outstanding. No general FAIR-OLR compliance certification is claimed.
 
 ## Troubleshooting
 
