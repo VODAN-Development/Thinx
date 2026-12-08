@@ -112,7 +112,6 @@
               <div class="card-body">
                 <fieldset class="cdm-decisions" :disabled="mappingLoading || applyingMapping || !!decisionRecordId">
                   <p class="cdm-mapping-description">Select a source column for each concept, or explicitly mark it unavailable.</p>
-                  <button type="button" class="btn btn-secondary btn-lg cdm-action mb-3" @click="loadMappingColumns"><i class="fas fa-sync-alt me-2" aria-hidden="true"></i>Load source columns</button>
                   <div class="cdm-concept-grid">
                   <div v-for="concept in mandatoryConcepts" :key="concept.key" class="cdm-concept">
                     <label :for="'source-' + concept.key" class="form-label fw-bold">{{ concept.label }}</label>
