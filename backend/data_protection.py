@@ -134,7 +134,15 @@ def _protect_value(value, allowed: bool):
         # Query results arrive as N-Triples text, e.g. '"enc:v1:..."' or with a datatype.
         match = _ENCRYPTED_RE.search(value)
         return decrypt_value(match.group(0)) if match else UNREADABLE
-    if not allowed and any(marker in value for marker in RESTRICTED_IRI_MARKERS):
+    hds_coercion_marker = (
+        "https://vodan-development.github.io/"
+        "HDS-Centralized-Common-Data-Model/hds-cdm.ttl#coercion"
+    )
+
+    if not allowed and (
+        hds_coercion_marker in value
+        or any(marker in value for marker in RESTRICTED_IRI_MARKERS)
+    ):
         return RESTRICTED
     return value
 

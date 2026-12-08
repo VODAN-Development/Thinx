@@ -67,3 +67,6 @@ backend/data/users.json
 
 # Real interview data (D-S9) - never commit
 real_data/
+dt2_runs/
+dt2_dataset_A.json
+frontend/node_modules/

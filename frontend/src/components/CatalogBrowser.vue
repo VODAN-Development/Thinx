@@ -11,7 +11,7 @@
           about available sensitive refugee and human trafficking research datasets.
         </p>
         <p>
-          <a href="https://fairdp.colo.ba.be/" target="_blank" rel="noopener noreferrer" class="fdp-link">
+          <a href="https://fairdp.eepa.be/" target="_blank" rel="noopener noreferrer" class="fdp-link">
             🔗 Visit FAIR Data Point
           </a>
         </p>

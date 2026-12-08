@@ -36,3 +36,13 @@ tshape:RestrictedGraphDescribed a sh:NodeShape ;
     sh:property [ sh:path thinx:sensitivityLevel ; sh:hasValue thinx:HighlySensitive ; sh:severity sh:Violation ] ;
     sh:property [ sh:path dpv:hasPersonalData ; sh:minCount 1 ; sh:severity sh:Violation ] ;
     sh:property [ sh:path dpv:hasTechnicalMeasure ; sh:minCount 1 ; sh:severity sh:Violation ] .
+
+# Protection for the proposed shared HDS alias property.
+tshape:HDSAliasEncrypted a sh:NodeShape ;
+    sh:targetSubjectsOf <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#alias> ;
+    sh:property [
+        sh:path <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#alias> ;
+        sh:node tshape:EncryptedLiteral ;
+        sh:severity sh:Violation ;
+        sh:message "Actor alias must be encrypted before upload."@en
+    ] .

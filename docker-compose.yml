@@ -145,6 +145,14 @@ services:
       - KEEP_INTERMEDIATE_FILES=${KEEP_INTERMEDIATE_FILES:-false}
       - CORS_ORIGINS=${CORS_ORIGINS:-https://localhost}   # the browser reaches the API through Caddy
       - ALLOW_REGISTRATION=${ALLOW_REGISTRATION:-true}       # after the first account (the administrator)
+      # Semantic ingestion configuration (D-T1 to D-T4)
+      - PYTHONPATH=/app:/workspace
+      - DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY:-}
+      - ID_HMAC_KEY=${ID_HMAC_KEY:-}
+      - THINX_INGESTION_MANIFEST=${THINX_INGESTION_MANIFEST:-}
+      - DT2_MANDATORY_MODE=${DT2_MANDATORY_MODE:-strict}
+      - DT2_REQUIRE_INTERVIEWEE=${DT2_REQUIRE_INTERVIEWEE:-0}
+
       - PYTHONUNBUFFERED=1           # Show Python output immediately
       
       # AllegroGraph connection settings

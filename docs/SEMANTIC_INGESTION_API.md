@@ -1,0 +1,439 @@
+# THINX Semantic Ingestion API
+
+## 1. Scope
+
+This document describes the D-T1–D-T4 backend integration
+for frontend and ETL developers.
+
+The current implementation is verified with synthetic data.
+Production EEPA ingestion is intentionally disabled.
+
+All ingestion-related requests must use the existing
+authenticated API client. Shared workspace operations
+remain restricted to administrators.
+
+## 2. Workflow
+
+1. Upload one synthetic dataset.
+2. Retrieve source columns and the draft mapping schema.
+3. Collect the four explicit researcher mapping decisions.
+4. Request AI suggestions for the remaining columns.
+5. Present the complete mapping for researcher review.
+6. Apply the approved mapping.
+7. Retain the returned decision_record_id.
+8. Submit the approved dataset for semantic ingestion.
+9. Display validation feedback and upload status.
+
+The legacy cleaning notebooks and direct RDF uploader
+must not be used in this semantic ingestion workflow.
+
+## 3. Retrieve the mapping schema
+
+GET /api/schema
+
+The response contains the six-class draft mapping schema.
+
+GET /api/file-columns
+
+The response contains the uploaded source column names.
+
+The draft schema is not the final official HDS ontology.
+Its field-level sensitivity and requiredness flags must
+not replace the server-side security and mandatory policy.
+
+## 4. Researcher-controlled mandatory concepts
+
+| Concept | Allowed target |
+| --- | --- |
+| incident_date | TraffickingEvent.date |
+| incident_location | Location.name |
+| trafficker | Agent.name, Agent.alias or Agent.id |
+| interviewee_number | Interviewee.id |
+
+All four decisions must be present in the request.
+
+An unavailable concept must be explicitly represented
+as null, rather than omitted or assigned a fabricated value.
+
+Server configuration:
+
+- DT2_MANDATORY_MODE=strict: the three core concepts
+  are mandatory.
+- DT2_MANDATORY_MODE=marked: missing core concepts
+  may be recorded explicitly.
+- DT2_REQUIRE_INTERVIEWEE=0: missing interviewee produces
+  a warning.
+- DT2_REQUIRE_INTERVIEWEE=1: missing interviewee blocks
+  the mapping.
+
+Interviewees must not automatically be classified as
+victims, witnesses or reporting agents.
+
+## 5. Request mapping suggestions
+
+POST /api/suggest-mapping
+
+Example request:
+
+```json
+{
+  "columns": ["date", "place", "alias", "participant", "amount"],
+  "mandatory_decisions": {
+    "incident_date": {
+      "source": "date",
+      "target": "TraffickingEvent.date"
+    },
+    "incident_location": {
+      "source": "place",
+      "target": "Location.name"
+    },
+    "trafficker": {
+      "source": "alias",
+      "target": "Agent.alias"
+    },
+    "interviewee_number": {
+      "source": "participant",
+      "target": "Interviewee.id"
+    }
+  },
+  "researcher_approved": true,
+  "date_kind": "event",
+  "interview_date_approved": false,
+  "model": "llama3"
+}
+```
+
+The AI receives only remaining columns and non-reserved
+mapping targets. It cannot replace mandatory decisions.
+
+Supported date_kind values:
+
+- event: the source represents an incident date.
+- interview: the source represents an interview date
+  explicitly approved as a stand-in.
+- unknown: no incident date has been mapped.
+
+An interview date must not be presented as an actual
+incident date.
+
+The response contains:
+
+- mapping
+- fixed_mapping
+- approval_token
+- remaining_columns
+- missing_concepts
+- warnings
+- date_kind
+- transformations_applied
+
+No automatic value correction is applied.
+
+The approval token expires after 30 minutes and is bound
+to the source fingerprint, researcher and mandatory plan.
+
+## 6. Review and apply the mapping
+
+POST /api/apply-mapping
+
+Send the original mapping request fields together with:
+
+- mapping: the final researcher-reviewed mapping.
+- approval_token: the token from the suggestion response.
+- researcher_approved: true.
+
+The frontend must obtain explicit final researcher
+confirmation before sending this request.
+
+Mandatory decisions cannot be changed using the old token.
+Changing the dataset or mandatory plan requires a new
+suggestion and approval request.
+
+Optional mappings may be reviewed or removed.
+Use null for an intentionally unmapped optional column.
+
+Successful response:
+
+```json
+{
+  "success": true,
+  "message": "Approved mapping applied.",
+  "decision_record_id": "<server-generated UUID>",
+  "warnings": []
+}
+```
+
+Retain decision_record_id for ingestion.
+
+Mapping application renames approved headers in the
+workspace dataset and records source and mapped fingerprints.
+Original source values are preserved.
+
+The current workspace file is updated in place.
+A separate immutable raw-data archive is not yet implemented.
+
+## 7. ETL integration contract
+
+The approved mapping adapter is:
+
+backend/dt2_pipeline_input.py
+
+Entry point:
+
+load_approved_pipeline_input(
+    workspace,
+    decision_record_id,
+    researcher_id
+)
+
+The adapter checks the approval record, researcher identity,
+mapped dataset fingerprint and approved target columns.
+
+Only approved target fields enter semantic processing.
+
+Currently supported RDF generation targets:
+
+| Mapping target | RDF generation support |
+| --- | --- |
+| TraffickingEvent.date | Yes |
+| Location.name | Yes |
+| Agent.name | Yes |
+| Agent.alias | Yes |
+| Agent.id | Yes |
+| Interviewee.id | Yes |
+| Ransom.amount | Yes |
+| Attribute.type | Yes, with enabled value review |
+
+Only one trafficker identity field is accepted per row.
+
+Other non-empty approved targets are rejected by the
+current RDF generator rather than silently discarded.
+
+The frontend should clearly indicate the currently
+supported ingestion targets. The full draft mapping schema
+contains additional fields awaiting ETL integration.
+
+Ali's full mapping-driven ETL must preserve the approved
+mapping contract and pass its RDF output through the
+semantic validation and protected upload gate.
+
+Do not create a second direct upload path.
+
+## 8. Semantic ingestion
+
+POST /api/push-to-allegrograph
+
+Request:
+
+```json
+{
+  "connection_id": "<configured connection ID>",
+  "decision_record_id": "<approved mapping record UUID>"
+}
+```
+
+The backend checks:
+
+- authenticated researcher and authorised connection
+- dataset approval record and fingerprint
+- trusted server-side ingestion metadata
+- pinned HDS CDM integrity
+- RDF generation and sensitive value protection
+- DPV restricted named graph separation
+- combined SHACL validation
+- required validation target coverage
+- immutable N-Quads upload snapshot
+- existing dataset version protection
+- AllegroGraph upload graph counts
+
+The frontend must not provide arbitrary consent metadata,
+resource namespaces, secret keys or dataset version URIs.
+
+## 9. Researcher-facing validation feedback
+
+For HTTP 422, read validation_report from the response root.
+
+For successful ingestion, read result.validation_report.
+
+The report contains:
+
+- status: blocked, passed_with_warnings or passed.
+- can_upload: semantic validation outcome.
+- summary: understandable validation summary.
+- counts: Violation, Warning and Info totals.
+- issues: up to 100 safe validation messages.
+- issues_truncated: whether more issues exist.
+
+Each issue contains:
+
+- severity
+- code
+- field
+- message
+- recommended_action
+
+Example issue:
+
+```json
+{
+  "severity": "Violation",
+  "code": "CONSENT_INVALID",
+  "field": "Dataset consent",
+  "message": "Exactly one valid consent reference is required.",
+  "recommended_action": "Contact the dataset administrator."
+}
+```
+
+The frontend should distinguish warnings from blocking
+violations and display the recommended actions.
+
+Warnings do not block ingestion under the current policy.
+A successful validation report is not, by itself, proof
+of a successful database upload.
+
+The UI must check success and result.upload_result.verified.
+
+Raw SHACL values, focus-node identifiers, internal exception
+details and technical coverage details are excluded from
+the public validation report.
+
+Some earlier mapping and RDF generation failures still
+return general API error messages.
+
+## 10. Ingestion HTTP status handling
+
+| Status | Meaning |
+| --- | --- |
+| 200 | Upload verified |
+| 400 | Invalid approval, metadata or generation request |
+| 401 | Authentication required |
+| 403 | Insufficient permissions |
+| 404 | Connection not found |
+| 409 | Dataset version already exists |
+| 422 | SHACL validation blocked upload |
+| 500 | Internal ingestion failure |
+| 502 | AllegroGraph upload or verification failure |
+| 503 | Trusted metadata configuration unavailable |
+
+After an uncertain transport failure, inspect the repository
+before retrying. Do not automatically delete existing data.
+
+## 11. Server-side configuration
+
+Required semantic configuration:
+
+- DATA_ENCRYPTION_KEY
+- ID_HMAC_KEY
+- THINX_INGESTION_MANIFEST
+
+The trusted manifest contains:
+
+- synthetic_only
+- source_sha256
+- connection_id
+- base_uri
+- dataset_scope
+- version_uri
+
+A metadata.ttl file must exist beside the manifest.
+
+The metadata must describe the dataset version and its
+required ownership and consent references.
+
+The current manifest implementation permits only local
+synthetic ingestion into a dedicated thinx_doruk_ repository.
+
+Never commit production secrets, real datasets or private
+metadata to Git.
+
+## 12. Integration responsibilities
+
+Semantic backend:
+- Maintain the mapping approval and validation contract.
+- Maintain the ontology and stable identifier implementation.
+
+Frontend:
+- Collect and display researcher decisions.
+- Retain the approval token and decision record ID.
+- Display safe validation feedback.
+
+ETL:
+- Extend transformation coverage for agreed optional fields.
+- Preserve approved values and semantic mappings.
+- Integrate with the existing validation and upload gate.
+
+Security and deployment:
+- Confirm persistent key management and namespace ownership.
+- Verify graph-level authorisation.
+- Confirm real dataset metadata and server configuration.
+
+## 13. Known limitations
+
+- Synthetic browser integration is verified; production deployment remains pending.
+- AI mapping accuracy is not established by mocked AI tests.
+- Full optional-field transformation is pending.
+- Restricted named graphs do not establish access control.
+- Concurrent version protection is not atomic.
+- Shared workspace isolation requires further review.
+- Real-world entity resolution is not established by
+  matching normalised names or aliases.
+- Final official CDM extensions require further alignment.
+- Real EEPA data ingestion remains disabled.
+
+## 14. Individual value review API
+
+Enable this workflow using `value_review_required: true`
+in the trusted synthetic ingestion manifest.
+
+After column mapping approval, submit:
+
+POST /api/value-review/suggest
+
+Required request fields:
+
+- connection_id
+- decision_record_id
+
+The response contains review_id, version_uri and issues.
+Each issue contains the data row, field, original value,
+issue kind, suggestion and allowed edit options.
+
+POST /api/value-review/approve
+
+Required request fields:
+
+- connection_id
+- decision_record_id
+- review_id
+- decisions
+
+Each decision contains issue_id, action and value.
+
+Supported actions:
+
+- approve: accept the stored AI suggestion; value must be null.
+- edit: select a permitted alternative value.
+- reject: leave the flagged value unmapped; value must be null.
+
+Missing source information cannot be approved or inferred.
+Every flagged issue requires an individual decision.
+
+The successful response returns value_decision_record_id.
+
+For review-enabled ingestion, include this additional ID in
+POST /api/push-to-allegrograph along with the connection ID
+and approved column mapping record ID.
+
+The server checks the researcher, dataset fingerprints,
+connection and dataset version before applying accepted values.
+
+Successful ingestion also returns accepted_value_count
+and value_decision_record_id.
+
+Review and approval endpoints are administrator-only under
+the current shared workspace policy. Decision records are
+encrypted and stored in the application data directory
+under value_reviews by default.
+
+The supported review fields are TraffickingEvent.date and
+Attribute.type. Broader field support remains future work.
