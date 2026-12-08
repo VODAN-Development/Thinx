@@ -874,7 +874,12 @@ export default {
       valueDecisions: {},
       valueDecisionRecordId: null,
       valueReviewError: '',
-      supportedTargets: ['TraffickingEvent.date', 'Location.name', 'Agent.name', 'Agent.alias', 'Agent.id', 'Interviewee.id', 'Ransom.amount', 'Attribute.type'],
+      supportedTargets: ['TraffickingEvent.date', 'Location.name', 'Agent.name', 'Agent.alias', 'Agent.id', 'Interviewee.id', 'Ransom.amount', 'Attribute.type',
+        // Ali begin: Optional ETL targets: now transformed by backend/thinx_rdf_generator.py
+        'TraffickingEvent.case_id', 'Location.level', 'Location.transit_point', 'Location.interview_place',
+        'Location.birth_place', 'Location.nationality', 'Agent.role', 'Agent.contact_tool',
+        'Ransom.currency', 'Ransom.payment_method'],
+        // Ali end: Optional ETL targets
       mappingLoading: false,
       applyingMapping: false,
       suggestedMapping: null,
