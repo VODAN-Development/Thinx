@@ -230,10 +230,8 @@ def add_optional_fields(
                 base + "location-assertion/"
                 + stable_id("location-assertion", event_key)
             )
-            graph.add((
-                assertion, HDS.locationPrecision,
-                Literal(precision, datatype=XSD.string),
-            ))
+            ### Plain literal: the CDM's sh:in list holds untyped strings
+            graph.add((assertion, HDS.locationPrecision, Literal(precision)))
 
     ### Interviewee node, recomputed the same way as in generate_rdf
     interviewee = None
