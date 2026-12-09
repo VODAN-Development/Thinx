@@ -203,18 +203,29 @@ Currently supported RDF generation targets:
 | Interviewee.id | Yes |
 | Ransom.amount | Yes |
 | Attribute.type | Yes, with enabled value review |
+| TraffickingEvent.case_id | Yes |
+| Location.level | Yes |
+| Location.transit_point | Yes |
+| Location.interview_place | Yes |
+| Location.birth_place | Yes |
+| Location.nationality | Yes |
+| Agent.role | Yes |
+| Agent.contact_tool | Yes |
+| Ransom.currency | Yes |
+| Ransom.payment_method | Yes |
 
 Only one trafficker identity field is accepted per row.
 
 Other non-empty approved targets are rejected by the
 current RDF generator rather than silently discarded.
 
-The frontend should clearly indicate the currently
-supported ingestion targets. The full draft mapping schema
-contains additional fields awaiting ETL integration.
+The frontend should clearly indicate the 18 supported
+ingestion targets. Four draft ID fields remain unsupported
+as source mappings, one role field has been replaced,
+and date_kind is mapping control metadata.
 
-Ali's full mapping-driven ETL must preserve the approved
-mapping contract and pass its RDF output through the
+The integrated optional-field ETL preserves the approved
+mapping contract and passes its RDF output through the
 semantic validation and protected upload gate.
 
 Do not create a second direct upload path.
@@ -338,7 +349,14 @@ The trusted manifest contains:
 A metadata.ttl file must exist beside the manifest.
 
 The metadata must describe the dataset version and its
-required ownership and consent references.
+required ownership and consent references. The local THINX terms
+use `https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#` in the tested implementation.
+Missing consent or data owner blocks upload. The consent must reference
+exactly the same owner as the dataset version; missing, multiple or
+inconsistent consent-owner references block upload. Missing purpose
+is a warning. ODRL implementation remains out of scope.
+The configured resource base and version URI are distinct from the
+vocabulary namespace; production URI ownership remains unresolved.
 
 The current manifest implementation permits only local
 synthetic ingestion into a dedicated thinx_doruk_ repository.
@@ -371,13 +389,13 @@ Security and deployment:
 
 - Synthetic browser integration is verified; production deployment remains pending.
 - AI mapping accuracy is not established by mocked AI tests.
-- Full optional-field transformation is pending.
+- The generator supports 18 mapping targets, including ten additional optional fields. Four draft ID fields are not generated from source mappings, `Location.role` is replaced, and date-range transformation is not implemented. Individual value review remains limited to two fields.
 - Restricted named graphs do not establish access control.
 - Concurrent version protection is not atomic.
 - Shared workspace isolation requires further review.
 - Real-world entity resolution is not established by
   matching normalised names or aliases.
-- Final official CDM extensions require further alignment.
+- The merged official HDS CDM is pinned and tested. Local extension namespace governance and old-graph compatibility remain open.
 - Real EEPA data ingestion remains disabled.
 
 ## 14. Individual value review API

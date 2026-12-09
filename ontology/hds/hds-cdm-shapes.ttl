@@ -147,22 +147,16 @@ shapes:TextLiteral a sh:NodeShape ;
         [ sh:datatype rdf:langString ]
     ) .
 
-# Incident dates may be known only to the year or month.
-# Preserve the most precise value that is known.
-
+# Incident dates are often only known to the year or month (e.g. in interview
+# data), so the start and end date take the most precise value that is known.
 shapes:TemporalLiteral a sh:NodeShape ;
     sh:description "A date-time, date, year-month or year, at the precision that is known."@en ;
     sh:or (
         [ sh:datatype xsd:dateTime ]
         [ sh:datatype xsd:date ]
-        [
-            sh:datatype xsd:gYearMonth ;
-            sh:pattern "^-?([1-9][0-9]{3,}|0[0-9]{3})-(0[1-9]|1[0-2])(Z|[+-]((0[0-9]|1[0-3]):[0-5][0-9]|14:00))?$"
-        ]
-        [
-            sh:datatype xsd:gYear ;
-            sh:pattern "^-?([1-9][0-9]{3,}|0[0-9]{3})(Z|[+-]((0[0-9]|1[0-3]):[0-5][0-9]|14:00))?$"
-        ]
+        # rdflib does not check the lexical form of these two types, hence the patterns
+        [ sh:datatype xsd:gYearMonth ; sh:pattern "^-?([1-9][0-9]{3,}|0[0-9]{3})-(0[1-9]|1[0-2])(Z|[+-]((0[0-9]|1[0-3]):[0-5][0-9]|14:00))?$" ]
+        [ sh:datatype xsd:gYear ; sh:pattern "^-?([1-9][0-9]{3,}|0[0-9]{3})(Z|[+-]((0[0-9]|1[0-3]):[0-5][0-9]|14:00))?$" ]
     ) .
 
 # Incident-domain SHACL validation

@@ -112,7 +112,6 @@
               <div class="card-body">
                 <fieldset class="cdm-decisions" :disabled="mappingLoading || applyingMapping || !!decisionRecordId">
                   <p class="cdm-mapping-description">Select a source column for each concept, or explicitly mark it unavailable.</p>
-                  <button type="button" class="btn btn-secondary btn-lg cdm-action mb-3" @click="loadMappingColumns"><i class="fas fa-sync-alt me-2" aria-hidden="true"></i>Load source columns</button>
                   <div class="cdm-concept-grid">
                   <div v-for="concept in mandatoryConcepts" :key="concept.key" class="cdm-concept">
                     <label :for="'source-' + concept.key" class="form-label fw-bold">{{ concept.label }}</label>
@@ -875,7 +874,12 @@ export default {
       valueDecisions: {},
       valueDecisionRecordId: null,
       valueReviewError: '',
-      supportedTargets: ['TraffickingEvent.date', 'Location.name', 'Agent.name', 'Agent.alias', 'Agent.id', 'Interviewee.id', 'Ransom.amount', 'Attribute.type'],
+      supportedTargets: ['TraffickingEvent.date', 'Location.name', 'Agent.name', 'Agent.alias', 'Agent.id', 'Interviewee.id', 'Ransom.amount', 'Attribute.type',
+        // Ali begin: Optional ETL targets: now transformed by backend/thinx_rdf_generator.py
+        'TraffickingEvent.case_id', 'Location.level', 'Location.transit_point', 'Location.interview_place',
+        'Location.birth_place', 'Location.nationality', 'Agent.role', 'Agent.contact_tool',
+        'Ransom.currency', 'Ransom.payment_method'],
+        // Ali end: Optional ETL targets
       mappingLoading: false,
       applyingMapping: false,
       suggestedMapping: null,

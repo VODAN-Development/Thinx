@@ -11,6 +11,7 @@ from rdflib.namespace import DCTERMS, FOAF
 
 from hds_cdm_loader import load_hds_cdm, DEFAULT_BUNDLE
 from dt3_full_profile import build_full_dt3_profile
+from dt3_consent_owner_shapes import build_consent_owner_link_shape
 
 
 ROOT = DEFAULT_BUNDLE.parents[1]
@@ -20,13 +21,13 @@ HDS = Namespace(
     "HDS-Centralized-Common-Data-Model/hds-cdm.ttl#"
 )
 
-THINX = Namespace("https://thinx.example/ns#")
+THINX = Namespace("https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#")
 SCHEMA = Namespace("http://schema.org/")
 DPV = Namespace("https://w3id.org/dpv#")
 PROV = Namespace("http://www.w3.org/ns/prov#")
 DCAT = Namespace("http://www.w3.org/ns/dcat#")
 
-COERCION = Namespace("https://thinx.example/coercion/")
+COERCION = Namespace("https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#coercion/")
 
 
 PROFILE_CONFIG = {
@@ -34,7 +35,6 @@ PROFILE_CONFIG = {
 
     "actor_sensitive_properties": [
         str(FOAF.name),
-        str(THINX.alias),
         str(HDS.alias),
         str(THINX.traffickerRaw),
     ],
@@ -81,6 +81,12 @@ def load_semantic_profile(bundle_dir=None):
     combined.parse(
         ROOT / "ontology" / "thinx-sensitivity-shapes.ttl",
         format="turtle",
+    )
+
+    combined += build_consent_owner_link_shape(
+        dataset_version_class=str(THINX.DatasetVersion),
+        under_consent_property=str(THINX.underConsent),
+        data_owner_property=str(THINX.dataOwner),
     )
 
     return bundle, combined

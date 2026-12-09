@@ -1,11 +1,11 @@
-﻿"""Tests for safe researcher-facing validation feedback."""
+"""Tests for safe researcher-facing validation feedback."""
 
 import json
 
 from dt3_public_feedback import public_validation_report
 
 
-THINX = "https://thinx.example/ns#"
+THINX = "https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#"
 
 
 def test_consent_violation_is_understandable():

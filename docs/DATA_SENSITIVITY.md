@@ -7,13 +7,13 @@ levels.
 
 ## 1. Schema level: `ontology/thinx-sensitivity.ttl`
 
-Every Thinx property that carries personal data has:
+The local classification assigns properties and selected location categories the following annotations:
 
 * `thinx:personalDataCategory`: a DPV personal-data category (`pd:Name`, `pd:Location`, …);
 * `thinx:sensitivityLevel`: one of three levels;
 * `thinx:protection`: the DPV technical measure Thinx applies.
 
-| Level | Meaning | Close DPV term | Who sees the values |
+| Level | Meaning | Close DPV term | Intended access policy (not database enforcement) |
 |---|---|---|---|
 | `thinx:NotPersonal` (0) | Cannot point to a person on its own | – | every signed-in user |
 | `thinx:Personal` (1) | Personal data or a quasi-identifier | `dpv:PersonalData` | every signed-in user of the dataset |
@@ -22,29 +22,34 @@ Every Thinx property that carries personal data has:
 | Field | Property | DPV category | Level | Protection |
 |---|---|---|---|---|
 | Trafficker name / ID | `foaf:name` | `pd:Name`, `pd:Identifying` | highly sensitive | `dpv:Encryption` (enc:v1) |
-| Trafficker alias | `thinx:alias` | `pd:Name`, `pd:Identifying` | highly sensitive | `dpv:Encryption` |
+| Trafficker alias | `hds:alias` | `pd:Name`, `pd:Identifying` | highly sensitive | `dpv:Encryption` |
 | Location of the interview | `thinx:interviewLocation` | `pd:Location` | highly sensitive | `dpv:Encryption` |
 | Coercion and exploitation | `thinx:coercion` | `pd:Sexual`, `pd:Criminal`, `pd:Vulnerability` | highly sensitive | `dpv:AccessControlMethod` (`<restricted>`) |
 | Interviewee number | `thinx:interviewee` | `pd:Identifying` | personal | `dpv:Pseudonymisation` |
-| Gender, age, nationality, birth place, interview date | `schema:gender`, `thinx:age`, … | `pd:Gender`, `pd:Age`, … | personal | – |
+| Gender, age, interview date | `schema:gender`, `thinx:age`, `thinx:interviewDate` | `pd:Gender`, `pd:Age`, `pd:Identifying` | personal | — |
+| Birth-place assertion | `hds:locationType` = `hds:birthPlace` | `pd:BirthPlace` | highly sensitive | restricted graph; label encryption not required |
+| Nationality assertion | `hds:locationType` = `hds:nationalityCountry` | `pd:Nationality` | highly sensitive | restricted graph; label encryption not required |
+| Source case code | `thinx:caseNumber` | `pd:Identifying` | highly sensitive | `dpv:Encryption` |
+| Unmatched optional values | `thinx:actorRoleRaw`, `thinx:communicationToolRaw`, `thinx:currencyRaw`, `thinx:paymentMethodRaw` | `pd:Identifying` | highly sensitive | `dpv:Encryption` |
 | Event date and location, country, ransom | `schema:startDate`, `schema:location`, … | – | not personal | – |
 
-Raw twins (`…Raw`) always have the level of their class; a test checks this.
+Raw twins explicitly marked by the local classification are tested. Unmatched optional-field raw values are classified as highly sensitive even when their recognised codes are not personal. See the effective classification table in [ontology inventory](ONTOLOGY_INVENTORY.md).
 
 The file also describes the processing as a whole (`thinx:interviewData a dpv:Process`): the data
 subjects are `dpv:VulnerableDataSubject` and `dpv:Child`, with the personal-data categories and the
 technical measures (encryption at rest and in transfer, field encryption, pseudonymisation, access
 control).
 
-The property names follow our ETL design. When the final mapping to the HDS CDM is fixed, only the
-subjects in this file need to change.
+The local vocabulary now uses the HDS-aligned namespace `https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#`. Both `thinx:` and `hds:` in this guide refer to that namespace; local terms are not thereby official upstream declarations. Production namespace governance remains open. The old provisional alias IRI has no separate active rule; do not assume old graphs are protected by the new rules.
 
 ## 2. Instance level (quads): `backend/sensitivity.py`
 
 Each dataset version is loaded into its own named graph. The ETL splits it in two:
 
 * `<…/batch-03/v1/>`: the readable triples;
-* `<…/batch-03/v1/restricted>`: the triples of highly sensitive properties.
+* `<…/batch-03/v1/restricted>`: highly sensitive properties and all triples of sensitive location assertion subjects and exclusively sensitive place nodes.
+
+A shared place used as an incident/transit location and as a birth place or nationality keeps its place identifier and label visible to authorised main-graph readers in the main graph; the sensitive person association stays restricted. This does not imply unrestricted public access. The local synthetic live test verified four such sensitive assertions, zero in the main graph and 669 quads (633 main, 36 restricted). See [E2E verification](E2E_VERIFICATION.md).
 
 The version graph also holds a DPV description of the restricted graph: its level, the
 personal-data categories in it, the data subjects and the technical measures. Because the marking is
@@ -71,6 +76,4 @@ Tests: `cd backend && python -m pytest tests/test_sensitivity.py -v`
 
 ## Relation to the HDS CDM
 
-The CDM has `hds:confidentiality` (a string on an incident) and the consent record (CDM v3). The DPV
-terms used here are standard, so they can go into the CDM when Rens's proposal for sensitivity and
-consent terms is ready; the `thinx:` levels would then be replaced by the CDM's own terms.
+The upstream HDS CDM is now pinned to the merged main commit. The local DPV classifications and sensitivity levels remain application policy, distinct from upstream declarations. Consent-owner consistency is a local validation rule. See [ontology inventory](ONTOLOGY_INVENTORY.md) for the pinned model and effective classification.

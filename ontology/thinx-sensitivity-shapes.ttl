@@ -3,8 +3,8 @@
 # The same rule is in backend/sensitivity.py (check_protection) for use inside the ETL.
 
 @prefix sh:     <http://www.w3.org/ns/shacl#> .
-@prefix thinx:  <https://thinx.example/ns#> .
-@prefix tshape: <https://thinx.example/shapes#> .
+@prefix thinx:  <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#> .
+@prefix tshape: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#thinx-shape/> .
 @prefix foaf:   <http://xmlns.com/foaf/0.1/> .
 @prefix dpv:    <https://w3id.org/dpv#> .
 @prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .

@@ -4,7 +4,7 @@
 
 THINX supports humanitarian and social-science research by converting researcher-coded spreadsheets into machine-actionable RDF, using a shared Humanitarian Data Space (HDS) Common Data Model (CDM). The platform combines researcher-controlled mapping, local AI suggestions, semantic validation, AllegroGraph storage and SPARQL querying.
 
-**Integration snapshot (8 December 2026):** D-T1–D-T4, researcher-approved column mapping, individual value review and semantic ingestion have been verified with synthetic data on `Doruk-DT-integration` (tested implementation commit `b163ce7`). The HDS Thinx extension is pinned to candidate commit `a43b22cb8adb5b7d7dd87fa93d6d86fa91df8a7a`, pending upstream approval. Live local AI, AllegroGraph ingestion, dataset revision preservation and EEPA FDP metadata discovery have been verified. Production deployment, remaining ETL fields, incident detail improvements and real EEPA data ingestion remain pending. See [E2E verification](docs/E2E_VERIFICATION.md) for evidence and scope. This README does not certify production readiness.
+**Integration snapshot (9 December 2026):** Synthetic semantic ingestion and D-T1–D-T4 were verified on `Doruk-Ali-ETL-final` at `29f5a3e`. The pinned HDS CDM is the merged upstream `main` commit `70ec36ad9d66747aaa0edfde702813f1be4363c4`. The final backend regression, live local cross-dataset ingestion and category-based privacy placement checks passed. Earlier browser, local AI, researcher value review and EEPA FDP metadata discovery evidence remains documented separately. Production ingestion, production namespace governance, graph-level authorisation and final FDP publication remain outstanding. See [E2E verification](docs/E2E_VERIFICATION.md). This README does not certify production readiness.
 
 ## Contents
 
@@ -32,15 +32,15 @@ git --version
 
 ### 2. Obtain the integration source
 
-For this pre-merge snapshot:
+For development from the team repository (use the reviewed integration commit or branch after publication):
 
 ```sh
-git clone --branch Doruk-DT-integration https://github.com/amomen9/Thinx.git
+git clone https://github.com/amomen9/Thinx.git
 cd Thinx
 git log -1 --oneline
 ```
 
-For the final release, use the reviewed branch or tag in [VODAN-Development/Thinx](https://github.com/VODAN-Development/Thinx) once the team has published it. Do not mix files from different branches. The final team README should update this clone command to the published release.
+Check out the reviewed integration branch or commit before deploying; the default branch may not yet contain this snapshot. For the final release, use the reviewed branch or tag in [VODAN-Development/Thinx](https://github.com/VODAN-Development/Thinx) once the team has published it. Do not mix files from different branches.
 
 ### 3. Configure `.env`
 
@@ -163,7 +163,7 @@ A minimal **synthetic-only** manifest (`manifest.json`) looks like this (replace
 Compute the hash before applying any mapping, using `sha256sum` on Linux or `Get-FileHash -Algorithm SHA256` on PowerShell (lowercase hexadecimal). The source file must match this fingerprint. Store `metadata.ttl` beside the manifest, for example:
 
 ```turtle
-@prefix thinx: <https://thinx.example/ns#> .
+@prefix thinx: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#> .
 @prefix dcat: <http://www.w3.org/ns/dcat#> .
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix dpv: <https://w3id.org/dpv#> .
@@ -174,11 +174,13 @@ Compute the hash before applying any mapping, using `sha256sum` on Linux or `Get
     thinx:underConsent <https://example.test/consent/demo> ;
     dpv:hasPurpose <https://example.test/purpose/demo> .
 <https://example.test/owner/demo> a prov:Agent .
-<https://example.test/consent/demo> a dpv:Consent .
+<https://example.test/consent/demo>
+    a dpv:Consent ;
+    thinx:dataOwner <https://example.test/owner/demo> .
 <https://example.test/purpose/demo> a dpv:Purpose .
 ```
 
-These are fictional test metadata, not evidence of real consent. Set `THINX_INGESTION_MANIFEST` to the actual in-container manifest path, e.g. `/workspace/.thinx-local/manifest.json`, and apply environment changes using `docker compose --profile full up -d backend`. The manifest must match the connection, source and dataset version. Use a distinct version URI for new versions. Do not change the original source fingerprint to bypass approval checks. For the full request contract, see [docs/SEMANTIC_INGESTION_API.md](docs/SEMANTIC_INGESTION_API.md).
+These are fictional test metadata, not evidence of real consent. `thinx:` here is an alias for the HDS-aligned namespace; the dataset version and ownership terms are local THINX extensions. Use a configured synthetic resource base (the reserved `example.test` examples are valid); never interpret the vocabulary namespace as a production resource allocation. Set `THINX_INGESTION_MANIFEST` to the actual in-container manifest path, e.g. `/workspace/.thinx-local/manifest.json`, and apply environment changes using `docker compose --profile full up -d backend`. The manifest must match the connection, source and dataset version. Use a distinct version URI for new versions. Do not change the original source fingerprint to bypass approval checks. Missing consent or owner and missing, multiple or inconsistent consent-owner references block upload; missing purpose is a warning under the local profile. See [docs/SEMANTIC_INGESTION_API.md](docs/SEMANTIC_INGESTION_API.md).
 
 ## Researcher workflow
 
@@ -214,7 +216,7 @@ Select whether the mapped date describes an event or an interview. An interview 
 
 The AI mapper may suggest mappings only for remaining columns and non-reserved targets. Inspect each suggestion, correct incorrect assignments and leave irrelevant or unsupported fields unmapped. Confirm the complete mapping explicitly before applying it. AI suggestions are not evidence of semantic correctness.
 
-The current generator accepts the eight mapping targets shown in the ontology inventory. The optional `Ransom.amount` and review-enabled `Attribute.type` fields are supported; other non-empty unsupported approved fields are rejected. The `date_kind` control is mapping metadata, not a regular source field. The broader mapping schema and full optional-field ETL are still being integrated.
+The generator accepts 18 mapping targets across the 24-field draft schema, including the ten additional optional targets listed in the [ontology inventory](docs/ONTOLOGY_INVENTORY.md). The optional `Ransom.amount` and review-enabled `Attribute.type` fields are supported. Four draft ID fields are not source mappings (IRIs are generated); `Location.role` is replaced by role-specific fields. Non-empty unsupported approved fields are rejected. `date_kind` is mapping control metadata, not a regular source field. Individual AI-assisted value review remains limited to incident dates and incident characteristics.
 
 The backend binds the approval to the researcher and source fingerprint and returns a decision record ID after applying the mapping. A changed dataset or changed mandatory plan requires a new approval. The approval token expires after 30 minutes.
 
@@ -257,7 +259,7 @@ Use the authenticated API client and the payloads in [docs/SEMANTIC_INGESTION_AP
 
 ## Querying data
 
-After a verified upload, select the appropriate connection and use the SPARQL query interface where available, or the authenticated `POST /api/query` endpoint with the query string and explicit `connection_id`. The browser Data Viewer summary counts were verified with three synthetic datasets, and independent SPARQL queries confirmed the stored entities. The legacy victim-oriented detail table remains pending and can display “No data found” even when incidents are present.
+After a verified upload, select the appropriate connection and use the SPARQL query interface where available, or the authenticated `POST /api/query` endpoint with the query string and explicit `connection_id`. Earlier synthetic browser tests verified incident-oriented Data Viewer rendering (eight incidents, eight interviewees and four locations) after the combined team integration on 8 December. A fresh full-browser E2E run at `29f5a3e` has not been performed.
 
 ### Example 1: Incidents, dates and places
 
@@ -354,10 +356,10 @@ The complete term-by-term inventory, including all HDS declarations and scheme m
 | HDS SKOS schemes / concepts | 3 / 46 |
 | HDS incident characteristic instances | 7 |
 | Upstream SHACL node shapes | 34 |
-| Combined SHACL triples / node shapes | 1,072 / 55 |
-| Mapping schema fields | 20 (8 supported, 1 control, 11 pending) |
+| Combined SHACL triples / node shapes | 1,078 / 56 |
+| Mapping schema fields | 24 (18 supported, 1 control, 4 pending ID fields, 1 replaced) |
 
-The pinned files and their SHA-256 hashes are in [`ontology/hds/manifest.json`](ontology/hds/manifest.json). The local `thinx:` namespace is `https://thinx.example/ns#`; it is provisional, not a confirmed production namespace.
+The pinned files and their SHA-256 hashes are in [`ontology/hds/manifest.json`](ontology/hds/manifest.json). Both `hds:` and `thinx:` refer to `https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#` in the tested implementation. In this documentation `thinx:` distinguishes local application terms from upstream declarations; it is not a distinct namespace. The namespace alignment is a local design choice pending production governance. Synthetic resource bases are separately configured; the test base `https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/synthetic/resource/` does not imply published resources or approved identifier ownership.
 
 ### Main terms used by the current generator
 
@@ -370,19 +372,23 @@ The pinned files and their SHA-256 hashes are in [`ontology/hds/manifest.json`](
 | Place | `dcterms:Location`, `schema:location`, `rdfs:label` |
 | Location assertion | `hds:LocationAssertion`, `hds:hasLocation`, `hds:locationType`, `hds:incidentLocation`, `hds:standardisedLocation`, `hds:associatedEventOrStage` |
 | Interviewee | `thinx:Interviewee`, `thinx:interviewee`, `prov:Agent` |
-| Ransom | `thinx:Ransom`, `thinx:ransom`, `thinx:amount` |
+| Ransom | `thinx:Ransom`, `thinx:ransom`, `thinx:amount`, `thinx:currency`, `thinx:paymentMethod` |
+| Optional location categories | `hds:transitLocation`, `hds:birthPlace`, `hds:nationalityCountry`, `hds:associatedWith`, `hds:locationPrecision`, `thinx:interviewPlace`, `thinx:interviewLocation` |
+| Optional actor and case fields | `hds:actorType`, `thinx:caseNumber`, `thinx:communicationTool`; protected raw values where required |
 | Incident characteristics | `hds:incidentCharacteristic`, `thinx:rawIncidentCharacteristic` |
 | Missing information | `thinx:missingConcept` |
 | Version / metadata | `dcat:Dataset`, `thinx:DatasetVersion`, `thinx:dataOwner`, `thinx:underConsent`, `dpv:Consent`, `dpv:hasPurpose`, `dpv:Purpose` |
 | Restricted graph metadata | `thinx:RestrictedGraph`, `thinx:sensitivityLevel`, `thinx:HighlySensitive`, `dpv:hasPersonalData`, `dpv:hasTechnicalMeasure`, `dpv:hasDataSubject`, `dpv:VulnerableDataSubject` |
 
-`schema:endDate` is part of the validation profile but not yet produced by source date-range transformation. Legacy `thinx:eventDate`, `thinx:eventEndDate` and `thinx:alias` are not emitted by the current generator. Existing legacy alias protection is retained. See the full inventory for exact namespaces and the other declared and referenced terms.
+`schema:endDate` is part of the validation profile but not yet produced by source date-range transformation. The current generator uses canonical `hds:alias`; the previous provisional alias IRI `https://thinx.example/ns#alias` no longer has a separate classification rule. Legacy event-date properties are not emitted. Previously persisted provisional-namespace graphs require explicit compatibility and protection review before reuse; no migration is claimed.
 
 ## Security
 
-THINX handles interview data about human trafficking, so every request to the backend API needs a signed, time-limited Bearer token; only a few endpoints such as login are public. Administrator functions such as user management and debug queries are admin-only. A connection to AllegroGraph belongs to the account that created it, and a researcher can only query, read statistics from or push to their own connections. All traffic goes through Caddy over HTTPS, and with `FLASK_ENV=production` the Flask debugger is never exposed.
+THINX handles interview data about human trafficking, so every request to the backend API needs a signed, time-limited Bearer token; only a few endpoints such as login are public. Administrator functions such as user management and debug queries are admin-only. Non-admin users can query and read statistics only through their own authorised AllegroGraph connections. Semantic ingestion currently requires administrator privileges and a dedicated local synthetic-data manifest. All traffic goes through Caddy over HTTPS, and with `FLASK_ENV=production` the Flask debugger is never exposed.
 
-Sensitive data is protected at three levels. AllegroGraph connection passwords are stored encrypted with `CONNECTION_ENCRYPTION_KEY`. During semantic ingestion, sensitive literal values are encrypted (`enc:v1`, Fernet) with `DATA_ENCRYPTION_KEY`, and persons, actors and locations receive stable identifiers derived with HMAC from `ID_HMAC_KEY`, so the same entity gets the same identifier across uploads without the identifier revealing the name. Each field is classified with DPV personal data categories, and sensitive and special-category values are written to a separate restricted named graph per dataset version. Intermediate files that hold plaintext data are deleted after a successful push unless `KEEP_INTERMEDIATE_FILES` is set.
+Sensitive data is protected at three levels. AllegroGraph connection passwords are stored encrypted with `CONNECTION_ENCRYPTION_KEY`. During semantic ingestion, sensitive literal values are encrypted (`enc:v1`, Fernet) with `DATA_ENCRYPTION_KEY`, and persons, actors and locations receive stable identifiers derived with HMAC from `ID_HMAC_KEY`, so the same entity gets the same identifier across uploads without the identifier revealing the name. Each field is classified with DPV personal data categories, and sensitive and special-category values are written to a separate restricted named graph per dataset version. Legacy intermediate-file cleanup is implemented, but automatic cleanup of all plaintext working files in the current semantic ingestion workflow has not yet been verified.
+
+The final category-based policy places birth-place and nationality assertions and exclusively sensitive place nodes in the restricted graph without requiring encryption of those location labels. Shared incident/transit place nodes remain queryable; the sensitive association stays restricted. Optional case codes and unmatched raw values are encrypted. This is graph placement, not proof of database access enforcement. See [Data sensitivity](docs/DATA_SENSITIVITY.md).
 
 ### Key management
 
@@ -402,7 +408,24 @@ Graph-level authorisation inside AllegroGraph (a role that cannot read the restr
 
 ## Verification
 
-### Latest regression and live verification (8 December 2026)
+### Final regression and live verification (9 December 2026)
+
+Tested committed snapshot: `29f5a3e`. See [E2E verification](docs/E2E_VERIFICATION.md) for the full evidence and exact scope.
+
+| Check | Result |
+| --- | --- |
+| Backend regression | 298 passed, 1 opt-in live test skipped, 145 warnings, 6 subtests passed |
+| Ontology loader (separate run) | 11 passed |
+| Live ingestion pytest (separate opt-in run) | 1 passed |
+| Cross-dataset ingestion | 2 versions, 2 incidents, 1 shared actor, 1 shared place, 2 interviewees, 1,164 quads |
+| HMAC exact / normalised / nonmatch search | 2 / 2 / 0 matches; no plaintext in SPARQL |
+| Duplicate version upload | HTTP 409 |
+| Separate optional-field privacy repository | 669 quads (633 main / 36 restricted); 4 sensitive location assertions restricted, 0 in main |
+| Shared location identifier and corrected cross-graph ASK | PASS; 669 quads unchanged |
+
+The supplemental privacy checks used temporary local test scripts; they are not an additional committed pytest pass. All final live checks used a local test administrator and synthetic data. A subsequent browser acceptance test on snapshot `b74d085` (same tested implementation) verified semantic ingestion, 666 stored quads, optional ETL fields, restricted graph placement, SPARQL joins and Data Viewer statistics. Frontend navigation/session observations remain open; see E2E verification.
+
+### Earlier regression and live verification (8 December 2026)
 
 | Check | Result |
 | --- | --- |
@@ -473,9 +496,9 @@ The earlier FDP boolean-return test was replaced by seven assertion-based regres
 
 ## Known limitations
 
-- Candidate CDM approval and a final pinned-version regression are still required.
+- The official merged CDM is pinned and tested. Local extension terms and production resource URI ownership require governance review; legacy provisional-namespace graphs have not been migrated or verified.
 - The current ingestion manifest blocks real EEPA ingestion. The final deployment, trusted metadata and production namespace must be agreed and verified by the team.
-- The synthetic browser ingestion workflow is integrated and tested. The incident detail table and Ali's remaining mapping-driven ETL are pending. Eleven draft fields are not generated; date range transformation is not implemented.
+- Earlier synthetic browser workflows, including incident detail rendering, were verified; a fresh final-commit browser run remains outstanding. The generator supports 18 targets; four draft ID fields remain unsupported as source mappings, one role field was replaced, and date-range transformation is not implemented.
 - Shared workspace isolation, actual graph-level authorisation and production actor-search integration are pending; the live tests use synthetic data and a local test administrator.
 - A mapping updates the workspace file in place. A separate immutable raw-data archive and atomic concurrent version protection have not been implemented. Upload verification checks graph counts, not full remote content equality.
 - Stable IDs depend on a consistent resource base, key and scope; source-local actor IDs and interviewee numbers are dataset-scoped. Normalised names/aliases and location names are not reliable real-world entity resolution. Row-index incident identifiers are stable only with the same version and row ordering.
@@ -488,7 +511,7 @@ The earlier FDP boolean-return test was replaced by seven assertion-based regres
 | `.env` validation error | Set required variables from the template; do not use placeholder keys. |
 | HTTPS unavailable | Check `docker compose ps`, Caddy logs and port availability; follow the TLS guide for local CA trust. |
 | Database connection refused | Check AllegroGraph logs, internal host `allegrograph`, port and credentials. |
-| Repository creation HTTP 500 | Inspect AllegroGraph logs and `docker compose exec allegrograph df -h /dev/shm`; insufficient shared memory was observed in the older local test container. The current Compose file sets `shm_size: 8gb`. Avoid deleting repositories or volumes. |
+| Repository creation HTTP 500 | Inspect AllegroGraph logs and `docker compose exec allegrograph df -h /dev/shm`. On 9 December the older 1 GiB local container had 181 MiB available but needed about 294 MiB for another repository. The tracked Compose file sets `shm_size: 8gb`; verify actual container settings and available resources before planned recreation. Avoid deleting repositories or volumes. |
 | AI model unavailable | Check full profile, `OLLAMA_HOST` and installed model list. |
 | Mapping rejected | Recheck mandatory decisions, supported targets, source fingerprint and approval expiry. |
 | HTTP 422 | Review the validation report and resolve blocking issues. |

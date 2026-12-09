@@ -96,6 +96,7 @@ def valid_graph(semantic_profile):
     # Synthetic consent metadata: tests only.
     graph.add((VERSION, THINX.underConsent, CONSENT))
     graph.add((CONSENT, RDF.type, DPV.Consent))
+    graph.add((CONSENT, THINX.dataOwner, OWNER))
 
     graph.add((VERSION, THINX.dataOwner, OWNER))
     graph.add((OWNER, RDF.type, PROV.Agent))
@@ -906,7 +907,7 @@ def test_generated_actor_uses_shared_hds_model(generated_input):
     ) is not None
 
     assert graph.value(
-        actor, THINX.alias
+        actor, URIRef("https://thinx.example/ns#alias")
     ) is None
 
 

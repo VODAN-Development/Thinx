@@ -30,7 +30,10 @@ DRAFT_CDM_SCHEMA = {
 
     "Location": make_class(
         "A location associated with an event",
-        ["id", "name", "level", "role"]
+        ["id", "name", "level", "role",
+# Ali begin: Role-specific location targets: one source column per CDM location category
+         "transit_point", "interview_place", "birth_place", "nationality"]
+# Ali end: Role-specific location targets
     ),
 
     "Attribute": make_class(

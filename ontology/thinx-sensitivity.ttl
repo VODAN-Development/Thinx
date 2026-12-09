@@ -10,7 +10,7 @@
 # Only DPV 2.3 terms that exist in the published vocabulary are used. thinx: terms are Thinx
 # extensions and can be replaced once the HDS CDM has its own sensitivity terms (proposed by Rens).
 
-@prefix thinx:   <https://thinx.example/ns#> .
+@prefix thinx:   <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#> .
 @prefix hds:     <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#> .
 @prefix dpv:     <https://w3id.org/dpv#> .
 @prefix pd:      <https://w3id.org/dpv/pd#> .
@@ -97,10 +97,6 @@ foaf:name
     thinx:sensitivityLevel thinx:HighlySensitive ;
     thinx:protection dpv:Encryption .
 
-thinx:alias
-    thinx:personalDataCategory pd:Name, pd:Identifying ;
-    thinx:sensitivityLevel thinx:HighlySensitive ;
-    thinx:protection dpv:Encryption .
 
 thinx:traffickerRaw
     thinx:rawTwinOf foaf:name ;
@@ -163,8 +159,63 @@ schema:location thinx:sensitivityLevel thinx:NotPersonal .
 hds:countryCode thinx:sensitivityLevel thinx:NotPersonal .
 thinx:ransom thinx:sensitivityLevel thinx:NotPersonal .
 
-# Compatibility with the proposed shared HDS actor model.
+# Sensitivity classification for the official HDS alias property.
 hds:alias
     thinx:personalDataCategory pd:Name, pd:Identifying ;
     thinx:sensitivityLevel thinx:HighlySensitive ;
     thinx:protection dpv:Encryption .
+
+# Ali begin: Optional ETL fields: classification of the case number, coded values and their raw twins
+# Case number: a source-local code that leads back to one interview row.
+thinx:caseNumber
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+# Coded values from the controlled lists: not personal on their own.
+thinx:communicationTool thinx:sensitivityLevel thinx:NotPersonal .
+thinx:paymentMethod thinx:sensitivityLevel thinx:NotPersonal .
+thinx:currency thinx:sensitivityLevel thinx:NotPersonal .
+
+# Raw values that matched no list entry. Free text can hold names or numbers, so they are
+# stricter than the coded value and are not declared as raw twins of it.
+thinx:actorRoleRaw
+    rdfs:comment "Unmatched source value of hds:actorType, kept encrypted and stricter than its coded value."@en ;
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+thinx:communicationToolRaw
+    rdfs:comment "Unmatched source value of thinx:communicationTool, kept encrypted and stricter than its coded value."@en ;
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+thinx:paymentMethodRaw
+    rdfs:comment "Unmatched source value of thinx:paymentMethod, kept encrypted and stricter than its coded value."@en ;
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+thinx:currencyRaw
+    rdfs:comment "Unmatched source value of thinx:currency, kept encrypted and stricter than its coded value."@en ;
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+# Ali end: Optional ETL fields
+
+# Ali begin: Interviewee location categories: birth place and nationality assertions are restricted as a whole
+# A location assertion with one of these hds:locationType values goes to the restricted graph with all its
+# triples (backend/sensitivity.py, sensitive_subjects). Together with the interview date and place they can
+# identify a survivor, and nationality can hint at ethnicity. Not encrypted: authorised researchers use them
+# for analysis (routes, countries of origin), so access control is the measure.
+hds:birthPlace
+    thinx:personalDataCategory pd:BirthPlace ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:AccessControlMethod .
+
+hds:nationalityCountry
+    thinx:personalDataCategory pd:Nationality ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:AccessControlMethod .
+# Ali end: Interviewee location categories

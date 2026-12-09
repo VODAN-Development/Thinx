@@ -148,7 +148,6 @@ class AllegroGraphClient:
 
         prefixes = """
         PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#>
-        PREFIX thinx: <https://thinx.example/ns#>
         PREFIX schema: <http://schema.org/>
         PREFIX dcterms: <http://purl.org/dc/terms/>
         """
@@ -157,7 +156,7 @@ class AllegroGraphClient:
             query = prefixes + (
                 "SELECT (COUNT(DISTINCT ?" + variable + ") AS ?count) "
                 "WHERE { GRAPH ?version { "
-                "?version a thinx:DatasetVersion . "
+                "?version a hds:DatasetVersion . "
                 "?incident a hds:Incident ; "
                 "dcterms:isPartOf ?version . "
                 + pattern +
@@ -202,6 +201,14 @@ class AllegroGraphClient:
                     ?incident hds:involves ?victim .
                     ?victim a hds:Person ;
                         hds:actorType "victim" .
+                    """
+                ),
+
+                "total_interviewees": count(
+                    "interviewee",
+                    """
+                    ?incident hds:interviewee ?interviewee .
+                    ?interviewee a hds:Interviewee .
                     """
                 ),
             }

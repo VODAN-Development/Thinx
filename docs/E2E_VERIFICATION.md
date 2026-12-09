@@ -1,5 +1,7 @@
 # THINX — Synthetic E2E verification and integration handover
 
+**Latest final verification:** [9 December 2026](#final-official-cdm-and-live-semantic-verification-9-december-2026), tested commit `29f5a3e`. Earlier sections retain historical candidate, browser and FDP evidence; pending items are relative to their original dates.
+
 **Date:** 7 December 2026  
 **Branch:** `Doruk-DT-integration`  
 **Tested integration baseline:** `845099ad4d8683f1e391b4509c87355bf1758a4d` (the isolated runtime was assembled from the tested frontend and backend files, not a fresh checkout of this final commit).  
@@ -426,3 +428,383 @@ These results establish the correctness of the documented
 query patterns for the tested synthetic datasets. They do
 not establish production authorisation, real-world entity
 resolution or federated cross-repository query support.
+
+## Combined team integration verification (8 December 2026)
+
+Implementation commit: a511a88.
+
+Integrated contributions:
+- Emre's Security README update (7a0d8de).
+- Agata's incident-based Data Viewer (f47ce13).
+- Statistics API compatibility corrections.
+- Separate incident and interview date display.
+
+Regression results:
+- Backend: 280 passed, 1 skipped, 131 warnings.
+- Six subtests passed.
+- Statistics and authorisation subset: 6 passed.
+- Ontology loader: 11 passed.
+
+Live browser verification against thinx_doruk_browser_e2e:
+- 8 interviewees.
+- 8 trafficking events.
+- 4 distinct locations.
+- 1848 RDF statements.
+- All eight incident rows displayed.
+- Mixed date precision displayed correctly.
+- Previous empty Data Viewer issue resolved.
+
+The interview-date column was displayed, but a populated
+stand-in value was not tested in this browser session.
+
+The existing synthetic E2E environment was used.
+This does not establish production deployment readiness.
+
+Pending: final CDM repinning, namespace alignment,
+consent policy confirmation and remaining ETL integration.
+
+## Combined upstream CDM candidate verification (8 December 2026)
+
+A local combined CDM candidate was constructed from:
+
+- Upstream main: 137664eb5ade09ea2b5fe9c94c5b1e365cea480b
+- PR #2: d6dcad20eaa1c68bc0a52c16396301c26f2538ad
+- PR #3: 67fcb8c8cbbf1cfaecfbf3eae0f9e0ba53edf1e6
+- Local combined commit: c1a8305a1b6d8bedb3ffdd3521bdf0b0904b83f8
+
+Both PRs merged locally without conflicts.
+
+Comparison with the currently pinned HDS CDM candidate:
+- Ontology: 529 triples in each graph.
+- SHACL shapes: 670 triples in each graph.
+- Both RDF graph comparisons returned isomorphic=True.
+- Normalized LICENSE text was identical.
+- File hashes differed, but no RDF graph differences were found.
+
+Combined upstream CDM regression:
+- 45 tests passed.
+- 172 subtests passed.
+- 1 warning.
+- Execution time: 28.59 seconds.
+
+The existing pinned ontology and SHACL graphs are semantically
+equivalent to this combined candidate.
+
+No runtime ontology changes were necessary at this stage.
+The local candidate does not constitute an approved upstream release.
+Final repinning remains pending official upstream integration.
+
+## Optional ETL and consent-owner integration (9 December 2026)
+
+Implementation commits:
+- Ali ETL upstream branch: a3bebbcb04e5a87d78a473ce3a47ea9f640ba8ba.
+- ETL integration: 749b8ab.
+- Optional mapping API verification: 2871a22.
+- Consent-owner consistency: 98b5970.
+
+The ETL generator now supports 18 mapping targets, including
+10 additional optional targets.
+
+Verification:
+- Ali optional ETL tests: 9 passed.
+- Optional mapping API test: 1 passed.
+- All 10 new optional targets passed through the approved
+  mapping API and dataset-bound ETL input.
+- Consent-specific regression: 13 passed.
+- Full backend regression: 295 passed, 1 skipped,
+  145 warnings and 6 subtests passed.
+- Full backend execution time: 96.03 seconds.
+- Ontology loader: 11 passed.
+
+Consent validation policy confirmed by Emre:
+- Missing consent: Violation.
+- Missing data owner: Violation.
+- Missing purpose: Warning.
+- ODRL implementation remains out of scope.
+
+The local THINX metadata profile additionally requires the
+consent node to reference the same owner as the dataset version,
+using the existing thinx:dataOwner property.
+
+Missing, inconsistent or multiple consent-owner references
+block upload. This is a local THINX extension, not an approved
+upstream CDM requirement.
+
+Existing dataset versions were not modified.
+
+Pending:
+- Privacy review of birth place and nationality.
+- Live browser and AllegroGraph verification of optional fields.
+- Namespace alignment and official CDM repinning.
+
+These tests use synthetic data and do not establish production
+deployment readiness or legal validity of consent.
+
+## Final official CDM and live semantic verification (9 December 2026)
+
+### Tested implementation
+
+- Branch: `Doruk-Ali-ETL-final`.
+- Tested commit: `29f5a3e`.
+- Privacy category integration: `25c2ee6`.
+- Official CDM repinning: `c63153a`.
+- Vocabulary alignment: `46a4668`.
+- Synthetic resource URI verification: `29f5a3e`.
+
+The vendored ontology, shapes and license are now pinned to the
+merged upstream HDS CDM commit:
+
+`70ec36ad9d66747aaa0edfde702813f1be4363c4`
+
+The upstream bytes were preserved exactly. The candidate-related
+pending items in earlier sections are historical and superseded
+by this verification.
+
+The semantic generator supports 18 mapping targets across the
+24-field draft mapping schema. Local THINX extension terms use
+the HDS-aligned namespace but are not necessarily declared or
+approved upstream HDS terms.
+
+### Final committed regression
+
+| Test | Result |
+| --- | --- |
+| Backend regression | 298 passed, 1 opt-in live test skipped |
+| Backend subtests | 6 passed |
+| Backend warnings | 145 |
+| Backend execution time | 196.19 seconds |
+| Ontology loader | 11 passed |
+| Ontology loader execution time | 8.42 seconds |
+| Separate live ingestion pytest | 1 passed |
+| Live ingestion execution time | 9.67 seconds |
+
+The backend and ontology loader suites were executed separately
+against a fresh archive of the tested commit. The live ingestion
+test was subsequently enabled explicitly.
+
+### Live ingestion and cross-dataset interoperability
+
+Repository: `thinx_doruk_e2e_c8dd58df586a`.
+
+| Metric | Verified result |
+| --- | ---: |
+| Synthetic dataset versions | 2 |
+| Distinct incidents | 2 |
+| Shared actor identifiers | 1 |
+| Shared canonical location identifiers | 1 |
+| Distinct interviewee identifiers | 2 |
+| Distinct location assertions | 2 |
+| Total stored quads | 1164 |
+| First version graph quads | 581 |
+| First restricted graph quads | 1 |
+| Duplicate version upload | HTTP 409 |
+
+The two source datasets used different column headers and
+independent researcher approval records. They converged on
+the same semantic mapping targets.
+
+The shared HDS actor and date model was verified. Sensitive
+aliases were encrypted and placed in the restricted graph.
+Server-side HMAC exact-match, normalised-match and nonmatch
+searches returned 2, 2 and 0 results respectively. Plaintext
+actor search values were not included in SPARQL.
+
+First upload payload SHA-256:
+
+`c50ba2b1ca122a17bac850de8ff77c8acf49fcf969411d61b443b1c7758eda8f`
+
+Synthetic resource identifiers used the configured base:
+
+`https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/synthetic/resource/`
+
+This is a test URI configuration, not an approved production
+identifier allocation or resolvability guarantee.
+
+### Optional-field privacy verification
+
+Separate repository: `thinx_doruk_e2e_40ca6fb61afb`.
+
+Two synthetic rows containing optional location, actor and ransom
+fields were generated and passed through the combined semantic
+validation and named-graph upload pipeline.
+
+| Metric | Verified result |
+| --- | ---: |
+| Main version graph quads | 633 |
+| Restricted graph quads | 36 |
+| Total quads | 669 |
+| Birth place and nationality assertions in main graph | 0 |
+| Birth place and nationality assertions in restricted graph | 4 |
+| Shared location identifier comparison | PASS |
+| Corrected cross-graph SPARQL ASK | True |
+| Quad count before and after read-only verification | 669 / 669 |
+
+Birth place and nationality assertions were linked to the neutral
+interviewee and placed in the restricted named graph. Exclusively
+sensitive location labels were absent from the main graph.
+Incident and transit locations remained queryable.
+
+A place used both as an incident location and as a nationality
+retained the same canonical identifier. The sensitive nationality
+association remained restricted.
+
+The supplemental live privacy test initially passed the upload
+and six privacy checks but failed its final cross-graph query.
+The FILTER scope was corrected. A second test attempt failed
+before upload because the local AllegroGraph container lacked
+sufficient shared memory to create another repository.
+
+The existing privacy repository was then verified using read-only
+queries. Independent identifier comparisons and the corrected
+cross-graph SPARQL query passed. The repository quad count
+remained unchanged.
+
+The supplemental privacy checks were run using temporary local
+test scripts, not an additional committed pytest test.
+
+### Deployment observation and remaining scope
+
+The older local AllegroGraph container had a 1 GiB shared-memory
+filesystem with approximately 181 MiB available. Creating another
+repository required 307963432 bytes and returned HTTP 500.
+
+The tracked Compose configuration specifies `shm_size: 8gb`.
+This larger configuration was not applied to the older container
+during the final verification. No existing repositories or
+volumes were deleted.
+
+These results establish local synthetic semantic ingestion,
+validation, identifier consistency and restricted graph placement.
+
+They do not establish:
+
+- EEPA production deployment or real-data ingestion.
+- Database-level graph authorisation for non-admin users.
+- Production namespace governance or backwards compatibility
+  with previously persisted provisional-namespace graphs.
+- Complete real-world entity resolution.
+- Atomic concurrent version protection.
+- Final FDP metadata publication or restricted dataset access.
+- Uninterrupted frontend navigation and session behaviour across refreshes and redeployment. See the subsequent final browser verification below.
+- General GDPR or FAIR compliance.
+
+Earlier browser, real local AI, researcher value review and
+FDP metadata discovery results remain recorded in their respective
+historical verification sections.
+
+## Final browser acceptance verification (9 December 2026)
+
+### Environment and scope
+
+- Tested snapshot: `b74d085`.
+- Previously tested implementation: `29f5a3e`.
+- Local isolated Docker environment.
+- Backend and frontend rebuilt from the clean final snapshot.
+- Existing AllegroGraph, Ollama and Caddy services preserved.
+- HTTPS frontend returned HTTP 200.
+- Backend health check passed.
+- Runtime ontology: 529 triples.
+- Combined SHACL profile: 1078 triples.
+- Dedicated synthetic repository: `thinx_doruk_browser_final_439c90b9`.
+- Synthetic Excel: 2 rows and 15 source columns.
+- Value-level review was disabled for this particular fixture.
+
+Source SHA-256:
+
+`dec657cd99788891f1cc2c2a4a57b70db444b3ce371c196bce74efb7f3785dba`
+
+### Browser workflow
+
+| Step | Result |
+| --- | --- |
+| Connection setup | PASS |
+| Synthetic Excel upload | PASS |
+| Schema validation | PASS |
+| Researcher-approved mapping | PASS |
+| Semantic validation | PASS |
+| Violations / warnings / info | 0 / 0 / 0 |
+| Validated RDF upload | PASS |
+| Independent RDF verification | PASS |
+| Data Viewer statistics | PASS |
+
+### Independently verified RDF results
+
+| Metric | Result |
+| --- | ---: |
+| Initial repository quads | 0 |
+| Final repository quads | 666 |
+| Main graph quads | 630 |
+| Restricted graph quads | 36 |
+| Incidents | 2 |
+| Interviewees | 2 |
+| Shared actor | 1 |
+| Distinct incident locations | 2 |
+| Restricted birth-place assertions | 2 |
+| Restricted nationality assertions | 2 |
+| Sensitive location assertions in main graph | 0 |
+| Queryable transit locations | 2 |
+
+The incident dates retained month and day precision:
+2024-05 and 2025-06-15.
+
+The dataset and consent record referenced the same data owner.
+Actor aliases and case numbers were encrypted and stored in the
+restricted graph. Exclusively sensitive location labels were
+absent from the main graph.
+
+The original synthetic Excel fingerprint remained unchanged.
+The read-only verification did not change the repository quad count.
+
+### Optional field coverage
+
+Two triples were observed for each of the following properties:
+locationPrecision, actorType, interviewPlace, interviewLocation,
+communicationTool, amount, currency and paymentMethod.
+
+Case number, transit point, birth place and nationality were
+also independently verified.
+
+### CDM datatype and identifier interoperability
+
+The initial supplemental verification incorrectly expected
+schema:location and hds:standardisedLocation to have the same
+RDF term type.
+
+The official pinned HDS CDM defines standardisedLocation as a
+datatype property, with an xsd:string SHACL constraint.
+The generator correctly follows this contract.
+
+The shared MockTown identifier was independently verified using:
+
+1. RDFLib URIRef conversion and identifier comparison.
+2. A native SPARQL join using IRI(STR(?identifier)).
+3. A direct join between incident and nationality location
+   assertions using their common standardisedLocation value.
+
+All corrected checks passed. No implementation change was needed.
+The sensitive nationality association remained in the restricted graph.
+
+### Data Viewer and outstanding frontend observations
+
+The Data Viewer displayed:
+
+- 2 interviewees.
+- 2 trafficking events.
+- 2 incident locations.
+- 666 total RDF statements.
+- Correct incident dates and location labels.
+
+The initial View Data click did not open the viewer.
+Logging out and back in resolved the observed problem.
+Refreshing the Data Viewer page returned to the main page.
+
+The root cause of these navigation/session behaviours has not
+been established. Frontend review remains open.
+
+The representative synthetic ingestion-to-Data-Viewer workflow
+was verified, but this is not an unrestricted frontend acceptance
+or production security certification.
+
+Production namespace governance, legacy graph migration,
+EEPA deployment, database-level graph authorisation and final
+FDP publication remain outside this verified scope.

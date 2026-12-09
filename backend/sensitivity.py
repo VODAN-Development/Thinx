@@ -22,9 +22,13 @@ from pathlib import Path
 from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import RDF, RDFS
 
-THINX = Namespace('https://thinx.example/ns#')
+THINX = Namespace('https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#')
 DPV = Namespace('https://w3id.org/dpv#')
 DCTERMS = Namespace('http://purl.org/dc/terms/')
+# Ali begin: Sensitive categories: properties whose concept value can restrict the whole subject
+HDS = Namespace('https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#')
+CATEGORY_PROPERTIES = (HDS.locationType,)
+# Ali end: Sensitive categories
 
 CLASSIFICATION_FILE = Path(__file__).resolve().parents[1] / 'ontology' / 'thinx-sensitivity.ttl'
 RESTRICTED_SUFFIX = 'restricted'
@@ -59,12 +63,35 @@ class Classification:
         base = str(version_graph)
         return URIRef(base + ('' if base.endswith(('/', '#')) else '/') + RESTRICTED_SUFFIX)
 
+    # Ali begin: Sensitive categories: subjects restricted by their category, and the graph of one triple
+    def sensitive_subjects(self, triples):
+        """Subjects with a highly sensitive category (e.g. hds:birthPlace), plus the place nodes only they name."""
+        triples = list(triples)
+        subjects = {s for s, p, o in triples
+                    if p in CATEGORY_PROPERTIES and self.level.get(o) == THINX.HighlySensitive}
+        ### Who refers to each node, by IRI or by the hds:standardisedLocation string
+        referrers = {}
+        for s, p, o in triples:
+            target = URIRef(str(o)) if p == HDS.standardisedLocation else o
+            if isinstance(target, URIRef) and target != s:
+                referrers.setdefault(target, set()).add(s)
+        places = {URIRef(str(o)) for s, p, o in triples if s in subjects and p == HDS.standardisedLocation}
+        return subjects | {place for place in places if referrers.get(place, set()) <= subjects}
+
+    def graph_for(self, subject, predicate, version_graph, sensitive_subjects=()):
+        version_graph = URIRef(version_graph)
+        if self.is_highly_sensitive(predicate) or subject in sensitive_subjects:
+            return self.restricted_graph(version_graph)
+        return version_graph
+    # Ali end: Sensitive categories
+
     def split(self, triples, version_graph):
         """Return (s, p, o, g): highly sensitive triples go to the restricted graph."""
-        version_graph = URIRef(version_graph)
-        restricted = self.restricted_graph(version_graph)
-        return [(s, p, o, restricted if self.is_highly_sensitive(p) else version_graph)
-                for s, p, o in triples]
+        # Ali begin: Sensitive categories: whole subjects with a highly sensitive category go there too
+        triples = list(triples)
+        subjects = self.sensitive_subjects(triples)
+        return [(s, p, o, self.graph_for(s, p, version_graph, subjects)) for s, p, o in triples]
+        # Ali end: Sensitive categories
 
     def describe_restricted(self, version_graph):
         """DPV description of the restricted graph, stored in the version graph (the 'quad' label)."""
