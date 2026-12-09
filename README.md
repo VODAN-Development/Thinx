@@ -174,7 +174,9 @@ Compute the hash before applying any mapping, using `sha256sum` on Linux or `Get
     thinx:underConsent <https://example.test/consent/demo> ;
     dpv:hasPurpose <https://example.test/purpose/demo> .
 <https://example.test/owner/demo> a prov:Agent .
-<https://example.test/consent/demo> a dpv:Consent .
+<https://example.test/consent/demo>
+    a dpv:Consent ;
+    thinx:dataOwner <https://example.test/owner/demo> .
 <https://example.test/purpose/demo> a dpv:Purpose .
 ```
 

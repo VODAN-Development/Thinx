@@ -111,6 +111,7 @@ def ingestion(workflow, monkeypatch, request):
     metadata.add((owner, RDF.type, PROV.Agent))
     metadata.add((version, THINX.underConsent, consent))
     metadata.add((consent, RDF.type, DPV.Consent))
+    metadata.add((consent, THINX.dataOwner, owner))
     metadata.add((version, DPV.hasPurpose, purpose))
     metadata.add((purpose, RDF.type, DPV.Purpose))
 

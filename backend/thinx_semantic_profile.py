@@ -11,6 +11,7 @@ from rdflib.namespace import DCTERMS, FOAF
 
 from hds_cdm_loader import load_hds_cdm, DEFAULT_BUNDLE
 from dt3_full_profile import build_full_dt3_profile
+from dt3_consent_owner_shapes import build_consent_owner_link_shape
 
 
 ROOT = DEFAULT_BUNDLE.parents[1]
@@ -81,6 +82,12 @@ def load_semantic_profile(bundle_dir=None):
     combined.parse(
         ROOT / "ontology" / "thinx-sensitivity-shapes.ttl",
         format="turtle",
+    )
+
+    combined += build_consent_owner_link_shape(
+        dataset_version_class=str(THINX.DatasetVersion),
+        under_consent_property=str(THINX.underConsent),
+        data_owner_property=str(THINX.dataOwner),
     )
 
     return bundle, combined
