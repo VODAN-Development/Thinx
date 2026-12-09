@@ -186,6 +186,24 @@ Source: `backend/thinx_rdf_generator.py`, `backend/thinx_ingestion_metadata.py`,
 | Dataset metadata (provided by administrator) | `dcat:Dataset`, `thinx:DatasetVersion`, `thinx:dataOwner`, `prov:Agent`, `thinx:underConsent`, `dpv:Consent`, `dpv:hasPurpose`, `dpv:Purpose` | Trusted metadata, not generated from interview cells. |
 | Restricted graph description | `thinx:RestrictedGraph`, `thinx:sensitivityLevel`, `thinx:HighlySensitive`, `rdfs:label`, `dcterms:isPartOf`, `dpv:hasDataSubject`, `dpv:VulnerableDataSubject`, `dpv:hasPersonalData`, `dpv:hasTechnicalMeasure` | Runtime graph metadata; category and measure values below. |
 
+<!-- Ali begin: Optional ETL terms: instance terms emitted for the optional mapping targets -->
+
+Optional mapping targets (`add_optional_fields` in `backend/thinx_rdf_generator.py`):
+
+| Meaning | Class or predicate | Use |
+| --- | --- | --- |
+| Case number | `thinx:caseNumber` | Encrypted source case code on the incident, for tracing back to the source row; restricted graph. |
+| Location level | `hds:locationPrecision` | On the incident location assertion; country, region, city and site become Country, Region, Settlement and Exact site. |
+| Transit point | `hds:LocationAssertion`, `hds:locationType hds:transitLocation`, `hds:hasLocation` | Queryable place, linked to the incident; not counted as an incident location. |
+| Birth place, nationality | `hds:LocationAssertion`, `hds:birthPlace`, `hds:nationalityCountry`, `hds:associatedWith` | Linked to the interviewee (and to the incident as source), not via `hds:hasLocation`. |
+| Interview place | `thinx:interviewPlace`, `thinx:interviewLocation` | Dataset-scoped HMAC place IRI; the name is encrypted in the restricted graph. |
+| Actor role | `hds:actorType` | Code from the actor-type list, added to the involved actor. |
+| Communication tool | `thinx:communicationTool` | Code from the communication-tool list, on the incident. |
+| Ransom currency, payment method | `thinx:currency`, `thinx:paymentMethod` | Three-letter currency code in upper case; payment-method code. Same ransom node as the amount. |
+| Unmatched values | `thinx:actorRoleRaw`, `thinx:communicationToolRaw`, `thinx:currencyRaw`, `thinx:paymentMethodRaw` | Encrypted source text plus a review warning; never guessed. Restricted graph. |
+
+<!-- Ali end: Optional ETL terms -->
+
 RDF typing uses `rdf:type`. Explicit literal datatypes include `xsd:string`, `xsd:date`, `xsd:dateTime`, `xsd:gYear`, `xsd:gYearMonth` and `xsd:decimal`; ordinary text and language-tagged labels also occur. Generated resource IRIs use the configured base, stable HMAC identifiers and dataset/version scope, not the vocabulary namespace.
 
 ### Local THINX term inventory by status
@@ -203,30 +221,38 @@ Most local runtime terms are used directly by code and/or SHACL, not formally de
 
 ## 4. Mapping schema coverage
 
+<!-- Ali begin: Optional ETL coverage: statuses of the optional targets updated -->
+
 | Draft target | Status |
 | --- | --- |
 | `TraffickingEvent.id` | pending |
-| `TraffickingEvent.case_id` | pending |
+| `TraffickingEvent.case_id` | supported |
 | `TraffickingEvent.date` | supported |
 | `TraffickingEvent.date_kind` | mapping control metadata |
 | `Location.id` | pending |
 | `Location.name` | supported |
-| `Location.level` | pending |
-| `Location.role` | pending |
+| `Location.level` | supported |
+| `Location.role` | not used; the role-specific targets below replace it |
+| `Location.transit_point` | supported |
+| `Location.interview_place` | supported |
+| `Location.birth_place` | supported |
+| `Location.nationality` | supported |
 | `Attribute.id` | pending |
 | `Attribute.type` | supported with enabled value review |
 | `Agent.id` | supported |
-| `Agent.role` | pending |
+| `Agent.role` | supported |
 | `Agent.name` | supported |
 | `Agent.alias` | supported |
-| `Agent.contact_tool` | pending |
+| `Agent.contact_tool` | supported |
 | `Ransom.id` | pending |
 | `Ransom.amount` | supported |
-| `Ransom.currency` | pending |
-| `Ransom.payment_method` | pending |
+| `Ransom.currency` | supported |
+| `Ransom.payment_method` | supported |
 | `Interviewee.id` | supported |
 
-Six draft classes, 20 fields: 8 supported targets, 1 mapping-control field, 11 pending. Non-empty unsupported approved fields are rejected, not silently discarded. `date_kind` is request metadata rather than a source-column mapping. The draft schema is not the HDS ontology.
+Six draft classes, 24 fields: 18 supported targets, 1 mapping-control field, 4 pending (the `id` fields, whose IRIs are generated) and 1 replaced (`Location.role`). Non-empty unsupported approved fields are rejected, not silently discarded. `date_kind` is request metadata rather than a source-column mapping. The draft schema is not the HDS ontology.
+
+<!-- Ali end: Optional ETL coverage -->
 
 ## 5. SHACL inventory
 

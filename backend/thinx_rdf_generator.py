@@ -8,6 +8,10 @@ import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
+# Ali begin: Optional ETL imports: vocabulary file path and cached lookup
+from functools import lru_cache
+from pathlib import Path
+# Ali end: Optional ETL imports
 
 from rdflib import Graph, Literal, URIRef
 from rdflib.namespace import RDF, RDFS, XSD, DCTERMS, FOAF
@@ -29,6 +33,67 @@ SUPPORTED_TARGETS = {
     "Ransom.amount",
     "Attribute.type",
 }
+
+# Ali begin: Optional ETL targets: extra mapping targets, location categories and vocabulary lookup
+OPTIONAL_TARGETS = {
+    "TraffickingEvent.case_id",
+    "Location.level",
+    "Location.transit_point",
+    "Location.interview_place",
+    "Location.birth_place",
+    "Location.nationality",
+    "Agent.role",
+    "Agent.contact_tool",
+    "Ransom.currency",
+    "Ransom.payment_method",
+}
+
+SUPPORTED_TARGETS = SUPPORTED_TARGETS | OPTIONAL_TARGETS
+
+# Location targets that become CDM location assertions besides the incident location
+LOCATION_CATEGORY_TARGETS = {
+    "Location.transit_point": HDS.transitLocation,
+    "Location.birth_place": HDS.birthPlace,
+    "Location.nationality": HDS.nationalityCountry,
+}
+
+# Thinx location levels mapped onto the CDM's hds:locationPrecision values
+CDM_PRECISION = {
+    "country": "Country",
+    "region": "Region",
+    "city": "Settlement",
+    "site": "Exact site",
+}
+
+VOCABULARY_FILE = Path(__file__).with_name("dt3_on_top_vocab_reference.json")
+
+
+def vocabulary_key(text):
+    return re.sub(r"[\s_]+", "-", text.strip().casefold())
+
+
+@lru_cache(maxsize=None)
+def vocabulary_lookup(scheme_prefix):
+    """Codes and labels of one on-top vocabulary scheme, keyed for loose matching."""
+    entries = json.loads(
+        VOCABULARY_FILE.read_text(encoding="utf-8-sig")
+    )["entries"]
+
+    lookup = {}
+
+    for entry in entries:
+        if entry["scheme"].startswith(scheme_prefix):
+            lookup[vocabulary_key(entry["code"])] = entry["code"]
+            lookup[vocabulary_key(entry["label"])] = entry["code"]
+
+    return lookup
+
+
+def vocabulary_code(scheme_prefix, value):
+    return vocabulary_lookup(scheme_prefix).get(
+        vocabulary_key(text_value(value))
+    )
+# Ali end: Optional ETL targets
 
 
 def missing(value):
@@ -114,6 +179,174 @@ def parse_date(value):
         pass
 
     return None, None
+
+
+# Ali begin: Optional ETL fields: RDF for the optional mapping targets of one row
+def add_optional_fields(
+    graph, row, *, index, event, event_key, base, dataset_scope, warnings
+):
+    """Add the optional targets of one row; unmatched values are kept encrypted and flagged."""
+
+    def warn(concept, message):
+        warnings.append({"row": index, "concept": concept, "message": message})
+
+    def coded(predicate, raw_predicate, subject, scheme, value, concept):
+        ### Known list entry: code literal. Otherwise: encrypted raw value plus a review warning.
+        code = vocabulary_code(scheme, value)
+
+        if code is None:
+            graph.add((subject, raw_predicate, protected_literal(value)))
+            warn(concept, "Unknown vocabulary value requires review.")
+        else:
+            graph.add((subject, predicate, Literal(code)))
+
+        return code
+
+    ### Case number: encrypted, kept to trace the incident back to its source row
+    case = row.get("TraffickingEvent.case_id")
+
+    if not missing(case):
+        graph.add((event, THINX.caseNumber, protected_literal(case)))
+
+    ### Level of the incident location, as the CDM's location precision
+    level = row.get("Location.level")
+
+    if not missing(level):
+        code = vocabulary_code("Location level", level)
+        precision = CDM_PRECISION.get(code) or next(
+            (
+                label for label in CDM_PRECISION.values()
+                if vocabulary_key(label) == vocabulary_key(text_value(level))
+            ),
+            None,
+        )
+
+        if missing(row.get("Location.name")):
+            warn("location_level", "Location level without an incident location.")
+        elif precision is None:
+            warn("location_level", "Unknown vocabulary value requires review.")
+        else:
+            assertion = URIRef(
+                base + "location-assertion/"
+                + stable_id("location-assertion", event_key)
+            )
+            ### Plain literal: the CDM's sh:in list holds untyped strings
+            graph.add((assertion, HDS.locationPrecision, Literal(precision)))
+
+    ### Interviewee node, recomputed the same way as in generate_rdf
+    interviewee = None
+    participant = row.get("Interviewee.id")
+
+    if not missing(participant):
+        interviewee = URIRef(
+            base + "interviewee/"
+            + stable_id(
+                "interviewee",
+                json.dumps([dataset_scope, text_value(participant)]),
+            )
+        )
+
+    ### Transit point, birth place and nationality as CDM location assertions
+    for target, category in LOCATION_CATEGORY_TARGETS.items():
+        value = row.get(target)
+
+        if missing(value):
+            continue
+
+        place_name = text_value(value)
+        location = URIRef(
+            base + "location/" + stable_id("location", place_name)
+        )
+        assertion = URIRef(
+            base + "location-assertion/"
+            + stable_id("location-assertion", json.dumps([event_key, target]))
+        )
+
+        graph.add((location, RDF.type, DCTERMS.Location))
+        graph.add((location, RDFS.label, Literal(place_name)))
+        graph.add((assertion, RDF.type, HDS.LocationAssertion))
+        graph.add((assertion, RDFS.label, Literal(place_name)))
+        graph.add((assertion, HDS.locationType, category))
+        graph.add((
+            assertion, HDS.standardisedLocation,
+            Literal(str(location), datatype=XSD.string),
+        ))
+        graph.add((assertion, HDS.associatedEventOrStage, event))
+
+        if category == HDS.transitLocation:
+            graph.add((event, HDS.hasLocation, assertion))
+        elif interviewee is not None:
+            ### Birth place and nationality describe the interviewee, not the incident
+            graph.add((assertion, HDS.associatedWith, interviewee))
+
+    ### Interview place: opaque dataset-scoped IRI, the name itself encrypted
+    interview_place = row.get("Location.interview_place")
+
+    if not missing(interview_place):
+        place = URIRef(
+            base + "place/"
+            + stable_id(
+                "place",
+                json.dumps([dataset_scope, text_value(interview_place)]),
+            )
+        )
+        graph.add((event, THINX.interviewPlace, place))
+        graph.add((
+            place, THINX.interviewLocation,
+            protected_literal(interview_place),
+        ))
+
+    ### Actor role and the trafficker's communication tool
+    actors = list(graph.objects(event, HDS.involves))
+    role = row.get("Agent.role")
+
+    if not missing(role):
+        if not actors:
+            warn("actor_role", "Actor role without a trafficker.")
+        else:
+            for actor in actors:
+                coded(
+                    HDS.actorType, THINX.actorRoleRaw, actor,
+                    "Actor type", role, "actor_role",
+                )
+
+    tool = row.get("Agent.contact_tool")
+
+    if not missing(tool):
+        coded(
+            THINX.communicationTool, THINX.communicationToolRaw, event,
+            "Communication tool", tool, "communication_tool",
+        )
+
+    ### Ransom currency and payment method, on the same ransom node as the amount
+    currency = row.get("Ransom.currency")
+    method = row.get("Ransom.payment_method")
+
+    if missing(currency) and missing(method):
+        return
+
+    ransom = URIRef(base + "ransom/" + stable_id("ransom", event_key))
+    graph.add((ransom, RDF.type, THINX.Ransom))
+    graph.add((event, THINX.ransom, ransom))
+
+    if not missing(currency):
+        text = text_value(currency).strip()
+
+        if re.fullmatch(r"[A-Za-z]{3}", text):
+            graph.add((
+                ransom, THINX.currency,
+                Literal(text.upper(), datatype=XSD.string),
+            ))
+        else:
+            graph.add((ransom, THINX.currencyRaw, protected_literal(currency)))
+            warn("ransom_currency", "Currency is not a three-letter code and requires review.")
+
+    if not missing(method):
+        coded(
+            THINX.paymentMethod, THINX.paymentMethodRaw, ransom,
+            "Payment method", method, "payment_method",
+        )
+# Ali end: Optional ETL fields
 
 
 def generate_rdf(
@@ -481,6 +714,14 @@ def generate_rdf(
             graph.add((ransom, RDF.type, THINX.Ransom))
             graph.add((ransom, THINX.amount, Literal(number)))
             graph.add((event, THINX.ransom, ransom))
+
+# Ali begin: Optional ETL call: adds the optional targets of this row
+        add_optional_fields(
+            graph, row,
+            index=index, event=event, event_key=event_key,
+            base=base, dataset_scope=dataset_scope, warnings=warnings,
+        )
+# Ali end: Optional ETL call
 
     return {
         "graph": graph,
