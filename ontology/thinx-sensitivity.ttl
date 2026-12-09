@@ -207,3 +207,19 @@ thinx:currencyRaw
     thinx:sensitivityLevel thinx:HighlySensitive ;
     thinx:protection dpv:Encryption .
 # Ali end: Optional ETL fields
+
+# Ali begin: Interviewee location categories: birth place and nationality assertions are restricted as a whole
+# A location assertion with one of these hds:locationType values goes to the restricted graph with all its
+# triples (backend/sensitivity.py, sensitive_subjects). Together with the interview date and place they can
+# identify a survivor, and nationality can hint at ethnicity. Not encrypted: authorised researchers use them
+# for analysis (routes, countries of origin), so access control is the measure.
+hds:birthPlace
+    thinx:personalDataCategory pd:BirthPlace ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:AccessControlMethod .
+
+hds:nationalityCountry
+    thinx:personalDataCategory pd:Nationality ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:AccessControlMethod .
+# Ali end: Interviewee location categories
