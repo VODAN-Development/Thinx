@@ -423,7 +423,7 @@ Tested committed snapshot: `29f5a3e`. See [E2E verification](docs/E2E_VERIFICATI
 | Separate optional-field privacy repository | 669 quads (633 main / 36 restricted); 4 sensitive location assertions restricted, 0 in main |
 | Shared location identifier and corrected cross-graph ASK | PASS; 669 quads unchanged |
 
-The supplemental privacy checks used temporary local test scripts; they are not an additional committed pytest pass. All final live checks used a local test administrator and synthetic data. Earlier browser and AI tests are not a fresh browser run of this commit.
+The supplemental privacy checks used temporary local test scripts; they are not an additional committed pytest pass. All final live checks used a local test administrator and synthetic data. A subsequent browser acceptance test on snapshot `b74d085` (same tested implementation) verified semantic ingestion, 666 stored quads, optional ETL fields, restricted graph placement, SPARQL joins and Data Viewer statistics. Frontend navigation/session observations remain open; see E2E verification.
 
 ### Earlier regression and live verification (8 December 2026)
 

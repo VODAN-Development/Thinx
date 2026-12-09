@@ -685,9 +685,126 @@ They do not establish:
 - Complete real-world entity resolution.
 - Atomic concurrent version protection.
 - Final FDP metadata publication or restricted dataset access.
-- A fresh full-browser E2E run of the final tested commit.
+- Uninterrupted frontend navigation and session behaviour across refreshes and redeployment. See the subsequent final browser verification below.
 - General GDPR or FAIR compliance.
 
 Earlier browser, real local AI, researcher value review and
 FDP metadata discovery results remain recorded in their respective
 historical verification sections.
+
+## Final browser acceptance verification (9 December 2026)
+
+### Environment and scope
+
+- Tested snapshot: `b74d085`.
+- Previously tested implementation: `29f5a3e`.
+- Local isolated Docker environment.
+- Backend and frontend rebuilt from the clean final snapshot.
+- Existing AllegroGraph, Ollama and Caddy services preserved.
+- HTTPS frontend returned HTTP 200.
+- Backend health check passed.
+- Runtime ontology: 529 triples.
+- Combined SHACL profile: 1078 triples.
+- Dedicated synthetic repository: `thinx_doruk_browser_final_439c90b9`.
+- Synthetic Excel: 2 rows and 15 source columns.
+- Value-level review was disabled for this particular fixture.
+
+Source SHA-256:
+
+`dec657cd99788891f1cc2c2a4a57b70db444b3ce371c196bce74efb7f3785dba`
+
+### Browser workflow
+
+| Step | Result |
+| --- | --- |
+| Connection setup | PASS |
+| Synthetic Excel upload | PASS |
+| Schema validation | PASS |
+| Researcher-approved mapping | PASS |
+| Semantic validation | PASS |
+| Violations / warnings / info | 0 / 0 / 0 |
+| Validated RDF upload | PASS |
+| Independent RDF verification | PASS |
+| Data Viewer statistics | PASS |
+
+### Independently verified RDF results
+
+| Metric | Result |
+| --- | ---: |
+| Initial repository quads | 0 |
+| Final repository quads | 666 |
+| Main graph quads | 630 |
+| Restricted graph quads | 36 |
+| Incidents | 2 |
+| Interviewees | 2 |
+| Shared actor | 1 |
+| Distinct incident locations | 2 |
+| Restricted birth-place assertions | 2 |
+| Restricted nationality assertions | 2 |
+| Sensitive location assertions in main graph | 0 |
+| Queryable transit locations | 2 |
+
+The incident dates retained month and day precision:
+2024-05 and 2025-06-15.
+
+The dataset and consent record referenced the same data owner.
+Actor aliases and case numbers were encrypted and stored in the
+restricted graph. Exclusively sensitive location labels were
+absent from the main graph.
+
+The original synthetic Excel fingerprint remained unchanged.
+The read-only verification did not change the repository quad count.
+
+### Optional field coverage
+
+Two triples were observed for each of the following properties:
+locationPrecision, actorType, interviewPlace, interviewLocation,
+communicationTool, amount, currency and paymentMethod.
+
+Case number, transit point, birth place and nationality were
+also independently verified.
+
+### CDM datatype and identifier interoperability
+
+The initial supplemental verification incorrectly expected
+schema:location and hds:standardisedLocation to have the same
+RDF term type.
+
+The official pinned HDS CDM defines standardisedLocation as a
+datatype property, with an xsd:string SHACL constraint.
+The generator correctly follows this contract.
+
+The shared MockTown identifier was independently verified using:
+
+1. RDFLib URIRef conversion and identifier comparison.
+2. A native SPARQL join using IRI(STR(?identifier)).
+3. A direct join between incident and nationality location
+   assertions using their common standardisedLocation value.
+
+All corrected checks passed. No implementation change was needed.
+The sensitive nationality association remained in the restricted graph.
+
+### Data Viewer and outstanding frontend observations
+
+The Data Viewer displayed:
+
+- 2 interviewees.
+- 2 trafficking events.
+- 2 incident locations.
+- 666 total RDF statements.
+- Correct incident dates and location labels.
+
+The initial View Data click did not open the viewer.
+Logging out and back in resolved the observed problem.
+Refreshing the Data Viewer page returned to the main page.
+
+The root cause of these navigation/session behaviours has not
+been established. Frontend review remains open.
+
+The representative synthetic ingestion-to-Data-Viewer workflow
+was verified, but this is not an unrestricted frontend acceptance
+or production security certification.
+
+Production namespace governance, legacy graph migration,
+EEPA deployment, database-level graph authorisation and final
+FDP publication remain outside this verified scope.
