@@ -1,13 +1,13 @@
 {
     "source_repository":  "https://github.com/VODAN-Development/HDS-Centralized-Common-Data-Model",
-    "source_commit":  "a43b22cb8adb5b7d7dd87fa93d6d86fa91df8a7a",
-    "source_version":  "HDS CDM Thinx extension - candidate",
+    "source_commit":  "70ec36ad9d66747aaa0edfde702813f1be4363c4",
+    "source_version":  "HDS CDM - merged Thinx extension",
     "hash_algorithm":  "SHA256",
     "files":  {
-                  "hds-cdm.ttl":  "1c9d0346f377ea64f7d71fec48d27086d7b8f82f49a8d3b3c04fe4fa6ab90ca4",
-                  "hds-cdm-shapes.ttl":  "7faf6f121b1fc2b2c47ec7f4883761d99b29bd8f27a192ee191904e4e34b1a0f",
-                  "LICENSE":  "26ed56f0d0a8e91cddb1abf411a6fb7215672b860706fcb668d004b619e85021"
+                  "hds-cdm.ttl":  "3431656aee446da15ddfacb10172df3b865681b364cbb0298de84b0126bcd73a",
+                  "hds-cdm-shapes.ttl":  "43be3e7b8a255f01929b8a4a186181382cf1ae43bf74ae426804b7976a4c9c34",
+                  "LICENSE":  "5c9976db927040183041a3b3c24aee2a521397b338430fe7eb034111559c8329"
               },
-    "source_branch":  "thinx-cdm-extension",
-    "release_status":  "unmerged_candidate"
+    "source_branch":  "main",
+    "release_status":  "merged_upstream"
 }
