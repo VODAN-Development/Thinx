@@ -1,6 +1,6 @@
 """Safe researcher-facing feedback for semantic validation."""
 
-THINX = "https://thinx.example/ns#"
+THINX = "https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#"
 
 HDS = (
     "https://vodan-development.github.io/"

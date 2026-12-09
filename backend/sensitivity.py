@@ -22,7 +22,7 @@ from pathlib import Path
 from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import RDF, RDFS
 
-THINX = Namespace('https://thinx.example/ns#')
+THINX = Namespace('https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#')
 DPV = Namespace('https://w3id.org/dpv#')
 DCTERMS = Namespace('http://purl.org/dc/terms/')
 # Ali begin: Sensitive categories: properties whose concept value can restrict the whole subject

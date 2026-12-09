@@ -11,7 +11,7 @@ HDS = Namespace(
     "HDS-Centralized-Common-Data-Model/hds-cdm.ttl#"
 )
 
-THINX = Namespace("https://thinx.example/ns#")
+THINX = Namespace("https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#")
 SCHEMA = Namespace("http://schema.org/")
 EX = Namespace("https://example.test/")
 

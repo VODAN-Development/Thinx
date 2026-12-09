@@ -1,7 +1,6 @@
 # Demo query 2: traffickers that appear in more than one dataset version
 # Uses only the keyed trafficker ID, so no name is shown or decrypted
 PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#>
-PREFIX thinx: <https://thinx.example/ns#>
 PREFIX dcterms: <http://purl.org/dc/terms/>
 
 SELECT ?trafficker
@@ -9,11 +8,11 @@ SELECT ?trafficker
        (COUNT(DISTINCT ?version) AS ?datasetVersions)
 WHERE {
     GRAPH ?version {
-        ?version a thinx:DatasetVersion .
+        ?version a hds:DatasetVersion .
         ?incident a hds:Incident ;
             dcterms:isPartOf ?version ;
             hds:involves ?trafficker .
-        ?trafficker a thinx:Trafficker .
+        ?trafficker a hds:Trafficker .
     }
 }
 GROUP BY ?trafficker

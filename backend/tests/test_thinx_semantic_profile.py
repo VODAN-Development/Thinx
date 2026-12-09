@@ -907,7 +907,7 @@ def test_generated_actor_uses_shared_hds_model(generated_input):
     ) is not None
 
     assert graph.value(
-        actor, THINX.alias
+        actor, URIRef("https://thinx.example/ns#alias")
     ) is None
 
 

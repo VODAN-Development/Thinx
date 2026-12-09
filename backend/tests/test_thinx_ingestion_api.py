@@ -632,7 +632,6 @@ def test_live_allegrograph_ingestion(
     cross_query = """
     PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#>
     PREFIX schema: <http://schema.org/>
-    PREFIX thinx: <https://thinx.example/ns#>
 
     SELECT ?version ?incident ?actor ?place ?participant ?assertion ?standardised
     WHERE {
@@ -646,7 +645,7 @@ def test_live_allegrograph_ingestion(
                 hds:involves ?actor ;
                 schema:location ?place ;
                 hds:hasLocation ?assertion ;
-                thinx:interviewee ?participant .
+                hds:interviewee ?participant .
 
             ?assertion a hds:LocationAssertion ;
                 hds:locationType hds:incidentLocation ;

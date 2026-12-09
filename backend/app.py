@@ -949,7 +949,6 @@ def get_data():
         # Do not query the separate restricted named graphs.
         query = f"""
         PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#>
-        PREFIX thinx: <https://thinx.example/ns#>
         PREFIX schema: <http://schema.org/>
         PREFIX dcterms: <http://purl.org/dc/terms/>
         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -959,7 +958,7 @@ def get_data():
                (GROUP_CONCAT(DISTINCT ?locationText; SEPARATOR=", ") AS ?location)
         WHERE {{
             GRAPH ?version {{
-                ?version a thinx:DatasetVersion .
+                ?version a hds:DatasetVersion .
                 ?incident a hds:Incident ;
                     dcterms:isPartOf ?version .
                 OPTIONAL {{
@@ -973,7 +972,7 @@ def get_data():
                     OPTIONAL {{ ?place rdfs:label ?placeLabel . }}
                 }}
                 OPTIONAL {{ ?incident schema:startDate ?eventDate . }}
-                OPTIONAL {{ ?incident thinx:interviewDate ?interviewDate . }}
+                OPTIONAL {{ ?incident hds:interviewDate ?interviewDate . }}
                 BIND(COALESCE(STR(?eventDate), "") AS ?eventDateText)
                 BIND(COALESCE(STR(?interviewDate), "") AS ?interviewDateText)
                 BIND(COALESCE(STR(?placeLabel), STR(?place), "") AS ?locationText)

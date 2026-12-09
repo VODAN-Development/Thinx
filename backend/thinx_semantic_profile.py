@@ -21,13 +21,13 @@ HDS = Namespace(
     "HDS-Centralized-Common-Data-Model/hds-cdm.ttl#"
 )
 
-THINX = Namespace("https://thinx.example/ns#")
+THINX = Namespace("https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#")
 SCHEMA = Namespace("http://schema.org/")
 DPV = Namespace("https://w3id.org/dpv#")
 PROV = Namespace("http://www.w3.org/ns/prov#")
 DCAT = Namespace("http://www.w3.org/ns/dcat#")
 
-COERCION = Namespace("https://thinx.example/coercion/")
+COERCION = Namespace("https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#coercion/")
 
 
 PROFILE_CONFIG = {
@@ -35,7 +35,6 @@ PROFILE_CONFIG = {
 
     "actor_sensitive_properties": [
         str(FOAF.name),
-        str(THINX.alias),
         str(HDS.alias),
         str(THINX.traffickerRaw),
     ],

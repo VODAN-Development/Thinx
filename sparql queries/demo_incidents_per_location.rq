@@ -1,7 +1,6 @@
 # Demo query 1: incidents per incident location, across all uploaded dataset versions
 # Reads only the public version graphs, never the restricted graphs
 PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#>
-PREFIX thinx: <https://thinx.example/ns#>
 PREFIX schema: <http://schema.org/>
 PREFIX dcterms: <http://purl.org/dc/terms/>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -11,7 +10,7 @@ SELECT ?location
        (COUNT(DISTINCT ?version) AS ?datasetVersions)
 WHERE {
     GRAPH ?version {
-        ?version a thinx:DatasetVersion .
+        ?version a hds:DatasetVersion .
         ?incident a hds:Incident ;
             dcterms:isPartOf ?version ;
             schema:location ?place ;

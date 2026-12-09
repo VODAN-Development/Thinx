@@ -10,7 +10,7 @@
 # Only DPV 2.3 terms that exist in the published vocabulary are used. thinx: terms are Thinx
 # extensions and can be replaced once the HDS CDM has its own sensitivity terms (proposed by Rens).
 
-@prefix thinx:   <https://thinx.example/ns#> .
+@prefix thinx:   <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#> .
 @prefix hds:     <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#> .
 @prefix dpv:     <https://w3id.org/dpv#> .
 @prefix pd:      <https://w3id.org/dpv/pd#> .
@@ -97,10 +97,6 @@ foaf:name
     thinx:sensitivityLevel thinx:HighlySensitive ;
     thinx:protection dpv:Encryption .
 
-thinx:alias
-    thinx:personalDataCategory pd:Name, pd:Identifying ;
-    thinx:sensitivityLevel thinx:HighlySensitive ;
-    thinx:protection dpv:Encryption .
 
 thinx:traffickerRaw
     thinx:rawTwinOf foaf:name ;
@@ -163,7 +159,7 @@ schema:location thinx:sensitivityLevel thinx:NotPersonal .
 hds:countryCode thinx:sensitivityLevel thinx:NotPersonal .
 thinx:ransom thinx:sensitivityLevel thinx:NotPersonal .
 
-# Compatibility with the proposed shared HDS actor model.
+# Sensitivity classification for the official HDS alias property.
 hds:alias
     thinx:personalDataCategory pd:Name, pd:Identifying ;
     thinx:sensitivityLevel thinx:HighlySensitive ;
