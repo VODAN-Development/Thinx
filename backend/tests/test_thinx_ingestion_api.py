@@ -25,7 +25,7 @@ import data_protection
 import thinx_ingestion_service
 
 
-VERSION = "https://example.test/dataset/version/1"
+VERSION = "https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/synthetic/dataset/version/1"
 
 
 @pytest.fixture
@@ -92,7 +92,7 @@ def ingestion(workflow, monkeypatch, request):
         "connection_id": connection.id,
         "dataset_scope": "synthetic-dataset-001",
         "version_uri": VERSION,
-        "base_uri": "https://example.test/resource/",
+        "base_uri": "https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/synthetic/resource/",
     }
 
     manifest_path.write_text(json.dumps(manifest))
@@ -390,7 +390,7 @@ def test_live_allegrograph_ingestion(
 
     SELECT ?incident ?actor ?label
     WHERE {
-        GRAPH <https://example.test/dataset/version/1> {
+        GRAPH <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/synthetic/dataset/version/1> {
             ?incident a hds:Incident ;
                 hds:involves ?actor ;
                 schema:location ?place .
@@ -415,7 +415,7 @@ def test_live_allegrograph_ingestion(
     assert rows[0]["label"]["value"] == "MockTown"
 
     assert "MockAlias" not in rows[0]["actor"]["value"]
-    assert "/actor/actor-" in rows[0]["actor"]["value"]
+    assert rows[0]["actor"]["value"].startswith(w["manifest"]["base_uri"] + "actor/actor-")
 
     # Re-uploading the same version must be blocked.
     duplicate = ingest(w)
@@ -585,7 +585,7 @@ def test_live_allegrograph_ingestion(
     }, indent=2))
 
     second_version = (
-        "https://example.test/dataset-B/version/1"
+        "https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/synthetic/dataset-B/version/1"
     )
 
     metadata_a = Graph().parse(
@@ -636,8 +636,8 @@ def test_live_allegrograph_ingestion(
     SELECT ?version ?incident ?actor ?place ?participant ?assertion ?standardised
     WHERE {
         VALUES ?version {
-            <https://example.test/dataset/version/1>
-            <https://example.test/dataset-B/version/1>
+            <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/synthetic/dataset/version/1>
+            <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/synthetic/dataset-B/version/1>
         }
 
         GRAPH ?version {
@@ -709,8 +709,8 @@ def test_live_allegrograph_ingestion(
     SELECT ?version ?actor ?date
     WHERE {
         VALUES ?version {
-            <https://example.test/dataset/version/1>
-            <https://example.test/dataset-B/version/1>
+            <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/synthetic/dataset/version/1>
+            <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/synthetic/dataset-B/version/1>
         }
 
         GRAPH ?version {
