@@ -1,5 +1,7 @@
 # THINX — Synthetic E2E verification and integration handover
 
+**Latest final verification:** [9 December 2026](#final-official-cdm-and-live-semantic-verification-9-december-2026), tested commit `29f5a3e`. Earlier sections retain historical candidate, browser and FDP evidence; pending items are relative to their original dates.
+
 **Date:** 7 December 2026  
 **Branch:** `Doruk-DT-integration`  
 **Tested integration baseline:** `845099ad4d8683f1e391b4509c87355bf1758a4d` (the isolated runtime was assembled from the tested frontend and backend files, not a fresh checkout of this final commit).  
@@ -537,3 +539,155 @@ Pending:
 
 These tests use synthetic data and do not establish production
 deployment readiness or legal validity of consent.
+
+## Final official CDM and live semantic verification (9 December 2026)
+
+### Tested implementation
+
+- Branch: `Doruk-Ali-ETL-final`.
+- Tested commit: `29f5a3e`.
+- Privacy category integration: `25c2ee6`.
+- Official CDM repinning: `c63153a`.
+- Vocabulary alignment: `46a4668`.
+- Synthetic resource URI verification: `29f5a3e`.
+
+The vendored ontology, shapes and license are now pinned to the
+merged upstream HDS CDM commit:
+
+`70ec36ad9d66747aaa0edfde702813f1be4363c4`
+
+The upstream bytes were preserved exactly. The candidate-related
+pending items in earlier sections are historical and superseded
+by this verification.
+
+The semantic generator supports 18 mapping targets across the
+24-field draft mapping schema. Local THINX extension terms use
+the HDS-aligned namespace but are not necessarily declared or
+approved upstream HDS terms.
+
+### Final committed regression
+
+| Test | Result |
+| --- | --- |
+| Backend regression | 298 passed, 1 opt-in live test skipped |
+| Backend subtests | 6 passed |
+| Backend warnings | 145 |
+| Backend execution time | 196.19 seconds |
+| Ontology loader | 11 passed |
+| Ontology loader execution time | 8.42 seconds |
+| Separate live ingestion pytest | 1 passed |
+| Live ingestion execution time | 9.67 seconds |
+
+The backend and ontology loader suites were executed separately
+against a fresh archive of the tested commit. The live ingestion
+test was subsequently enabled explicitly.
+
+### Live ingestion and cross-dataset interoperability
+
+Repository: `thinx_doruk_e2e_c8dd58df586a`.
+
+| Metric | Verified result |
+| --- | ---: |
+| Synthetic dataset versions | 2 |
+| Distinct incidents | 2 |
+| Shared actor identifiers | 1 |
+| Shared canonical location identifiers | 1 |
+| Distinct interviewee identifiers | 2 |
+| Distinct location assertions | 2 |
+| Total stored quads | 1164 |
+| First version graph quads | 581 |
+| First restricted graph quads | 1 |
+| Duplicate version upload | HTTP 409 |
+
+The two source datasets used different column headers and
+independent researcher approval records. They converged on
+the same semantic mapping targets.
+
+The shared HDS actor and date model was verified. Sensitive
+aliases were encrypted and placed in the restricted graph.
+Server-side HMAC exact-match, normalised-match and nonmatch
+searches returned 2, 2 and 0 results respectively. Plaintext
+actor search values were not included in SPARQL.
+
+First upload payload SHA-256:
+
+`c50ba2b1ca122a17bac850de8ff77c8acf49fcf969411d61b443b1c7758eda8f`
+
+Synthetic resource identifiers used the configured base:
+
+`https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/synthetic/resource/`
+
+This is a test URI configuration, not an approved production
+identifier allocation or resolvability guarantee.
+
+### Optional-field privacy verification
+
+Separate repository: `thinx_doruk_e2e_40ca6fb61afb`.
+
+Two synthetic rows containing optional location, actor and ransom
+fields were generated and passed through the combined semantic
+validation and named-graph upload pipeline.
+
+| Metric | Verified result |
+| --- | ---: |
+| Main version graph quads | 633 |
+| Restricted graph quads | 36 |
+| Total quads | 669 |
+| Birth place and nationality assertions in main graph | 0 |
+| Birth place and nationality assertions in restricted graph | 4 |
+| Shared location identifier comparison | PASS |
+| Corrected cross-graph SPARQL ASK | True |
+| Quad count before and after read-only verification | 669 / 669 |
+
+Birth place and nationality assertions were linked to the neutral
+interviewee and placed in the restricted named graph. Exclusively
+sensitive location labels were absent from the main graph.
+Incident and transit locations remained queryable.
+
+A place used both as an incident location and as a nationality
+retained the same canonical identifier. The sensitive nationality
+association remained restricted.
+
+The supplemental live privacy test initially passed the upload
+and six privacy checks but failed its final cross-graph query.
+The FILTER scope was corrected. A second test attempt failed
+before upload because the local AllegroGraph container lacked
+sufficient shared memory to create another repository.
+
+The existing privacy repository was then verified using read-only
+queries. Independent identifier comparisons and the corrected
+cross-graph SPARQL query passed. The repository quad count
+remained unchanged.
+
+The supplemental privacy checks were run using temporary local
+test scripts, not an additional committed pytest test.
+
+### Deployment observation and remaining scope
+
+The older local AllegroGraph container had a 1 GiB shared-memory
+filesystem with approximately 181 MiB available. Creating another
+repository required 307963432 bytes and returned HTTP 500.
+
+The tracked Compose configuration specifies `shm_size: 8gb`.
+This larger configuration was not applied to the older container
+during the final verification. No existing repositories or
+volumes were deleted.
+
+These results establish local synthetic semantic ingestion,
+validation, identifier consistency and restricted graph placement.
+
+They do not establish:
+
+- EEPA production deployment or real-data ingestion.
+- Database-level graph authorisation for non-admin users.
+- Production namespace governance or backwards compatibility
+  with previously persisted provisional-namespace graphs.
+- Complete real-world entity resolution.
+- Atomic concurrent version protection.
+- Final FDP metadata publication or restricted dataset access.
+- A fresh full-browser E2E run of the final tested commit.
+- General GDPR or FAIR compliance.
+
+Earlier browser, real local AI, researcher value review and
+FDP metadata discovery results remain recorded in their respective
+historical verification sections.
