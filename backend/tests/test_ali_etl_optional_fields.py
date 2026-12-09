@@ -13,7 +13,7 @@ from test_thinx_semantic_profile import (  # noqa: F401  (pytest fixtures)
     semantic_profile,
     valid_graph,
 )
-from thinx_semantic_profile import HDS, THINX
+from thinx_semantic_profile import HDS, SCHEMA, THINX
 
 
 FULL_ROW = {
@@ -182,6 +182,63 @@ def test_raw_values_go_to_the_restricted_graph(generated_input):
         THINX.communicationToolRaw,
     ):
         assert predicate in in_restricted
+
+
+def placement(graph):
+    ### Named graphs each subject ends up in after the split
+    from thinx_named_graph_pipeline import prepare_named_graphs
+
+    placed = {}
+    for s, _, _, c in prepare_named_graphs(graph, str(VERSION)).quads((None, None, None, None)):
+        placed.setdefault(s, set()).add(getattr(c, "identifier", c))
+    return placed
+
+
+def test_birth_place_and_nationality_go_to_the_restricted_graph(generated_input):
+    from thinx_named_graph_pipeline import load_classification
+
+    graph = generate(generated_input, [FULL_ROW])["graph"]
+    placed = placement(graph)
+    restricted = load_classification().restricted_graph(VERSION)
+
+    for category in (HDS.birthPlace, HDS.nationalityCountry):
+        assertion = next(graph.subjects(HDS.locationType, category))
+        assert placed[assertion] == {restricted}
+        place = URIRef(str(graph.value(assertion, HDS.standardisedLocation)))
+        assert placed[place] == {restricted}
+
+    for category in (HDS.incidentLocation, HDS.transitLocation):
+        assertion = next(graph.subjects(HDS.locationType, category))
+        assert placed[assertion] == {VERSION}
+
+
+def test_birth_place_and_nationality_not_readable_in_the_version_graph(generated_input):
+    from rdflib import Graph
+
+    from thinx_named_graph_pipeline import prepare_named_graphs
+
+    graph = generate(generated_input, [FULL_ROW])["graph"]
+    public = Graph()
+    for s, p, o, c in prepare_named_graphs(graph, str(VERSION)).quads((None, None, None, None)):
+        if getattr(c, "identifier", c) == VERSION:
+            public.add((s, p, o))
+
+    plain = public.serialize(format="nt")
+    assert "MockVillage" not in plain
+    assert "Mockland" not in plain
+    assert "MockTown" in plain
+
+
+def test_shared_place_node_stays_in_the_version_graph(generated_input):
+    row = dict(FULL_ROW, **{"Location.nationality": "MockTown"})
+    graph = generate(generated_input, [row])["graph"]
+    placed = placement(graph)
+    event = only_incident(graph)
+
+    place = graph.value(event, SCHEMA.location)
+    assert placed[place] == {VERSION}
+    nationality = next(graph.subjects(HDS.locationType, HDS.nationalityCountry))
+    assert VERSION not in placed[nationality]
 
 
 def test_level_without_incident_location_warns(generated_input):

@@ -37,7 +37,7 @@ graph per dataset version. Corrections are published as new versions, not overwr
     dcterms:publisher ex:publisher ;
     dcterms:creator [ a foaf:Agent ; foaf:name "[researcher who collected the data]" ] ;
     dcterms:accessRights "Restricted. Access only after approval by the data owner."@en ;
-    dcterms:license <https://to-fill.example/licence> ;  # licence still to agree with Mirjam
+    dcterms:license <https://to-fill.example/licence> ;  # licence: Joëlle is checking
     dcat:version "[version, e.g. 1]" ;
     dpv:hasPersonalData dpv:SensitivePersonalData ;
     dcat:distribution ex:distribution-sparql .
@@ -48,15 +48,15 @@ ex:distribution-sparql a dcat:Distribution ;
     dcterms:description """Linked data of this dataset in the Thinx repository on the EEPA AllegroGraph
 server. Reached over HTTPS with an account; restricted graphs are readable only for
 authorised researchers. Request an account from the contact below."""@en ;
-    dcat:accessURL <https://to-fill.example/eepa-agraph-repository> ;  # from Joëlle
+    dcat:accessURL <https://to-fill.example/eepa-agraph-repository> ;  # from Joëlle after her talk with Jan
     dcat:mediaType <https://www.iana.org/assignments/media-types/application/sparql-results+json> ;
     dcterms:format "N-Quads (upload) / SPARQL 1.1 (query)"@en ;
     dcterms:accessRights "Restricted"@en ;
     dcat:contactPoint [
         a vcard:Kind ;
-        vcard:fn "[contact name]" ;
-        vcard:hasEmail <mailto:to-fill@example.org>  # contact e-mail for data access
+        vcard:fn "Joëlle Stocker (EEPA)" ;
+        vcard:hasEmail <mailto:jstocker@eepa.be>  # interim data-access contact, agreed with Joëlle on 9 Dec
     ] .
 
 ex:publisher a foaf:Agent ;
-    foaf:name "[publisher, e.g. EEPA or Tilburg University]" .
+    foaf:name "EEPA" .
