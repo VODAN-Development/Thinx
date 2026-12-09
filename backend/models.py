@@ -3,13 +3,26 @@ Data Models for Connection Manager
 Common Data Model (CDM) definitions
 """
 
+import hashlib
+import hmac
 import json
+import os
+import secrets
 import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
-import hashlib
+from secret_store import encrypt_secret, decrypt_secret
+from werkzeug.security import (
+    generate_password_hash,
+    check_password_hash
+)
 
+# Password hashes (findings H4 and D-S2). New hashes use Werkzeug's PBKDF2-SHA256 with a
+# per-user salt ("pbkdf2:sha256:600000$..."). Two older formats are still accepted at login
+# and rewritten on the next successful login: bare SHA-256, and the "pbkdf2_sha256$..." format
+# written by the September hardening on main.
+LEGACY_PBKDF2_PREFIX = 'pbkdf2_sha256$'
 
 class User:
     """Represents a user account"""
@@ -54,12 +67,28 @@ class User:
     
     @staticmethod
     def hash_password(password: str) -> str:
-        """Hash a password using SHA256"""
-        return hashlib.sha256(password.encode()).hexdigest()
-    
+        """Hash a password with PBKDF2-SHA256 and a random salt (Werkzeug)."""
+        return generate_password_hash(password, method='pbkdf2:sha256:600000')
+
+    @staticmethod
+    def is_legacy_hash(password_hash: str) -> bool:
+        """True for hashes in an older format that should be rewritten at the next login."""
+        return bool(password_hash) and not password_hash.startswith(('pbkdf2:', 'scrypt:'))
+
     def verify_password(self, password: str) -> bool:
-        """Verify password matches hash"""
-        return self.password_hash == User.hash_password(password)
+        """Verify a password against any of the three hash formats, in constant time."""
+        stored = self.password_hash or ''
+        if stored.startswith(('pbkdf2:', 'scrypt:')):
+            return check_password_hash(stored, password)
+        if stored.startswith(LEGACY_PBKDF2_PREFIX):
+            try:
+                _, iterations, salt_hex, key_hex = stored.split('$')
+                derived = hashlib.pbkdf2_hmac('sha256', password.encode(),
+                                              bytes.fromhex(salt_hex), int(iterations))
+            except (ValueError, TypeError):
+                return False
+            return hmac.compare_digest(derived.hex(), key_hex)
+        return hmac.compare_digest(stored, hashlib.sha256(password.encode()).hexdigest())
 
 
 class Connection:
@@ -155,11 +184,25 @@ class UserManager:
         self._ensure_storage()
     
     def _ensure_storage(self):
-        """Create storage file if it doesn't exist"""
+        """Create the user store on first start.
+
+        There is no default admin/admin account any more (finding C2). If
+        INITIAL_ADMIN_USERNAME and INITIAL_ADMIN_PASSWORD (at least 12 characters) are
+        set, that administrator is created; otherwise the store starts empty and the
+        first account that registers becomes the administrator (see create_user).
+        """
         if not self.storage_path.exists():
-            # Create default admin user
-            admin = User('admin', User.hash_password('admin'), is_admin=True)
-            self.storage_path.write_text(json.dumps([admin.to_dict()], indent=2))
+            username = os.getenv('INITIAL_ADMIN_USERNAME')
+            password = os.getenv('INITIAL_ADMIN_PASSWORD')
+            users = []
+            if username and password and len(password) >= 12:
+                users = [User(username, User.hash_password(password), is_admin=True).to_dict()]
+            self.storage_path.write_text(json.dumps(users, indent=2))
+            os.chmod(self.storage_path, 0o600)
+
+    def has_users(self) -> bool:
+        """True once at least one account exists."""
+        return bool(self._load_users())
     
     def _load_users(self) -> List[Dict]:
         """Load users from storage"""
@@ -172,19 +215,23 @@ class UserManager:
     def _save_users(self, users: List[Dict]):
         """Save users to storage"""
         self.storage_path.write_text(json.dumps(users, indent=2))
-    
+        os.chmod(self.storage_path, 0o600)
+
     def authenticate(self, username: str, password: str) -> Optional[Dict]:
         """Authenticate user and return user dict if valid"""
         users = self._load_users()
         for user_data in users:
             user = User.from_dict(user_data)
             if user.username == username and user.verify_password(password):
+                # Rewrite older hash formats on login (finding H4).
+                if User.is_legacy_hash(user.password_hash):
+                    user_data['password_hash'] = User.hash_password(password)
                 # Update last login
                 user_data['last_login'] = datetime.utcnow().isoformat()
                 self._save_users(users)
-                # Return user data without password hash
-                user_dict = user.to_dict()
-                return user_dict
+                # The hash stays in the returned dict: app.login() needs it for the token
+                # fingerprint and removes it before anything is sent to the client.
+                return dict(user_data)
         return None
     
     def get_user(self, user_id: str) -> Optional[Dict]:
@@ -203,25 +250,35 @@ class UserManager:
     
     def create_user(self, username: str, password: str, is_admin: bool = False,
                    email: str = None, full_name: str = None) -> Dict:
-        """Create new user"""
+        """Create new user.
+
+        The very first account created on a fresh installation becomes the
+        administrator; this replaces the old built-in admin/admin account (C2).
+        """
         users = self._load_users()
-        
+
         # Check if username exists
         for user in users:
             if user['username'] == username:
                 raise ValueError(f"Username '{username}' already exists")
-        
-        new_user = User(username, User.hash_password(password), 
-                       is_admin=is_admin, email=email, full_name=full_name)
+
+        new_user = User(username, User.hash_password(password),
+                       is_admin=is_admin or not users, email=email, full_name=full_name)
         users.append(new_user.to_dict())
         self._save_users(users)
-        return new_user.to_dict()
+        created = new_user.to_dict()
+        created['password_hash'] = None
+        return created
     
     def update_user(self, user_id: str, updates: Dict) -> Optional[Dict]:
         """Update user details (admin only)"""
         users = self._load_users()
         for i, user in enumerate(users):
             if user['id'] == user_id:
+                # Prevent removal of the final administrator.
+                if user.get('is_admin') and updates.get('is_admin') is False:
+                    if sum(bool(u.get('is_admin')) for u in users) <= 1:
+                        raise ValueError('Cannot demote the last admin')
                 # Update allowed fields
                 if 'email' in updates:
                     user['email'] = updates['email']
@@ -229,6 +286,9 @@ class UserManager:
                     user['full_name'] = updates['full_name']
                 if 'is_admin' in updates:
                     user['is_admin'] = updates['is_admin']
+                if 'can_view_sensitive' in updates:
+                    # May see decrypted names and restricted values (D-S9).
+                    user['can_view_sensitive'] = bool(updates['can_view_sensitive'])
                 if 'password' in updates:
                     user['password_hash'] = User.hash_password(updates['password'])
                 
@@ -263,6 +323,16 @@ class ConnectionManager:
     def __init__(self, storage_path: Path):
         self.storage_path = storage_path
         self._ensure_storage()
+        self._encrypt_legacy_passwords()
+    
+    def _encrypt_legacy_passwords(self):
+        """Re-save once so that plaintext passwords from older versions get encrypted (D-S3)"""
+        try:
+            raw = json.loads(self.storage_path.read_text())
+        except Exception:
+            return
+        if any(conn.get('password') and not str(conn['password']).startswith('enc:v1:') for conn in raw):
+            self._save_connections(self._load_connections())
     
     def _ensure_storage(self):
         """Create storage file if it doesn't exist"""
@@ -270,16 +340,21 @@ class ConnectionManager:
             self.storage_path.write_text('[]')
     
     def _load_connections(self) -> List[Dict]:
-        """Load connections from storage"""
+        """Load connections from storage; passwords are decrypted in memory only (D-S3)"""
         try:
-            return json.loads(self.storage_path.read_text())
+            connections = json.loads(self.storage_path.read_text())
         except Exception as e:
             print(f"Error loading connections: {e}")
             return []
+        for conn in connections:
+            conn['password'] = decrypt_secret(conn.get('password', ''))
+        return connections
     
     def _save_connections(self, connections: List[Dict]):
-        """Save connections to storage"""
-        self.storage_path.write_text(json.dumps(connections, indent=2))
+        """Save connections to storage; passwords are written encrypted (D-S3)"""
+        stored = [{**conn, 'password': encrypt_secret(conn.get('password', ''))}
+                  for conn in connections]
+        self.storage_path.write_text(json.dumps(stored, indent=2))
     
     def get_all_connections(self, user_id: str = None) -> List[Dict]:
         """Get all connections, optionally filtered by user_id"""
@@ -314,8 +389,15 @@ class ConnectionManager:
         
         for i, conn in enumerate(connections):
             if conn['id'] == connection_id:
-                # Update fields
-                conn.update(data)
+                # Immutable ownership and identity; allow only explicitly editable fields.
+                allowed = {'name', 'description', 'host', 'port', 'repository',
+                           'username', 'password', 'fair_url', 'catalog_id',
+                           'catalog_title', 'catalog_publisher', 'catalog_contact',
+                           'catalog_license', 'catalog_themes', 'dataset_count'}
+                # Passwords are never sent back to the client (D-S3), so an edit form
+                # submits an empty password; keep the stored one in that case.
+                conn.update({k: v for k, v in data.items()
+                             if k in allowed and not (k == 'password' and not v)})
                 conn['updated_at'] = datetime.utcnow().isoformat()
                 connections[i] = conn
                 self._save_connections(connections)
@@ -510,7 +592,11 @@ CDM_SCHEMA = {
 
 
 def get_cdm_schema():
-    """Return the Common Data Model schema"""
+    """Return the active Common Data Model schema."""
+    import os
+    if os.getenv("DT2_USE_DRAFT_SCHEMA") == "1":
+        from dt2_schema_draft import DRAFT_CDM_SCHEMA
+        return DRAFT_CDM_SCHEMA
     return CDM_SCHEMA
 
 
