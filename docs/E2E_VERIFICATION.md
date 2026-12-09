@@ -491,3 +491,49 @@ equivalent to this combined candidate.
 No runtime ontology changes were necessary at this stage.
 The local candidate does not constitute an approved upstream release.
 Final repinning remains pending official upstream integration.
+
+## Optional ETL and consent-owner integration (9 December 2026)
+
+Implementation commits:
+- Ali ETL upstream branch: a3bebbcb04e5a87d78a473ce3a47ea9f640ba8ba.
+- ETL integration: 749b8ab.
+- Optional mapping API verification: 2871a22.
+- Consent-owner consistency: 98b5970.
+
+The ETL generator now supports 18 mapping targets, including
+10 additional optional targets.
+
+Verification:
+- Ali optional ETL tests: 9 passed.
+- Optional mapping API test: 1 passed.
+- All 10 new optional targets passed through the approved
+  mapping API and dataset-bound ETL input.
+- Consent-specific regression: 13 passed.
+- Full backend regression: 295 passed, 1 skipped,
+  145 warnings and 6 subtests passed.
+- Full backend execution time: 96.03 seconds.
+- Ontology loader: 11 passed.
+
+Consent validation policy confirmed by Emre:
+- Missing consent: Violation.
+- Missing data owner: Violation.
+- Missing purpose: Warning.
+- ODRL implementation remains out of scope.
+
+The local THINX metadata profile additionally requires the
+consent node to reference the same owner as the dataset version,
+using the existing thinx:dataOwner property.
+
+Missing, inconsistent or multiple consent-owner references
+block upload. This is a local THINX extension, not an approved
+upstream CDM requirement.
+
+Existing dataset versions were not modified.
+
+Pending:
+- Privacy review of birth place and nationality.
+- Live browser and AllegroGraph verification of optional fields.
+- Namespace alignment and official CDM repinning.
+
+These tests use synthetic data and do not establish production
+deployment readiness or legal validity of consent.
