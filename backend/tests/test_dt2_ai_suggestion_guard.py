@@ -8,6 +8,9 @@ from dt2_mandatory_mapping import (
     RESERVED_TARGETS,
 )
 from dt2_mapping_contract import schema_for_ai, suggest_optional_mapping
+from dt2_schema_draft import DRAFT_CDM_SCHEMA
+from test_dt2_mapping_api import workflow, backend
+from thinx_rdf_generator import SUPPORTED_TARGETS
 from utils import ai_mapper
 from utils.ai_mapper import SmartMapper
 
@@ -90,6 +93,33 @@ def test_offered_targets_never_reserved():
     suggest_optional_mapping(mapper, plan, "m")
 
     assert not offered(mapper.calls[0]["schema"]) & RESERVED_TARGETS
+
+
+def test_offered_targets_are_all_etl_supported():
+    plan = make_plan("case")
+    mapper = ScriptedMapper(
+        {"case": "TraffickingEvent.id"},
+        {"case": "TraffickingEvent.case_id"},
+    )
+
+    suggestions, _ = suggest_optional_mapping(mapper, plan, "m")
+
+    targets = offered(mapper.calls[0]["schema"])
+    assert targets <= SUPPORTED_TARGETS
+    assert "TraffickingEvent.id" not in targets
+    assert suggestions == {"case": "TraffickingEvent.case_id"}
+
+
+def test_every_field_has_a_real_description():
+    for entity, definition in DRAFT_CDM_SCHEMA.items():
+        for field in definition["fields"]:
+            assert not field["description"].startswith("Draft field"), f"{entity}.{field['name']}"
+
+
+def test_schema_endpoint_sends_reserved_targets(workflow):
+    response = workflow["client"].get("/api/schema", headers=workflow["headers"])
+
+    assert response.get_json()["reserved_targets"] == sorted(RESERVED_TARGETS)
 
 
 def test_case_and_spaces_in_target_tolerated():
@@ -183,6 +213,7 @@ def test_mapper_sends_schema_limited_to_offered_targets(monkeypatch):
     assert result["mapping"] == {"amount": "Ransom.amount"}
     assert set(column_rule["enum"]) == offered(schema) | {None}
     assert output_format["properties"]["mapping"]["required"] == ["amount"]
+    assert sent[0]["options"]["temperature"] == 0
     assert "Victim" not in sent[0]["prompt"]
     assert "AT MOST ONE" in sent[0]["prompt"]
 
