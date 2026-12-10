@@ -186,7 +186,18 @@ class SmartMapper:
                     'type': field.get('type'),
                     'description': field.get('description', '')
                 })
-        
+
+        # Ali begin: One-shot example from offered fields: the example may name only a target that exists in this schema
+        offered = [f['field'] for f in flat_fields]
+        example_field = next((f for f in offered if not f.endswith('.id')), offered[0] if offered else None)
+        example_column = (example_field or 'source_field').lower().replace('.', '_')
+        example_input = json.dumps([example_column, "unknown_field"])
+        example_output = json.dumps({
+            "mapping": {example_column: example_field, "unknown_field": None},
+            "transformations": {example_column: "clean_text"}
+        })
+        # Ali end: One-shot example from offered fields
+
         return f"""You are a data mapping assistant. Your task is to create a simple JSON mapping between source columns and target schema fields.
 
 CRITICAL RULES:
@@ -196,6 +207,8 @@ CRITICAL RULES:
 - DO NOT wrap the JSON in markdown code blocks
 - The "mapping" object must have EXACTLY these source columns as keys: {json.dumps(source_columns)}
 - Map each source column to a target field in "EntityType.fieldName" format, or null if no match exists
+- Use ONLY the target fields listed under "Target CDM Fields", spelled exactly as listed
+- Each target field may be used for AT MOST ONE source column. If several columns fit the same field, give it to the best fit and map the others to another listed field or null
 
 Source Columns: {json.dumps(source_columns)}
 
@@ -211,9 +224,9 @@ Available Transformations:
 - "to_categorical": Convert age numbers to categories (Child/Adult/Senior)
 
 ONE-SHOT EXAMPLE:
-Input columns: ["user_age", "curr_loc", "unknown_field"]
+Input columns: {example_input}
 Output:
-{{"mapping": {{"user_age": "Victim.age", "curr_loc": "Location.name", "unknown_field": null}}, "transformations": {{"user_age": "to_numerical", "curr_loc": "normalize_case"}}}}
+{example_output}
 
 Now map these source columns: {json.dumps(source_columns)}
 Return ONLY the JSON object, nothing else:"""
