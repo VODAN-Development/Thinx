@@ -103,6 +103,9 @@ def _name_fit(column, target):
 
 # Ask the AI in rounds; each target goes to one column at most and a bad answer is asked again or left unmapped
 def suggest_optional_mapping(mapper, plan, model, rounds=3):
+    ### Targets the ETL cannot ingest yet are never offered
+    from thinx_rdf_generator import SUPPORTED_TARGETS
+
     taken = set(plan["fixed_mapping"].values())
     free = [
         target for target in (
@@ -110,7 +113,7 @@ def suggest_optional_mapping(mapper, plan, model, rounds=3):
             for entity, definition in schema_for_ai().items()
             for field in definition["fields"]
         )
-        if target not in taken
+        if target not in taken and target in SUPPORTED_TARGETS
     ]
     pending = list(plan["remaining_columns"])
     suggestions = {}
