@@ -134,17 +134,13 @@ class SmartMapper:
         prompt = self._build_prompt(source_columns, target_schema)
         
         try:
-            response = requests.post(
-                f"{self.host}/api/generate",
-                json={
-                    "model": model,
-                    "prompt": prompt,
-                    "stream": False,
-                    "format": "json"
-                },
-                timeout=None  # No timeout - let it run as long as needed
-            )
-            
+            # Ali begin: Constrained decoding: Ollama's JSON schema format limits each value to an offered target or null
+            response = self._generate(model, prompt, self._output_schema(source_columns, target_schema))
+            if response.status_code != 200:
+                ### Servers older than Ollama 0.5 accept only the plain JSON mode
+                response = self._generate(model, prompt, "json")
+            # Ali end: Constrained decoding
+
             if response.status_code == 200:
                 result = response.json()
                 parsed = self._parse_response(result['response'], source_columns)
@@ -154,6 +150,47 @@ class SmartMapper:
                 
         except Exception as e:
             return {"error": str(e)}
+
+    # Ali begin: Generate request: one non-streaming Ollama call with the given output format
+    # Send one generation request; no timeout, since large models may take minutes
+    def _generate(self, model, prompt, output_format):
+        return requests.post(
+            f"{self.host}/api/generate",
+            json={
+                "model": model,
+                "prompt": prompt,
+                "stream": False,
+                "format": output_format
+            },
+            timeout=None
+        )
+    # Ali end: Generate request
+
+    # Ali begin: Output schema: every source column is required and its value is an offered target or null
+    # JSON schema for Ollama's structured output, so the decoder cannot emit an unlisted target
+    def _output_schema(self, source_columns, target_schema):
+        targets = [
+            f"{entity_type}.{field['name']}"
+            for entity_type, entity_data in target_schema.items()
+            for field in entity_data.get('fields', [])
+        ]
+        return {
+            "type": "object",
+            "properties": {
+                "mapping": {
+                    "type": "object",
+                    "properties": {
+                        column: {"enum": [*targets, None]}
+                        for column in source_columns
+                    },
+                    "required": list(source_columns),
+                    "additionalProperties": False
+                },
+                "transformations": {"type": "object"}
+            },
+            "required": ["mapping"]
+        }
+    # Ali end: Output schema
 
     def _build_prompt(self, source_columns, target_schema):
         """
