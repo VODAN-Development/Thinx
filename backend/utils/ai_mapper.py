@@ -160,7 +160,9 @@ class SmartMapper:
                 "model": model,
                 "prompt": prompt,
                 "stream": False,
-                "format": output_format
+                "format": output_format,
+                ### Greedy decoding: the same columns get the same suggestion, which keeps the audit trail reproducible
+                "options": {"temperature": 0}
             },
             timeout=None
         )
