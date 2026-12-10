@@ -44,12 +44,6 @@ apiClient.interceptors.response.use(
   error => {
     // The session expired or was never established: send the user back to the
     // login screen instead of showing an empty page full of failed requests.
-    if (error.response && error.response.status === 401) {
-      localStorage.removeItem('user')
-      if (!window.location.hash.includes('/login') && !window.location.pathname.includes('/login')) {
-        window.location.assign('/login')
-      }
-    }
     // Only log errors in development mode
     if (import.meta.env.MODE === 'development') {
       if (error.response) {
@@ -62,11 +56,13 @@ apiClient.interceptors.response.use(
     }
     // A 401 from a protected endpoint means the current session is not valid.
     // A 401 on /login is just a failed login attempt.
-    if (error.response?.status === 401 && authState.accessToken &&
-        !['/login', '/register'].includes(error.config?.url)) {
-      clearSession()
+    if (error.response?.status === 401 &&
+      !['/login', '/register'].includes(error.config?.url)) {
+    clearSession()
+    if (window.location.pathname !== '/login') {
       window.location.replace('/login')
     }
+}
     return Promise.reject(error)
   }
 )

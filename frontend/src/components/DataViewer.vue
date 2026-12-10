@@ -14,8 +14,10 @@
         ({{ activeConnection.host }}:{{ activeConnection.port }}/{{ activeConnection.repository }})
       </div>
 
-      <div v-else class="alert error">
-        No active connection. Please select a connection first.
+      <div v-else-if="connectionLoading" class="loading">Loading active connection...</div>
+      <div v-else class="alert error" role="alert">
+        {{ connectionError || "No active connection. Please select a connection first." }}
+        <button class="btn btn-secondary" @click="loadActiveConnection">Retry</button>
       </div>
 
       <!-- Statistics -->
@@ -51,7 +53,7 @@
       </div>
 
       <!-- Data Controls -->
-      <div class="data-controls">
+      <div v-if="activeConnection" class="data-controls">
         <button class="btn btn-primary" @click="offset = 0; loadData(); loadStatistics()" :disabled="loading">
           <i :class="['fas', loading ? 'fa-spinner fa-spin' : 'fa-sync-alt']"></i>
           {{ loading ? 'Loading...' : 'Refresh Data' }}
@@ -70,14 +72,14 @@
       </div>
 
       <!-- Data Table -->
-      <div v-if="loading" class="loading">
+      <div v-if="activeConnection && loading" class="loading">
         <div class="spinner"></div>
         <p>Loading data...</p>
       </div>
 
-      <div v-else-if="dataError" class="alert error" role="alert">{{ dataError }}</div>
+      <div v-else-if="activeConnection && dataError" class="alert error" role="alert">{{ dataError }}</div>
 
-      <div v-else-if="data.length > 0" class="table-container">
+      <div v-else-if="activeConnection && data.length > 0" class="table-container">
         <table class="data-table">
           <thead>
             <tr>
@@ -119,7 +121,7 @@
         </div>
       </div>
 
-      <div v-else class="empty-state">
+      <div v-else-if="activeConnection" class="empty-state">
         <i class="fas fa-database"></i>
         <p>{{ offset > 0 ? "No more trafficking events found." : "No trafficking events returned by the data endpoint." }}</p>
         <button v-if="offset > 0" class="btn btn-secondary" @click="previousPage">Previous</button>
@@ -147,6 +149,8 @@ export default {
   data() {
     return {
       activeConnection: null,
+      connectionLoading: true,
+      connectionError: null,
       data: [],
       statistics: null,
       loading: false,
@@ -162,19 +166,28 @@ export default {
 
   methods: {
     async loadActiveConnection() {
+      this.connectionLoading = true
+      this.connectionError = null
+      this.activeConnection = null
+      this.data = []
+      this.statistics = null
+      this.offset = 0
       try {
         const response = await api.getActiveConnection()
-        if (response.success) {
+        if (response.success && response.connection) {
           this.activeConnection = response.connection
           this.loadData()
           this.loadStatistics()
         } else {
-          // No active connection
-          this.$router.push('/')
+          this.connectionError = 'No active connection. Please select a connection first.'
         }
       } catch (error) {
+        this.connectionError = error.response?.status === 404
+          ? 'No active connection. Please select a connection first.'
+          : 'Unable to load the active connection. Please retry.'
         console.error('Failed to load active connection:', error)
-        this.$router.push('/')
+      } finally {
+        this.connectionLoading = false
       }
     },
 
