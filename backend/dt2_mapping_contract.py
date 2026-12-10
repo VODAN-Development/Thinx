@@ -1,6 +1,10 @@
 """D-T2: backend contract for researcher-first mapping."""
 
 import os
+# Ali begin: Suggestion helpers imports: name tokenizing and similarity for the one-to-one tie-break
+import re
+from difflib import SequenceMatcher
+# Ali end: Suggestion helpers imports
 
 from dt2_schema_draft import DRAFT_CDM_SCHEMA
 from dt2_mandatory_mapping import (
@@ -58,6 +62,121 @@ def schema_for_ai():
             }
 
     return result
+
+
+# Ali begin: One-to-one AI suggestion: pairs the remaining source columns with still unused optional targets
+# Schema for the AI cut down to the given targets
+def _schema_with(targets):
+    result = {}
+
+    for entity, definition in schema_for_ai().items():
+        fields = [
+            field for field in definition["fields"]
+            if f"{entity}.{field['name']}" in targets
+        ]
+
+        if fields:
+            result[entity] = {**definition, "fields": fields}
+
+    return result
+
+
+# Offered target that an AI answer names, ignoring case and outer spaces
+def _match_target(value, offered):
+    if not isinstance(value, str):
+        return None
+
+    wanted = value.strip().lower()
+    return next((t for t in offered if t.lower() == wanted), None)
+
+
+# Lower-case words of a column or target name, CamelCase and separators split
+def _words(name):
+    name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name)
+    return " ".join(re.findall(r"[a-z0-9]+", name.lower()))
+
+
+# Name similarity in [0, 1] that decides which column keeps a contested target
+def _name_fit(column, target):
+    return SequenceMatcher(None, _words(column), _words(target)).ratio()
+
+
+# Ask the AI in rounds; each target goes to one column at most and a bad answer is asked again or left unmapped
+def suggest_optional_mapping(mapper, plan, model, rounds=3):
+    taken = set(plan["fixed_mapping"].values())
+    free = [
+        target for target in (
+            f"{entity}.{field['name']}"
+            for entity, definition in schema_for_ai().items()
+            for field in definition["fields"]
+        )
+        if target not in taken
+    ]
+    pending = list(plan["remaining_columns"])
+    suggestions = {}
+    notes = []
+
+    for _ in range(rounds):
+        if not pending or not free:
+            break
+
+        result = mapper.suggest_mapping(
+            pending, _schema_with(free), model=model
+        )
+        answer = result.get("mapping") if isinstance(result, dict) else None
+
+        if not isinstance(answer, dict):
+            ### An unusable reply is asked again for the same columns
+            continue
+
+        claims = {}
+        retry = set()
+
+        for column in pending:
+            if column not in answer:
+                retry.add(column)
+                continue
+
+            if answer[column] is None:
+                ### A null answer is the AI's decision that nothing fits
+                suggestions[column] = None
+                continue
+
+            target = _match_target(answer[column], free)
+
+            if target is None:
+                ### Unknown, reserved or already used target
+                retry.add(column)
+                continue
+
+            claims.setdefault(target, []).append(column)
+
+        for target, columns in claims.items():
+            ### max keeps the earliest column on equal similarity
+            winner = max(columns, key=lambda c: _name_fit(c, target))
+            suggestions[winner] = target
+            free.remove(target)
+
+            if len(columns) > 1:
+                retry.update(c for c in columns if c != winner)
+                notes.append(
+                    f"AI suggested {target} for {', '.join(columns)}; "
+                    f"kept for {winner}, the others were asked again."
+                )
+
+        pending = [c for c in plan["remaining_columns"] if c in retry]
+
+    for column in pending:
+        suggestions[column] = None
+
+    if pending:
+        notes.append(
+            "No unique unused target was found for "
+            f"{', '.join(pending)}; left unmapped for review."
+        )
+
+    return suggestions, notes
+# Ali end: One-to-one AI suggestion
 
 
 def validate_reviewed_mapping(data):
