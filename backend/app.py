@@ -1109,11 +1109,17 @@ def get_schema():
     """Get the CDM schema"""
     try:
         from dt2_schema_draft import DRAFT_CDM_SCHEMA
+        # Ali begin: Reserved targets import: the mandatory-concept targets the review screen must not offer
+        from dt2_mandatory_mapping import RESERVED_TARGETS
+        # Ali end: Reserved targets import
         schema = DRAFT_CDM_SCHEMA
-        
+
         return jsonify({
             'success': True,
-            'schema': schema
+            'schema': schema,
+            # Ali begin: Reserved targets: one source of truth for the frontend's optional target filter
+            'reserved_targets': sorted(RESERVED_TARGETS)
+            # Ali end: Reserved targets
         }), 200
     except Exception as e:
         return jsonify({
