@@ -1,0 +1,62 @@
+# Draft content for the Thinx sandbox entry on the EEPA FAIR Data Point (fairdp.eepa.be)
+# Values in [brackets] are still open; move the text into Mustafa's JSON template once it arrives
+@prefix dcat:    <http://www.w3.org/ns/dcat#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix vcard:   <http://www.w3.org/2006/vcard/ns#> .
+@prefix foaf:    <http://xmlns.com/foaf/0.1/> .
+@prefix dpv:     <https://w3id.org/dpv#> .
+@prefix ex:      <https://fairdp.eepa.be/to-fill/> .
+
+# Catalog: the sandbox tile
+ex:catalog-thinx-fieldlab-2026 a dcat:Catalog ;
+    dcterms:title "Thinx FieldLab 2026"@en ;
+    dcterms:description """Sandbox catalog of the Thinx FieldLab (DSIP, Leiden University, 2026).
+Thinx turns spreadsheets of interviews with human trafficking survivors into linked data
+that follows the HDS Common Data Model, so that incidents, locations and traffickers can be
+queried across the datasets of different researchers. This catalog is a test entry
+for the final demo and is not a production release."""@en ;
+    dcterms:publisher ex:publisher ;
+    dcterms:language <http://id.loc.gov/vocabulary/iso639-1/en> ;
+    dcat:themeTaxonomy <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl> ;
+    dcat:dataset ex:dataset-thinx-interviews .
+
+# Dataset: one per researcher's data collection; versions are separate releases
+ex:dataset-thinx-interviews a dcat:Dataset ;
+    dcterms:title "Thinx interview incidents [researcher or collection name]"@en ;
+    dcterms:description """Incidents reported in interviews with human trafficking survivors and witnesses,
+mapped to the HDS Common Data Model. Every incident has a date (with its precision), an
+incident location and the trafficker involved, linked to an interviewee number. Trafficker
+names and aliases are encrypted and carry a keyed identifier, so the same trafficker can be
+found across datasets without the name being visible. Fields that hold sensitive personal
+data are marked with the Data Privacy Vocabulary and kept in a separate restricted named
+graph per dataset version. Corrections are published as new versions, not overwrites."""@en ;
+    dcat:keyword "human trafficking"@en , "migration"@en , "survivor interviews"@en ,
+                 "HDS CDM"@en , "linked data"@en , "FAIR"@en ;
+    dcat:theme <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#humanTrafficking> ;
+    dcterms:conformsTo <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl> ;
+    dcterms:publisher ex:publisher ;
+    dcterms:creator [ a foaf:Agent ; foaf:name "[researcher who collected the data]" ] ;
+    dcterms:accessRights "Restricted. Access only after approval by the data owner."@en ;
+    dcterms:license <https://to-fill.example/licence> ;  # licence: Joëlle is checking
+    dcat:version "[version, e.g. 1]" ;
+    dpv:hasPersonalData dpv:SensitivePersonalData ;
+    dcat:distribution ex:distribution-sparql .
+
+# Distribution: the EEPA AllegroGraph repository; the access contact sits here, as Mirjam asked
+ex:distribution-sparql a dcat:Distribution ;
+    dcterms:title "Thinx repository on the EEPA AllegroGraph (SPARQL)"@en ;
+    dcterms:description """Linked data of this dataset in the Thinx repository on the EEPA AllegroGraph
+server. Reached over HTTPS with an account; restricted graphs are readable only for
+authorised researchers. Request an account from the contact below."""@en ;
+    dcat:accessURL <https://to-fill.example/eepa-agraph-repository> ;  # from Joëlle after her talk with Jan
+    dcat:mediaType <https://www.iana.org/assignments/media-types/application/sparql-results+json> ;
+    dcterms:format "N-Quads (upload) / SPARQL 1.1 (query)"@en ;
+    dcterms:accessRights "Restricted"@en ;
+    dcat:contactPoint [
+        a vcard:Kind ;
+        vcard:fn "Joëlle Stocker (EEPA)" ;
+        vcard:hasEmail <mailto:jstocker@eepa.be>  # interim data-access contact, agreed with Joëlle on 9 Dec
+    ] .
+
+ex:publisher a foaf:Agent ;
+    foaf:name "EEPA" .

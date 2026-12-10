@@ -1,0 +1,13 @@
+{
+    "source_repository":  "https://github.com/VODAN-Development/HDS-Centralized-Common-Data-Model",
+    "source_commit":  "70ec36ad9d66747aaa0edfde702813f1be4363c4",
+    "source_version":  "HDS CDM - merged Thinx extension",
+    "hash_algorithm":  "SHA256",
+    "files":  {
+                  "hds-cdm.ttl":  "3431656aee446da15ddfacb10172df3b865681b364cbb0298de84b0126bcd73a",
+                  "hds-cdm-shapes.ttl":  "43be3e7b8a255f01929b8a4a186181382cf1ae43bf74ae426804b7976a4c9c34",
+                  "LICENSE":  "5c9976db927040183041a3b3c24aee2a521397b338430fe7eb034111559c8329"
+              },
+    "source_branch":  "main",
+    "release_status":  "merged_upstream"
+}

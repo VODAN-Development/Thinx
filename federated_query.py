@@ -4,6 +4,7 @@ Federated Query Script for AllegroGraph
 Queries multiple repositories and combines results using the AllegroGraph REST API
 """
 
+import os
 import requests
 from requests.auth import HTTPBasicAuth
 import pandas as pd
@@ -11,15 +12,21 @@ from typing import List, Dict
 import json
 
 # Configuration
-AGRAPH_HOST = "localhost"
+AGRAPH_HOST = os.getenv("AGRAPH_HOST", "localhost")
 AGRAPH_PORT = 10035
 
-# Repositories to query with their credentials
-# Note: Using admin credentials for now
+# Repositories to query. Credentials come from the environment (D-S2):
+# AGRAPH_USER / AGRAPH_PASSWORD, or AGRAPH_SUPER_USER / AGRAPH_SUPER_PASSWORD from .env
+_AGRAPH_USER = os.getenv("AGRAPH_USER") or os.getenv("AGRAPH_SUPER_USER", "admin")
+_AGRAPH_PASSWORD = os.getenv("AGRAPH_PASSWORD") or os.getenv("AGRAPH_SUPER_PASSWORD")
+if not _AGRAPH_PASSWORD:
+    raise SystemExit("Set AGRAPH_PASSWORD (or AGRAPH_SUPER_PASSWORD) in your environment")
+
+# Optional AGRAPH_REPOSITORIES: comma-separated list of repository names.
 REPOSITORIES = [
-    {"name": "danieltesfa", "username": "admin", "password": "admin123"},
-    {"name": "kaismits", "username": "admin", "password": "admin123"},
-    {"name": "morganewirtz", "username": "admin", "password": "admin123"}
+    {"name": name.strip(), "username": _AGRAPH_USER, "password": _AGRAPH_PASSWORD}
+    for name in os.getenv("AGRAPH_REPOSITORIES", "danieltesfa,kaismits,morganewirtz").split(",")
+    if name.strip()
 ]
 
 # Base URL

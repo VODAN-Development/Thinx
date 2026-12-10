@@ -14,6 +14,12 @@ final.json
 # AllegroGraph data
 agraph_data/
 
+# Uploaded and generated data (finding M4): the pipeline writes into the project
+# directory, so anything it produces must stay out of version control.
+uploads/
+*.orig
+data.xlsx
+
 # Environment variables
 .env
 
@@ -52,3 +58,15 @@ wheels/
 # OS
 .DS_Store
 Thumbs.db
+
+
+data_sphere_repo/
+*[Cc][Oo][Dd][Ii][Nn][Gg]*[Ll][Aa][Bb][Ee][Ll][Ll][Ii][Nn][Gg]*.[Xx][Ll][Ss][Xx]
+# Local user accounts (password hashes) - never commit
+backend/data/users.json
+
+# Real interview data (D-S9) - never commit
+real_data/
+dt2_runs/
+dt2_dataset_A.json
+frontend/node_modules/

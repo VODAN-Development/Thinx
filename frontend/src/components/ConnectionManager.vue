@@ -97,8 +97,7 @@ export default {
     async loadConnections() {
       this.loading = true
       try {
-        const userId = this.user?.id
-        const response = await api.getConnections(userId)
+        const response = await api.getConnections()
         if (response.success) {
           this.connections = response.connections
         }
@@ -121,19 +120,13 @@ export default {
 
     async handleSaveConnection(connectionData) {
       try {
-        // Add user_id to connection data
-        const dataWithUser = {
-          ...connectionData,
-          user_id: this.user?.id
-        }
-        
         let response
         if (this.editingConnection) {
           // Update existing
-          response = await api.updateConnection(this.editingConnection.id, dataWithUser)
+          response = await api.updateConnection(this.editingConnection.id, connectionData)
         } else {
           // Create new
-          response = await api.createConnection(dataWithUser)
+          response = await api.createConnection(connectionData)
         }
 
         if (response.success) {
@@ -156,9 +149,13 @@ export default {
         if (response.success) {
           this.showAlert(`Activated connection: ${connection.name}`, 'success')
           this.loadConnections()
+          return true
         }
+        this.showAlert(response.error || 'Failed to activate connection', 'error')
+        return false
       } catch (error) {
         this.showAlert('Failed to activate connection: ' + error.message, 'error')
+        return false
       }
     },
 
@@ -212,11 +209,10 @@ export default {
       )
     },
 
-    viewData(connection) {
-      // Activate and navigate to data viewer
-      this.handleActivate(connection).then(() => {
-        this.$router.push('/data')
-      })
+    async viewData(connection) {
+      if (await this.handleActivate(connection)) {
+        await this.$router.push('/data')
+      }
     },
 
     showAlert(message, type = 'success') {

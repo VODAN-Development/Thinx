@@ -12,10 +12,14 @@ export default defineConfig({
       usePolling: true,
       interval: 1000
     },
+    // Without Docker (npm run dev), /api is forwarded to a locally running backend
+    proxy: {
+      '/api': process.env.VITE_DEV_API_PROXY || 'http://localhost:5000'
+    },
     hmr: {
-      // Use websocket port for HMR
-      clientPort: 80,
-      // Timeout for HMR connection
+      // Follow the port the page was opened on; hardcoding 80 broke hot reload
+      // because the service is published on 8080 (finding L5).
+      clientPort: Number(process.env.VITE_HMR_CLIENT_PORT) || undefined,
       timeout: 30000
     }
   },

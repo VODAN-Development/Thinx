@@ -144,83 +144,78 @@ class AllegroGraphClient:
         return results
     
     def get_statistics(self) -> dict:
-        """Get repository statistics"""
-        stats = {
-            'total_triples': 0,
-            'total_victims': 0,
-            'total_incidents': 0,
-            'total_locations': 0
-        }
-        
+        """Count entities using the current THINX semantic model."""
+
+        prefixes = """
+        PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#>
+        PREFIX schema: <http://schema.org/>
+        PREFIX dcterms: <http://purl.org/dc/terms/>
+        """
+
+        def count(variable, pattern):
+            query = prefixes + (
+                "SELECT (COUNT(DISTINCT ?" + variable + ") AS ?count) "
+                "WHERE { GRAPH ?version { "
+                "?version a hds:DatasetVersion . "
+                "?incident a hds:Incident ; "
+                "dcterms:isPartOf ?version . "
+                + pattern +
+                " } }"
+            )
+
+            result = self.execute_query(query, close_after=False)
+
+            if len(result) != 1 or result[0].get("count") is None:
+                raise RuntimeError("Invalid statistics query result.")
+
+            value = str(result[0]["count"])
+            return int(value.split("^^")[0].strip('"'))
+
         try:
-            if not self.connection:
-                if not self.connect():
-                    raise Exception("Failed to connect to AllegroGraph")
-            
-            # Get total triples
-            stats['total_triples'] = self.connection.size()
-            print(f"[Statistics] Repository has {stats['total_triples']} total triples")
-            
-            # Count victims - use rdf:type explicitly and check both forms
-            victim_query = """
-            PREFIX hds: <http://example.org/hds#>
-            PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-            SELECT (COUNT(DISTINCT ?victim) as ?count)
-            WHERE {
-                ?victim rdf:type hds:Victim .
+            if not self.connection and not self.connect():
+                raise RuntimeError("AllegroGraph connection failed.")
+
+            return {
+                "total_triples": self.connection.size(),
+
+                "total_incidents": count(
+                    "incident", ""
+                ),
+
+                "total_locations": count(
+                    "place",
+                    """
+                    ?incident schema:location ?place ;
+                        hds:hasLocation ?assertion .
+                    ?place a dcterms:Location .
+                    ?assertion a hds:LocationAssertion ;
+                        hds:locationType hds:incidentLocation ;
+                        hds:standardisedLocation ?standardised .
+                    FILTER (STR(?place) = STR(?standardised))
+                    """
+                ),
+
+                "total_victims": count(
+                    "victim",
+                    """
+                    ?incident hds:involves ?victim .
+                    ?victim a hds:Person ;
+                        hds:actorType "victim" .
+                    """
+                ),
+
+                "total_interviewees": count(
+                    "interviewee",
+                    """
+                    ?incident hds:interviewee ?interviewee .
+                    ?interviewee a hds:Interviewee .
+                    """
+                ),
             }
-            """
-            result = self.execute_query(victim_query, close_after=False)
-            if result and len(result) > 0:
-                count_val = result[0].get('count', '0')
-                # Strip RDF type annotations like "100"^^<http://www.w3.org/2001/XMLSchema#integer>
-                count_str = str(count_val).split('^^')[0].strip('"')
-                stats['total_victims'] = int(count_str) if count_str and count_str != '0' else 0
-                print(f"[Statistics] Found {stats['total_victims']} victims (raw: {count_val})")
-            
-            # Count crimes - check if Incident entities exist
-            crime_query = """
-            PREFIX hds: <http://example.org/hds#>
-            PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-            SELECT (COUNT(DISTINCT ?incident) as ?count)
-            WHERE {
-                ?incident rdf:type hds:Incident .
-            }
-            """
-            result = self.execute_query(crime_query, close_after=False)
-            if result and len(result) > 0:
-                count_val = result[0].get('count', '0')
-                # Strip RDF type annotations
-                count_str = str(count_val).split('^^')[0].strip('"')
-                stats['total_incidents'] = int(count_str) if count_str and count_str != '0' else 0
-                print(f"[Statistics] Found {stats['total_incidents']} incidents (raw: {count_val})")
-            
-            # Count borders - check if Location entities exist
-            border_query = """
-            PREFIX hds: <http://example.org/hds#>
-            PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-            SELECT (COUNT(DISTINCT ?location) as ?count)
-            WHERE {
-                ?location rdf:type hds:Location .
-            }
-            """
-            result = self.execute_query(border_query, close_after=False)
-            if result and len(result) > 0:
-                count_val = result[0].get('count', '0')
-                # Strip RDF type annotations
-                count_str = str(count_val).split('^^')[0].strip('"')
-                stats['total_locations'] = int(count_str) if count_str and count_str != '0' else 0
-                print(f"[Statistics] Found {stats['total_locations']} locations (raw: {count_val})")
-            
-        except Exception as e:
-            print(f"Failed to get statistics: {e}")
-            traceback.print_exc()
+
         finally:
-            if self.connection:
-                self.close()
-        
-        return stats
-    
+            self.close()
+
     def close(self):
         """Close connection"""
         if self.connection:

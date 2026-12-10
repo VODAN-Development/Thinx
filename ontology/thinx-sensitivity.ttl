@@ -1,0 +1,221 @@
+# Thinx: sensitivity of the data fields, described with DPV 2.3 (https://w3id.org/dpv).
+#
+# Two levels of marking, as asked in DSIP lecture 14 (3 Dec 2026):
+#   1. Schema level (this file): every Thinx property that carries personal data gets a
+#      DPV personal-data category and a Thinx sensitivity level.
+#   2. Instance level (quads): the ETL writes the triples of highly sensitive properties into a
+#      separate named graph per dataset version, and that graph is described with DPV
+#      (see backend/sensitivity.py and docs/DATA_SENSITIVITY.md).
+#
+# Only DPV 2.3 terms that exist in the published vocabulary are used. thinx: terms are Thinx
+# extensions and can be replaced once the HDS CDM has its own sensitivity terms (proposed by Rens).
+
+@prefix thinx:   <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#> .
+@prefix hds:     <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#> .
+@prefix dpv:     <https://w3id.org/dpv#> .
+@prefix pd:      <https://w3id.org/dpv/pd#> .
+@prefix foaf:    <http://xmlns.com/foaf/0.1/> .
+@prefix schema:  <http://schema.org/> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+# ---------------------------------------------------------------------------
+# Annotation properties
+# ---------------------------------------------------------------------------
+
+thinx:personalDataCategory a owl:AnnotationProperty ;
+    rdfs:label "personal data category"@en ;
+    rdfs:comment "The DPV personal-data category (a subclass of dpv:PersonalData) of the values of this property."@en .
+
+thinx:sensitivityLevel a owl:AnnotationProperty ;
+    rdfs:label "sensitivity level"@en ;
+    rdfs:comment "The Thinx sensitivity level of the values of this property, or of all triples in a named graph."@en ;
+    rdfs:range thinx:SensitivityLevel .
+
+thinx:protection a owl:AnnotationProperty ;
+    rdfs:label "protection"@en ;
+    rdfs:comment "The DPV technical measure Thinx applies to the values of this property."@en .
+
+thinx:rawTwinOf a owl:AnnotationProperty ;
+    rdfs:label "raw twin of"@en ;
+    rdfs:comment "The raw twin keeps an unreadable cell of the class. It has the same sensitivity as the class."@en .
+
+# ---------------------------------------------------------------------------
+# Sensitivity levels (controlled vocabulary)
+# ---------------------------------------------------------------------------
+
+thinx:SensitivityLevel a rdfs:Class ;
+    rdfs:label "sensitivity level"@en .
+
+thinx:sensitivityLevels a skos:ConceptScheme ;
+    skos:prefLabel "Thinx sensitivity levels"@en ;
+    skos:hasTopConcept thinx:NotPersonal, thinx:Personal, thinx:HighlySensitive .
+
+thinx:NotPersonal a skos:Concept, thinx:SensitivityLevel ;
+    skos:inScheme thinx:sensitivityLevels ;
+    skos:notation "0" ;
+    skos:prefLabel "not personal"@en ;
+    skos:definition "Cannot be linked to a person on its own, e.g. a country or a ransom amount."@en .
+
+thinx:Personal a skos:Concept, thinx:SensitivityLevel ;
+    skos:inScheme thinx:sensitivityLevels ;
+    skos:notation "1" ;
+    skos:prefLabel "personal"@en ;
+    skos:definition "Personal data, or a quasi-identifier that can identify a person in combination with other fields (age, gender, nationality, interview date). Readable for every signed-in user of the dataset."@en ;
+    skos:closeMatch dpv:PersonalData .
+
+thinx:HighlySensitive a skos:Concept, thinx:SensitivityLevel ;
+    skos:inScheme thinx:sensitivityLevels ;
+    skos:notation "2" ;
+    skos:prefLabel "highly sensitive"@en ;
+    skos:definition "Identifies a person directly, or is special-category data about victims. Encrypted or restricted; only users with the sensitive-data right see the values."@en ;
+    skos:closeMatch dpv:SensitivePersonalData, dpv:SpecialCategoryPersonalData .
+
+# ---------------------------------------------------------------------------
+# Who the data is about
+# ---------------------------------------------------------------------------
+
+thinx:interviewData a dpv:Process ;
+    rdfs:label "Coded interview data on human trafficking"@en ;
+    dpv:hasDataSubject dpv:VulnerableDataSubject, dpv:Child ;
+    dpv:hasPersonalData pd:Name, pd:Identifying, pd:Location, pd:Gender, pd:Age,
+        pd:Nationality, pd:BirthPlace, pd:Sexual, pd:Criminal, pd:Vulnerability ;
+    dpv:hasTechnicalMeasure dpv:Encryption, dpv:EncryptionAtRest, dpv:EncryptionInTransfer,
+        dpv:Pseudonymisation, dpv:AccessControlMethod ;
+    rdfs:comment "Interviewees are survivors of trafficking and include minors (dpv:Child)."@en .
+
+# ---------------------------------------------------------------------------
+# Field classification
+# Property names follow the Thinx RDF model (ETL design, Nov 2026). Align with the final mapping.
+# ---------------------------------------------------------------------------
+
+# Trafficker (mandatory class): hds:involves -> prov:Agent
+foaf:name
+    thinx:personalDataCategory pd:Name, pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+
+thinx:traffickerRaw
+    thinx:rawTwinOf foaf:name ;
+    thinx:personalDataCategory pd:Name, pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+# Location of the interview: can point to the interviewee. Event places stay readable.
+thinx:interviewLocation
+    thinx:personalDataCategory pd:Location ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+thinx:interviewLocationRaw
+    thinx:rawTwinOf thinx:interviewLocation ;
+    thinx:personalDataCategory pd:Location ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+# Coercion and exploitation (sexual violence, torture, detention): special category about victims.
+thinx:coercion
+    thinx:personalDataCategory pd:Sexual, pd:Criminal, pd:Vulnerability ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:AccessControlMethod .
+
+# Interviewee (hds:reportedBy -> prov:Agent): pseudonymous number and quasi-identifiers.
+thinx:interviewee
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:Personal ;
+    thinx:protection dpv:Pseudonymisation .
+
+schema:gender
+    thinx:personalDataCategory pd:Gender ;
+    thinx:sensitivityLevel thinx:Personal .
+
+thinx:age
+    thinx:personalDataCategory pd:Age ;
+    thinx:sensitivityLevel thinx:Personal .
+
+thinx:ageRaw
+    thinx:rawTwinOf thinx:age ;
+    thinx:personalDataCategory pd:Age ;
+    thinx:sensitivityLevel thinx:Personal .
+
+schema:nationality
+    thinx:personalDataCategory pd:Nationality ;
+    thinx:sensitivityLevel thinx:Personal .
+
+schema:birthPlace
+    thinx:personalDataCategory pd:BirthPlace ;
+    thinx:sensitivityLevel thinx:Personal .
+
+thinx:interviewDate
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:Personal .
+
+# Event details (mandatory classes date and location) and ransom: not personal on their own.
+schema:startDate thinx:sensitivityLevel thinx:NotPersonal .
+schema:location thinx:sensitivityLevel thinx:NotPersonal .
+hds:countryCode thinx:sensitivityLevel thinx:NotPersonal .
+thinx:ransom thinx:sensitivityLevel thinx:NotPersonal .
+
+# Sensitivity classification for the official HDS alias property.
+hds:alias
+    thinx:personalDataCategory pd:Name, pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+# Ali begin: Optional ETL fields: classification of the case number, coded values and their raw twins
+# Case number: a source-local code that leads back to one interview row.
+thinx:caseNumber
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+# Coded values from the controlled lists: not personal on their own.
+thinx:communicationTool thinx:sensitivityLevel thinx:NotPersonal .
+thinx:paymentMethod thinx:sensitivityLevel thinx:NotPersonal .
+thinx:currency thinx:sensitivityLevel thinx:NotPersonal .
+
+# Raw values that matched no list entry. Free text can hold names or numbers, so they are
+# stricter than the coded value and are not declared as raw twins of it.
+thinx:actorRoleRaw
+    rdfs:comment "Unmatched source value of hds:actorType, kept encrypted and stricter than its coded value."@en ;
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+thinx:communicationToolRaw
+    rdfs:comment "Unmatched source value of thinx:communicationTool, kept encrypted and stricter than its coded value."@en ;
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+thinx:paymentMethodRaw
+    rdfs:comment "Unmatched source value of thinx:paymentMethod, kept encrypted and stricter than its coded value."@en ;
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+
+thinx:currencyRaw
+    rdfs:comment "Unmatched source value of thinx:currency, kept encrypted and stricter than its coded value."@en ;
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+# Ali end: Optional ETL fields
+
+# Ali begin: Interviewee location categories: birth place and nationality assertions are restricted as a whole
+# A location assertion with one of these hds:locationType values goes to the restricted graph with all its
+# triples (backend/sensitivity.py, sensitive_subjects). Together with the interview date and place they can
+# identify a survivor, and nationality can hint at ethnicity. Not encrypted: authorised researchers use them
+# for analysis (routes, countries of origin), so access control is the measure.
+hds:birthPlace
+    thinx:personalDataCategory pd:BirthPlace ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:AccessControlMethod .
+
+hds:nationalityCountry
+    thinx:personalDataCategory pd:Nationality ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:AccessControlMethod .
+# Ali end: Interviewee location categories

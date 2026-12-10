@@ -14,8 +14,10 @@
         ({{ activeConnection.host }}:{{ activeConnection.port }}/{{ activeConnection.repository }})
       </div>
 
-      <div v-else class="alert error">
-        No active connection. Please select a connection first.
+      <div v-else-if="connectionLoading" class="loading">Loading active connection...</div>
+      <div v-else class="alert error" role="alert">
+        {{ connectionError || "No active connection. Please select a connection first." }}
+        <button class="btn btn-secondary" @click="loadActiveConnection">Retry</button>
       </div>
 
       <!-- Statistics -->
@@ -23,15 +25,15 @@
         <div class="stat-card victims">
           <div class="stat-icon"><i class="fas fa-users"></i></div>
           <div class="stat-content">
-            <div class="stat-value">{{ statistics.total_victims }}</div>
-            <div class="stat-label">Victims</div>
+            <div class="stat-value">{{ statistics.total_interviewees ?? "—" }}</div>
+            <div class="stat-label">Interviewees</div>
           </div>
         </div>
         <div class="stat-card crimes">
           <div class="stat-icon"><i class="fas fa-exclamation-triangle"></i></div>
           <div class="stat-content">
             <div class="stat-value">{{ statistics.total_incidents }}</div>
-            <div class="stat-label">Incidents</div>
+            <div class="stat-label">Trafficking Events</div>
           </div>
         </div>
         <div class="stat-card borders">
@@ -44,22 +46,22 @@
         <div class="stat-card triples">
           <div class="stat-icon"><i class="fas fa-database"></i></div>
           <div class="stat-content">
-            <div class="stat-value">{{ statistics.total_triples.toLocaleString() }}</div>
-            <div class="stat-label">Total Triples</div>
+            <div class="stat-value">{{ statistics.total_triples?.toLocaleString() ?? "—" }}</div>
+            <div class="stat-label">Total RDF Triples</div>
           </div>
         </div>
       </div>
 
       <!-- Data Controls -->
-      <div class="data-controls">
-        <button class="btn btn-primary" @click="loadData" :disabled="loading">
+      <div v-if="activeConnection" class="data-controls">
+        <button class="btn btn-primary" @click="offset = 0; loadData(); loadStatistics()" :disabled="loading">
           <i :class="['fas', loading ? 'fa-spinner fa-spin' : 'fa-sync-alt']"></i>
           {{ loading ? 'Loading...' : 'Refresh Data' }}
         </button>
         <div class="pagination-controls">
           <label>
             <strong>Results per page:</strong>
-            <select v-model.number="limit" @change="loadData" class="form-select">
+            <select v-model.number="limit" @change="offset = 0; loadData()" class="form-select">
               <option :value="25">25</option>
               <option :value="50">50</option>
               <option :value="100">100</option>
@@ -70,27 +72,29 @@
       </div>
 
       <!-- Data Table -->
-      <div v-if="loading" class="loading">
+      <div v-if="activeConnection && loading" class="loading">
         <div class="spinner"></div>
         <p>Loading data...</p>
       </div>
 
-      <div v-else-if="data.length > 0" class="table-container">
+      <div v-else-if="activeConnection && dataError" class="alert error" role="alert">{{ dataError }}</div>
+
+      <div v-else-if="activeConnection && data.length > 0" class="table-container">
         <table class="data-table">
           <thead>
             <tr>
-              <th>Victim ID</th>
-              <th>Age</th>
-              <th>Gender</th>
-              <th>Nationality</th>
+              <th>Incident ID</th>
+              <th>Incident Date</th>
+              <th>Interview Date (Stand-in)</th>
+              <th>Location</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="(row, index) in data" :key="index">
-              <td><strong>{{ truncateUri(row.victim) }}</strong></td>
-              <td>{{ cleanLiteral(row.age) }}</td>
-              <td>{{ cleanLiteral(row.gender) }}</td>
-              <td>{{ cleanLiteral(row.nationality) }}</td>
+              <td><strong>{{ truncateUri(row.incident) }}</strong></td>
+              <td>{{ cleanLiteral(row.date) }}</td>
+              <td>{{ cleanLiteral(row.interview_date) }}</td>
+              <td>{{ cleanLiteral(row.location) }}</td>
             </tr>
           </tbody>
         </table>
@@ -117,9 +121,10 @@
         </div>
       </div>
 
-      <div v-else class="empty-state">
+      <div v-else-if="activeConnection" class="empty-state">
         <i class="fas fa-database"></i>
-        <p>No data found in this repository.</p>
+        <p>{{ offset > 0 ? "No more trafficking events found." : "No trafficking events returned by the data endpoint." }}</p>
+        <button v-if="offset > 0" class="btn btn-secondary" @click="previousPage">Previous</button>
       </div>
     </div>
   </div>
@@ -144,9 +149,12 @@ export default {
   data() {
     return {
       activeConnection: null,
+      connectionLoading: true,
+      connectionError: null,
       data: [],
       statistics: null,
       loading: false,
+      dataError: null,
       limit: 50,
       offset: 0
     }
@@ -158,19 +166,28 @@ export default {
 
   methods: {
     async loadActiveConnection() {
+      this.connectionLoading = true
+      this.connectionError = null
+      this.activeConnection = null
+      this.data = []
+      this.statistics = null
+      this.offset = 0
       try {
         const response = await api.getActiveConnection()
-        if (response.success) {
+        if (response.success && response.connection) {
           this.activeConnection = response.connection
           this.loadData()
           this.loadStatistics()
         } else {
-          // No active connection
-          this.$router.push('/')
+          this.connectionError = 'No active connection. Please select a connection first.'
         }
       } catch (error) {
+        this.connectionError = error.response?.status === 404
+          ? 'No active connection. Please select a connection first.'
+          : 'Unable to load the active connection. Please retry.'
         console.error('Failed to load active connection:', error)
-        this.$router.push('/')
+      } finally {
+        this.connectionLoading = false
       }
     },
 
@@ -178,6 +195,8 @@ export default {
       if (!this.activeConnection) return
 
       this.loading = true
+      this.dataError = null
+      this.data = []
       try {
         const response = await api.getData(
           this.activeConnection.id,
@@ -185,9 +204,16 @@ export default {
           this.offset
         )
         if (response.success) {
-          this.data = response.data
+          if (!Array.isArray(response.data) || response.data.some(row => !row || !Object.prototype.hasOwnProperty.call(row, "incident"))) {
+            this.dataError = "The data endpoint does not yet return incident records."
+          } else {
+            this.data = response.data
+          }
+        } else {
+          this.dataError = "Unable to load incident records."
         }
       } catch (error) {
+        this.dataError = "Unable to load incident records."
         console.error('Failed to load data:', error)
       } finally {
         this.loading = false
@@ -220,18 +246,18 @@ export default {
     },
 
     truncateUri(uri) {
-      if (!uri) return 'N/A'
+      if (uri == null || uri === '') return 'N/A'
       // Remove angle brackets if present (e.g., <http://...>)
-      const cleaned = uri.replace(/^<(.+)>$/, '$1')
+      const cleaned = String(uri).replace(/^<(.+)>$/, '$1')
       // Extract the last part after # or /
       const match = cleaned.match(/[#/]([^#/]+)$/)
       return match ? match[1] : cleaned
     },
 
     cleanLiteral(value) {
-      if (!value) return 'N/A'
+      if (value == null || value === '') return 'N/A'
       // Remove RDF literal type annotations like ^^<http://www.w3.org/2001/XMLSchema#string>
-      const cleaned = value.replace(/\^\^<[^>]+>$/, '')
+      const cleaned = String(value).replace(/\^\^<[^>]+>$/, '')
       // Remove quotes
       return cleaned.replace(/^"(.*)"$/, '$1')
     }

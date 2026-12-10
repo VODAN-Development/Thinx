@@ -17,21 +17,47 @@ import json
 from pathlib import Path
 from datetime import datetime
 from werkzeug.exceptions import HTTPException
+from flask import g
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
+from data_protection import protect_results
+import config
+import hashlib
+import hmac
 from models import Connection, ConnectionManager, UserManager
 from utils.allegrograph import AllegroGraphClient
 from utils.ai_mapper import SmartMapper
 from utils.fair_data_point import FairDataPointClient
+from dt2_mapping_record import save_mapping_decision, apply_with_decision_record
 
 app = Flask(__name__)
+app.config['SECRET_KEY'] = config.SECRET_KEY
+_token_signer = URLSafeTimedSerializer(config.SECRET_KEY, salt='thinx-auth-v1')
 
-# Enable CORS for Vue.js frontend
-CORS(app, resources={
-    r"/api/*": {
-        "origins": ["http://localhost", "http://localhost:8080"],
-        "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-        "allow_headers": ["Content-Type", "Authorization"]
-    }
-})
+IS_PRODUCTION = os.getenv('FLASK_ENV', 'production') == 'production'
+
+# Enable CORS for the Vue.js frontend. The allowed origins come from the
+# environment so that a deployment on a server does not need a code change
+# (finding L2). Authentication uses a Bearer token in the Authorization header (D-S2, D-A1).
+CORS(app,
+     resources={r"/api/*": {
+         "origins": [o.strip() for o in os.getenv(
+             'CORS_ORIGINS', 'http://localhost,http://localhost:8080').split(',') if o.strip()],
+         "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+         "allow_headers": ["Content-Type", "Authorization"],
+     }},
+     supports_credentials=True)
+
+
+def safe_error(exc, message='Request failed'):
+    """Error payload for clients.
+
+    Finding M6: raw exception text (including filesystem paths) used to be sent to
+    whoever made the request. The detail now stays in the server log unless the
+    service is explicitly running in development mode.
+    """
+    app.logger.exception(exc)
+    detail = str(exc) if not IS_PRODUCTION else None
+    return {'success': False, 'error': message if detail is None else f'{message}: {detail}'}
 
 # Configuration
 DATA_DIR = Path(__file__).parent / 'data'
@@ -43,6 +69,102 @@ USERS_FILE = DATA_DIR / 'users.json'
 connection_manager = ConnectionManager(CONNECTIONS_FILE)
 user_manager = UserManager(USERS_FILE)
 
+# Explicit anonymous endpoints; all other /api/* routes require authentication.
+PUBLIC_API_ENDPOINTS = {'health_check', 'register', 'login'}
+# Shared on-disk workspace operations currently have no per-researcher isolation.
+# Deny them to researchers until workspace storage is partitioned by user.
+ADMIN_ONLY_ENDPOINTS = {
+    'get_all_users', 'update_user', 'delete_user', 'debug_types',
+    'upload_file', 'validate_data', 'run_notebook', 'push_to_allegrograph',
+    'get_file_columns', 'pull_model', 'apply_mapping', 'get_data_preview',
+    'transform_column', 'suggest_mapping',
+    'suggest_value_review', 'approve_value_review',
+}
+
+def token_version(user):
+    # Keyed fingerprint: don't expose password hashes in plaintext token payloads.
+    return hmac.new(
+        config.SECRET_KEY.encode(),
+        user['password_hash'].encode(),
+        hashlib.sha256
+    ).hexdigest()
+
+def public_connection(connection):
+    if connection is None:
+        return None
+    return {k: v for k, v in connection.items() if k not in {'password'}}
+
+def owned_connection(connection_id):
+    connection = connection_manager.get_connection(connection_id)
+    if not connection or (not g.current_user.get('is_admin') and
+                          connection.get('user_id') != g.current_user['id']):
+        return None
+    return connection
+
+def chosen_connection(connection_id):
+    if connection_id:
+        return owned_connection(connection_id)
+    # Global active connection is unsafe for multitenant researcher access.
+    # Researchers use an active connection owned by their own account only.
+    if not g.current_user.get('is_admin'):
+        return next((c for c in connection_manager.get_all_connections(
+            user_id=g.current_user['id']) if c.get('is_active')), None)
+    return connection_manager.get_active_connection()
+
+# Files written by the processing and RDF steps; they hold victim data in plaintext (S2).
+INTERMEDIATE_FILES = ('victims.json', 'cleaned_data.json', 'final.json', 'Human_trafficking_output.ttl')
+
+def remove_intermediate_files(base_dir):
+    """Delete the intermediate files after a successful push (D-S5). Returns the removed names."""
+    if config.KEEP_INTERMEDIATE_FILES:
+        return []
+    removed = []
+    for name in INTERMEDIATE_FILES:
+        path = Path(base_dir) / name
+        try:
+            if path.is_file():
+                path.unlink()
+                removed.append(name)
+        except OSError as e:
+            print(f"[Cleanup] Could not delete {path}: {e}")
+    return removed
+
+@app.before_request
+def enforce_authentication():
+    if request.method == 'OPTIONS':
+        return None
+    
+    if not request.path.startswith('/api/') or request.endpoint in PUBLIC_API_ENDPOINTS:
+        return None
+    header = request.headers.get('Authorization', '')
+    
+    if not header.startswith('Bearer '):
+        return jsonify({'success': False, 'error': 'Authentication required'}), 401
+    try:
+        payload = _token_signer.loads(header[7:], max_age=config.AUTH_TOKEN_MAX_AGE)
+    except (BadSignature, SignatureExpired):
+        return jsonify({'success': False, 'error': 'Invalid or expired token'}), 401
+    user = user_manager.get_user(payload.get('sub', '')) if isinstance(payload, dict) else None
+    
+    if not user or not hmac.compare_digest(str(payload.get('v', '')), token_version(user)):
+        return jsonify({'success': False, 'error': 'Invalid session'}), 401
+    g.current_user = user
+    if request.endpoint in ADMIN_ONLY_ENDPOINTS and not user.get('is_admin'):
+        return jsonify({'success': False, 'error': 'Admin privileges required'}), 403
+    
+    # Connection objects must only be addressed by their owner.
+    connection_id = (request.view_args or {}).get('connection_id')
+    if connection_id and not owned_connection(connection_id):
+        return jsonify({'success': False, 'error': 'Connection not found'}), 404
+    
+    # Connection-based data operations require an authorized connection.
+    if request.endpoint in {'execute_query', 'get_data', 'get_statistics'}:
+        data = request.get_json(silent=True) if request.method == 'POST' else None
+        selected = (data or {}).get('connection_id') or request.args.get('connection_id')
+        if selected and not owned_connection(selected):
+            return jsonify({'success': False, 'error': 'Connection not found'}), 404
+        
+    return None
 
 # ============================================================================
 # VALIDATION HELPERS
@@ -51,6 +173,9 @@ user_manager = UserManager(USERS_FILE)
 # Allowed file extensions for data uploads
 ALLOWED_EXTENSIONS = {'.csv', '.xlsx', '.xls', '.json'}
 MAX_FILE_SIZE = 100 * 1024 * 1024  # 100MB
+
+# The only notebooks /api/run-notebook may execute (finding H3).
+PIPELINE_NOTEBOOKS = {'processing.ipynb', 'json_creator.ipynb'}
 
 
 def validate_file_upload(file):
@@ -133,12 +258,10 @@ def handle_exception(error):
     
     # Log the error for debugging
     app.logger.error(f"Unhandled exception: {str(error)}", exc_info=True)
-    
-    # Return generic error response
-    return jsonify({
-        'success': False,
-        'error': f'Internal server error: {str(error)}'
-    }), 500
+
+    # Return generic error response (finding M6: no exception text for clients
+    # unless the service is explicitly running in development mode)
+    return jsonify(safe_error(error, 'Internal server error')), 500
 
 
 @app.errorhandler(404)
@@ -202,40 +325,50 @@ def register():
         }
         
     Note:
-        Passwords are hashed using SHA256. User data stored locally only.
+        Passwords are hashed with PBKDF2-HMAC-SHA256 and a per-user salt. User data
+        is stored locally only. The first account created becomes the administrator;
+        after that, self-registration can be switched off with ALLOW_REGISTRATION=false.
     """
     try:
         data = request.get_json()
         username = data.get('username', '').strip()
         password = data.get('password', '')
-        
+
         if not username or not password:
             return jsonify({
                 'success': False,
                 'error': 'Username and password are required'
             }), 400
-        
+
+        first_account = not user_manager.has_users()
+        if not first_account and os.getenv('ALLOW_REGISTRATION', 'True').lower() != 'true':
+            return jsonify({
+                'success': False,
+                'error': 'Self-registration is disabled. Ask an administrator for an account.'
+            }), 403
+
         if len(username) < 3:
             return jsonify({
                 'success': False,
                 'error': 'Username must be at least 3 characters'
             }), 400
         
-        if len(password) < 6:
+        min_length = int(os.getenv('MIN_PASSWORD_LENGTH', 12))
+        if len(password) < min_length:
             return jsonify({
                 'success': False,
-                'error': 'Password must be at least 6 characters'
+                'error': f'Password must be at least {min_length} characters'
             }), 400
-        
+
         user = user_manager.create_user(username, password)
-        
+
         # Remove password hash from response
         user_data = {k: v for k, v in user.items() if k != 'password_hash'}
-        
+
         return jsonify({
             'success': True,
             'user': user_data,
-            'message': 'User registered successfully'
+            'message': 'Administrator account created' if first_account else 'User registered successfully'
         }), 201
         
     except ValueError as e:
@@ -271,10 +404,12 @@ def login():
         
     Note:
         All authentication is local. No external services involved.
-        Session management handled client-side for stateless API.
+        A successful login returns a signed, expiring Bearer token (D-S2). The token
+        is checked on every request by enforce_authentication(); it becomes invalid
+        when the password changes.
     """
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         username = data.get('username', '').strip()
         password = data.get('password', '')
         
@@ -287,33 +422,26 @@ def login():
         user = user_manager.authenticate(username, password)
         
         if user:
+            app.logger.info("login succeeded for '%s' from %s", username, request.remote_addr)
             # Remove password hash from response
             user_data = {k: v for k, v in user.items() if k != 'password_hash'}
             return jsonify({
                 'success': True,
                 'user': user_data,
+                'access_token': _token_signer.dumps({'sub': user['id'], 'v': token_version(user)}),
+                'token_type': 'Bearer',
+                'expires_in': config.AUTH_TOKEN_MAX_AGE,
                 'message': 'Login successful'
             }), 200
         else:
+            app.logger.warning("login failed for '%s' from %s", username, request.remote_addr)
             return jsonify({
                 'success': False,
                 'error': 'Invalid username or password'
             }), 401
-            
+
     except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': f'Login failed: {str(e)}'
-        }), 500
-
-
-@app.route('/api/logout', methods=['POST'])
-def logout():
-    """Logout user (client-side session management)"""
-    return jsonify({
-        'success': True,
-        'message': 'Logout successful'
-    }), 200
+        return jsonify(safe_error(e, 'Login failed')), 500
 
 
 # Admin endpoints
@@ -465,14 +593,20 @@ def get_connections():
         }
         
     Note:
-        Connection credentials stored locally in encrypted format.
+        Connection passwords are stored encrypted and never returned (D-S3).
     """
     try:
-        user_id = request.args.get('user_id')
-        connections = connection_manager.get_all_connections(user_id=user_id)
+        user = g.current_user
+
+        if user.get('is_admin'):
+            connections = connection_manager.get_all_connections()
+        else:
+            connections = connection_manager.get_all_connections(
+                user_id=user['id']
+    )
         return jsonify({
             'success': True,
-            'connections': connections,
+            'connections': [public_connection(c) for c in connections],
             'count': len(connections)
         }), 200
     except Exception as e:
@@ -517,7 +651,7 @@ def create_connection():
         
         # Validate required fields
         connection_type = data.get('type', 'allegrograph')
-        user_id = data.get('user_id')  # Required for user ownership
+        user_id = g.current_user['id']  # Required for user ownership
         
         if not user_id:
             return jsonify({
@@ -585,7 +719,7 @@ def create_connection():
         return jsonify({
             'success': True,
             'message': 'Connection created successfully',
-            'connection': saved_connection
+            'connection': public_connection(saved_connection)
         }), 201
         
     except Exception as e:
@@ -609,7 +743,7 @@ def get_connection(connection_id):
         
         return jsonify({
             'success': True,
-            'connection': connection
+            'connection': public_connection(connection)
         }), 200
         
     except Exception as e:
@@ -635,7 +769,7 @@ def update_connection(connection_id):
         return jsonify({
             'success': True,
             'message': 'Connection updated successfully',
-            'connection': updated_connection
+            'connection': public_connection(updated_connection)
         }), 200
         
     except Exception as e:
@@ -697,7 +831,7 @@ def activate_connection(connection_id):
 def get_active_connection():
     """Get the currently active connection"""
     try:
-        active_connection = connection_manager.get_active_connection()
+        active_connection = chosen_connection(None)
         
         if not active_connection:
             return jsonify({
@@ -707,7 +841,7 @@ def get_active_connection():
         
         return jsonify({
             'success': True,
-            'connection': active_connection
+            'connection': public_connection(active_connection)
         }), 200
         
     except Exception as e:
@@ -751,10 +885,7 @@ def execute_query():
             }), 400
         
         # Get connection (use specified or active)
-        if connection_id:
-            connection = connection_manager.get_connection(connection_id)
-        else:
-            connection = connection_manager.get_active_connection()
+        connection = chosen_connection(connection_id)
         
         if not connection:
             return jsonify({
@@ -771,7 +902,7 @@ def execute_query():
             connection['password']
         )
         
-        results = ag_client.execute_query(query)
+        results = protect_results(ag_client.execute_query(query), g.current_user)
         
         return jsonify({
             'success': True,
@@ -787,25 +918,25 @@ def execute_query():
 
 @app.route('/api/data', methods=['GET'])
 def get_data():
-    """Get data from active connection with optional filters"""
+    """Return one row per incident in the current dataset-version graphs."""
     try:
         connection_id = request.args.get('connection_id')
         limit = request.args.get('limit', 100, type=int)
         offset = request.args.get('offset', 0, type=int)
-        
-        # Get connection
-        if connection_id:
-            connection = connection_manager.get_connection(connection_id)
-        else:
-            connection = connection_manager.get_active_connection()
-        
+
+        if not 1 <= limit <= 1000 or offset < 0:
+            return jsonify({
+                'success': False,
+                'error': 'Limit must be between 1 and 1000; offset must be non-negative.'
+            }), 400
+
+        connection = chosen_connection(connection_id)
         if not connection:
             return jsonify({
                 'success': False,
                 'error': 'No connection specified or active'
             }), 400
-        
-        # Create AllegroGraph client
+
         ag_client = AllegroGraphClient(
             connection['host'],
             connection['port'],
@@ -813,53 +944,51 @@ def get_data():
             connection['username'],
             connection['password']
         )
-        
-        # Query for victim data
+
+        # Match the incident and location scope used by get_statistics().
+        # Do not query the separate restricted named graphs.
         query = f"""
-        PREFIX hds: <http://example.org/hds#>
+        PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#>
+        PREFIX schema: <http://schema.org/>
+        PREFIX dcterms: <http://purl.org/dc/terms/>
         PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-        SELECT DISTINCT ?victim ?age ?gender ?nationality
+        SELECT ?incident
+               (GROUP_CONCAT(DISTINCT ?eventDateText; SEPARATOR=", ") AS ?date)
+               (GROUP_CONCAT(DISTINCT ?interviewDateText; SEPARATOR=", ") AS ?interview_date)
+               (GROUP_CONCAT(DISTINCT ?locationText; SEPARATOR=", ") AS ?location)
         WHERE {{
-            ?victim a hds:Victim .
-            OPTIONAL {{ ?victim hds:age ?age }}
-            OPTIONAL {{ ?victim hds:gender ?gender }}
-            OPTIONAL {{ ?victim hds:nationality ?nationality }}
+            GRAPH ?version {{
+                ?version a hds:DatasetVersion .
+                ?incident a hds:Incident ;
+                    dcterms:isPartOf ?version .
+                OPTIONAL {{
+                    ?incident schema:location ?place ;
+                        hds:hasLocation ?assertion .
+                    ?place a dcterms:Location .
+                    ?assertion a hds:LocationAssertion ;
+                        hds:locationType hds:incidentLocation ;
+                        hds:standardisedLocation ?standardised .
+                    FILTER (STR(?place) = STR(?standardised))
+                    OPTIONAL {{ ?place rdfs:label ?placeLabel . }}
+                }}
+                OPTIONAL {{ ?incident schema:startDate ?eventDate . }}
+                OPTIONAL {{ ?incident hds:interviewDate ?interviewDate . }}
+                BIND(COALESCE(STR(?eventDate), "") AS ?eventDateText)
+                BIND(COALESCE(STR(?interviewDate), "") AS ?interviewDateText)
+                BIND(COALESCE(STR(?placeLabel), STR(?place), "") AS ?locationText)
+            }}
         }}
+        GROUP BY ?incident
+        ORDER BY STR(?incident)
         LIMIT {limit}
         OFFSET {offset}
         """
-        
-        results = ag_client.execute_query(query)
-        
-        print(f"[Data] Query returned {len(results)} results")
-        if len(results) > 0:
-            print(f"[Data] First result: {results[0]}")
-        else:
-            # Debug: Check what's actually in the repository
-            try:
-                # Get all types
-                debug_query = "SELECT DISTINCT ?type WHERE { ?s a ?type } LIMIT 20"
-                types = ag_client.execute_query(debug_query)
-                print(f"[Data] Types found in repository: {types}")
-                
-                # Get sample triples
-                sample_query = "SELECT ?s ?p ?o WHERE { ?s ?p ?o } LIMIT 10"
-                samples = ag_client.execute_query(sample_query)
-                print(f"[Data] Sample triples: {samples}")
-                
-                # Check for any victims with any predicate
-                victim_check = """
-                PREFIX hds: <http://example.org/hds#>
-                SELECT ?s ?p ?o WHERE { 
-                    ?s a hds:Victim .
-                    ?s ?p ?o 
-                } LIMIT 5
-                """
-                victim_data = ag_client.execute_query(victim_check)
-                print(f"[Data] Sample victim data: {victim_data}")
-            except Exception as debug_error:
-                print(f"[Data] Debug query failed: {debug_error}")
-        
+
+        rows = ag_client.execute_query(query)
+        results = protect_results(rows, g.current_user)
+
+        # Log counts only, never incident details.
+        app.logger.info('[Data] Query returned %s incidents', len(results))
         return jsonify({
             'success': True,
             'data': results,
@@ -867,12 +996,9 @@ def get_data():
             'limit': limit,
             'offset': offset
         }), 200
-        
+
     except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
+        return jsonify(safe_error(e, 'Failed to load incident data')), 500
 
 
 @app.route('/api/statistics', methods=['GET'])
@@ -882,10 +1008,7 @@ def get_statistics():
         connection_id = request.args.get('connection_id')
         
         # Get connection
-        if connection_id:
-            connection = connection_manager.get_connection(connection_id)
-        else:
-            connection = connection_manager.get_active_connection()
+        connection = chosen_connection(connection_id)
         
         if not connection:
             return jsonify({
@@ -985,8 +1108,8 @@ def get_ontology():
 def get_schema():
     """Get the CDM schema"""
     try:
-        from models import get_cdm_schema
-        schema = get_cdm_schema()
+        from dt2_schema_draft import DRAFT_CDM_SCHEMA
+        schema = DRAFT_CDM_SCHEMA
         
         return jsonify({
             'success': True,
@@ -1140,15 +1263,43 @@ def validate_data():
                     }
                 }), 200
             
+            # Ali begin: JSON-safety check: finds cells that would break or go missing on the way to the browser
+            errors, warnings, bad_rows = [], [], set()
+            for col in df.columns:
+                ### Excel row numbers, the header is row 1
+                empty = [i + 2 for i in df.index[df[col].isna()]]
+                if empty:
+                    shown = ', '.join(map(str, empty[:5])) + (', ...' if len(empty) > 5 else '')
+                    warnings.append(f'Column "{col}": {len(empty)} empty cell(s), rows {shown}')
+                if pd.api.types.is_float_dtype(df[col]):
+                    inf = [i + 2 for i in df.index[df[col].isin([float('inf'), float('-inf')])]]
+                    if inf:
+                        bad_rows.update(inf)
+                        shown = ', '.join(map(str, inf[:5])) + (', ...' if len(inf) > 5 else '')
+                        errors.append(f'Column "{col}": {len(inf)} infinite value(s), rows {shown}. '
+                                      'JSON cannot carry them.')
+            if warnings:
+                warnings.append('Empty also covers texts that pandas reads as missing, such as None, N/A or NULL.')
+            ### the conversion the preview uses must give strict JSON
+            try:
+                json.dumps(df.astype(object).where(pd.notna(df), None).to_dict('records'),
+                           allow_nan=False, default=str)
+            except ValueError:
+                errors.append('The data cannot be turned into valid JSON, so the browser could not show it.')
+            # Ali end: JSON-safety check
+
             return jsonify({
                 'success': True,
                 'validation': {
-                    'passed': True,
+                    # Ali begin: Validation result: taken from the JSON-safety check
+                    'passed': not errors,
                     'total_rows': total_rows,
-                    'valid_rows': total_rows,
-                    'errors': [],
-                    'warnings': [],
-                    'message': f'File validated successfully. Found {total_rows} data rows.'
+                    'valid_rows': total_rows - len(bad_rows),
+                    'errors': errors,
+                    'warnings': warnings,
+                    'message': (f'File validated successfully. Found {total_rows} data rows.' if not errors
+                                else f'Found {total_rows} data rows and {len(errors)} problem(s).')
+                    # Ali end: Validation result
                 }
             }), 200
         except Exception as read_error:
@@ -1165,38 +1316,42 @@ def validate_data():
 
 @app.route('/api/run-notebook', methods=['POST'])
 def run_notebook():
-    """Execute a Jupyter notebook"""
+    """Execute one of the two pipeline notebooks.
+
+    Finding H3: this endpoint used to accept any path that ended in '.ipynb' and
+    join it onto the mounted project directory, so a relative path could walk out
+    of it and any notebook on the volume could be executed. The notebook is now
+    picked from a fixed allowlist and the resolved path is checked to be inside
+    the pipeline directory.
+    """
     import subprocess
     import sys
-    
+
     try:
         data = request.get_json()
         notebook = data.get('notebook')
-        
-        if not notebook or not notebook.endswith('.ipynb'):
-            return jsonify({'error': 'Invalid notebook name'}), 400
-        
-        # Use /workspace which is mounted from root directory in docker-compose
-        base_dir = Path('/workspace')
-        notebook_path = base_dir / notebook
-        
-        print(f"[Notebook] Looking for notebook at: {notebook_path}")
-        print(f"[Notebook] Base directory: {base_dir}")
-        print(f"[Notebook] Notebook exists: {notebook_path.exists()}")
-        
-        if not notebook_path.exists():
-            # List files in base_dir for debugging
-            try:
-                files = list(base_dir.glob('*.ipynb'))
-                print(f"[Notebook] Available .ipynb files: {[f.name for f in files]}")
-            except:
-                pass
+
+        if notebook not in PIPELINE_NOTEBOOKS:
             return jsonify({
-                'error': f'Notebook not found: {notebook}',
-                'path': str(notebook_path),
-                'base_dir': str(base_dir)
+                'success': False,
+                'error': f"Unknown notebook. Allowed: {', '.join(sorted(PIPELINE_NOTEBOOKS))}"
+            }), 400
+
+        # Use /workspace which is mounted from root directory in docker-compose
+        base_dir = Path('/workspace').resolve()
+        notebook_path = (base_dir / notebook).resolve()
+
+        if not notebook_path.is_relative_to(base_dir):
+            app.logger.warning("rejected notebook path outside the workspace: %s", notebook)
+            return jsonify({'success': False, 'error': 'Invalid notebook name'}), 400
+
+        if not notebook_path.exists():
+            app.logger.error("notebook missing on disk: %s", notebook_path)
+            return jsonify({
+                'success': False,
+                'error': f'Notebook not found: {notebook}'
             }), 404
-        
+
         # Run the notebook using nbconvert
         result = subprocess.run(
             [sys.executable, '-m', 'jupyter', 'nbconvert', '--to', 'notebook', 
@@ -1238,120 +1393,314 @@ def run_notebook():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+def value_review_directory():
+    return Path(app.config.get(
+        "DT2_VALUE_REVIEW_DIR",
+        DATA_DIR / "value_reviews",
+    ))
+
+
+def value_review_context(data):
+    from dt2_pipeline_input import load_approved_pipeline_input
+    from thinx_ingestion_metadata import load_ingestion_manifest
+
+    if not isinstance(data, dict):
+        raise ValueError("Invalid value review request.")
+
+    connection_id = data.get("connection_id")
+    record_id = data.get("decision_record_id")
+
+    if (
+        not isinstance(connection_id, str)
+        or not connection_id
+        or not isinstance(record_id, str)
+        or not record_id
+    ):
+        raise ValueError("Connection and mapping approval required.")
+
+    connection = owned_connection(connection_id)
+
+    if not connection:
+        raise ValueError("Connection not found.")
+
+    manifest_path = app.config.get(
+        "THINX_INGESTION_MANIFEST"
+    ) or os.getenv("THINX_INGESTION_MANIFEST")
+
+    if not manifest_path:
+        raise ValueError("Trusted ingestion metadata required.")
+
+    manifest, _ = load_ingestion_manifest(
+        manifest_path, connection_id, connection
+    )
+
+    if manifest.get("value_review_required") is not True:
+        raise ValueError("Value review is not enabled for this version.")
+
+    approved = load_approved_pipeline_input(
+        app.config.get("DT2_WORKSPACE", "/workspace"),
+        record_id,
+        g.current_user["id"],
+    )
+
+    if approved["source_sha256"] != manifest["source_sha256"]:
+        raise ValueError("Dataset does not match ingestion manifest.")
+
+    return approved, {
+        "dataset_scope": manifest["dataset_scope"],
+        "version_uri": manifest["version_uri"],
+        "connection_id": connection_id,
+    }
+
+
+@app.route('/api/value-review/suggest', methods=['POST'])
+def suggest_value_review():
+    from dt2_value_review import (
+        collect_issues, suggest_values, VOCABULARY,
+        source_supported_dates,
+    )
+    from dt2_value_decisions import create_review
+    from thinx_semantic_profile import load_semantic_profile
+
+    try:
+        approved, context = value_review_context(
+            request.get_json(silent=True)
+        )
+
+        bundle, _ = load_semantic_profile()
+
+        model = "llama3.2:3b"
+
+        issues = suggest_values(
+            collect_issues(approved),
+            bundle.ontology,
+            model=model,
+        )
+
+        review_id = create_review(
+            value_review_directory(),
+            approved,
+            context,
+            issues,
+            model,
+        )
+
+        public_issues = []
+
+        for issue in issues:
+            options = []
+
+            if issue["kind"] == "unknown_vocabulary":
+                options = list(VOCABULARY)
+            elif issue["kind"] == "unreadable_date":
+                options = source_supported_dates(
+                    issue["original"]
+                )
+
+            public_issues.append({
+                **issue,
+                "options": options,
+            })
+
+        response = jsonify({
+            "success": True,
+            "review_id": review_id,
+            "version_uri": context["version_uri"],
+            "issues": public_issues,
+        })
+
+        response.headers["Cache-Control"] = "no-store"
+
+        return response, 200
+
+    except ValueError:
+        return jsonify({
+            "success": False,
+            "error": "Value review request is invalid or unavailable.",
+        }), 400
+
+    except Exception:
+        return jsonify({
+            "success": False,
+            "error": "Local value review service unavailable.",
+        }), 503
+
+
+@app.route('/api/value-review/approve', methods=['POST'])
+def approve_value_review():
+    from dt2_value_decisions import approve_review
+
+    try:
+        data = request.get_json(silent=True)
+
+        approved, context = value_review_context(data)
+
+        record_id = approve_review(
+            value_review_directory(),
+            approved,
+            context,
+            data.get("review_id"),
+            data.get("decisions"),
+        )
+
+        return jsonify({
+            "success": True,
+            "value_decision_record_id": record_id,
+        }), 200
+
+    except (ValueError, KeyError, TypeError):
+        return jsonify({
+            "success": False,
+            "error": "Value review decisions could not be verified.",
+        }), 400
+
+    except Exception:
+        return jsonify({
+            "success": False,
+            "error": "Value review storage unavailable.",
+        }), 503
+
+
 @app.route('/api/push-to-allegrograph', methods=['POST'])
 def push_to_allegrograph():
-    """Push generated RDF to AllegroGraph using selected connection"""
-    import subprocess
-    import sys
-    from pathlib import Path
-    
+    """Ingest only approved and semantically validated datasets."""
+
+    from thinx_ingestion_service import ingest_approved_dataset
+    from thinx_ingestion_metadata import load_ingestion_manifest
+
+    from thinx_allegrograph_transport import (
+        AllegroGraphUploadError,
+        VersionAlreadyExists,
+    )
+
+    from dt3_preupload_flow import DT3UploadBlocked
+    from dt3_public_feedback import public_validation_report
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "success": False,
+            "error": "Invalid ingestion request.",
+        }), 400
+
+    connection_id = data.get("connection_id")
+    record_id = data.get("decision_record_id")
+
+    if (
+        not isinstance(connection_id, str)
+        or not connection_id
+        or not isinstance(record_id, str)
+        or not record_id
+    ):
+        return jsonify({
+            "success": False,
+            "error": (
+                "Connection and approved mapping "
+                "decision record are required."
+            ),
+        }), 400
+
+    connection = owned_connection(connection_id)
+
+    if not connection:
+        return jsonify({
+            "success": False,
+            "error": "Connection not found.",
+        }), 404
+
+    manifest_path = app.config.get(
+        "THINX_INGESTION_MANIFEST"
+    ) or os.getenv("THINX_INGESTION_MANIFEST")
+
+    if not manifest_path:
+        return jsonify({
+            "success": False,
+            "error": "Trusted ingestion metadata is not configured.",
+        }), 503
+
     try:
-        data = request.get_json()
-        connection_id = data.get('connection_id')
-        
-        if not connection_id:
-            return jsonify({
-                'success': False,
-                'error': 'No connection specified'
-            }), 400
-        
-        # Get the connection details
-        connection = connection_manager.get_connection(connection_id)
-        if not connection:
-            return jsonify({
-                'success': False,
-                'error': 'Connection not found'
-            }), 404
-        
-        # Use /workspace which is mounted from root directory in docker-compose
-        base_dir = Path('/workspace')
-        
-        # Check if cleaned_data.json exists (required for RDF generation)
-        cleaned_data = base_dir / 'cleaned_data.json'
-        if not cleaned_data.exists():
-            return jsonify({
-                'success': False,
-                'error': 'cleaned_data.json not found. Please run data processing first (Step 4).'
-            }), 400
-        
-        # Run the push_to_allegrograph.py script (which generates RDF from cleaned_data.json and pushes it)
-        python_executable = sys.executable
-        push_script = base_dir / 'push_to_allegrograph.py'
-        
-        if not push_script.exists():
-            return jsonify({
-                'success': False,
-                'error': 'push_to_allegrograph.py script not found'
-            }), 500
-        
-        print(f"[Push] Running push_to_allegrograph.py from {base_dir}")
-        print(f"[Push] Using connection: {connection['name']} at {connection['host']}:{connection['port']}")
-        
-        # Set environment variables for the script to use
-        env = {
-            **dict(os.environ),
-            'AGRAPH_HOST': connection['host'],
-            'AGRAPH_PORT': str(connection['port']),
-            'AGRAPH_REPOSITORY': connection['repository'],
-            'AGRAPH_USER': connection['username'],
-            'AGRAPH_PASSWORD': connection['password']
-        }
-        
-        result = subprocess.run(
-            [python_executable, str(push_script)],
-            capture_output=True,
-            text=True,
-            cwd=base_dir,
-            timeout=120,
-            env=env
+        manifest, metadata = load_ingestion_manifest(
+            manifest_path,
+            connection_id,
+            connection,
         )
-        
-        print(f"[Push] Script return code: {result.returncode}")
-        print(f"[Push] Script stdout: {result.stdout}")
-        print(f"[Push] Script stderr: {result.stderr}")
-        
-        if result.returncode == 0:
-            # Check if the output indicates actual success
-            output = result.stdout + result.stderr
-            
-            # Check for actual success indicators first
-            has_success = 'SUCCESS' in output or 'successfully' in output.lower() or 'Triples added:' in output
-            
-            # Ignore ontology parsing warnings - they don't affect data upload
-            if 'Error loading ontology' in output and has_success:
-                # Filter out the ontology error from output shown to user
-                output_lines = output.split('\n')
-                filtered_output = '\n'.join([
-                    line for line in output_lines 
-                    if not any(err in line for err in ['Error loading ontology', 'Bad syntax', 'Prefix', 'not bound'])
-                ])
-                output = filtered_output
-            
-            # Check for critical errors (not ontology warnings)
-            critical_errors = ['MALFORMED DATA', 'Upload failed', 'Failed to create repository']
-            if any(err in output for err in critical_errors):
-                return jsonify({
-                    'success': False,
-                    'error': 'RDF generation or upload failed. Check logs.',
-                    'output': output
-                }), 500
-            
-            return jsonify({
-                'success': True,
-                'message': f'Data successfully pushed to AllegroGraph ({connection["name"]})!',
-                'output': output
-            })
-        else:
-            error_msg = result.stderr if result.stderr else result.stdout
-            return jsonify({
-                'success': False,
-                'error': f'Error: {error_msg}'
-            }), 500
-    
-    except subprocess.TimeoutExpired:
-        return jsonify({'success': False, 'error': 'Operation timed out'}), 500
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
+
+        workspace = app.config.get(
+            "DT2_WORKSPACE", "/workspace"
+        )
+
+        result = ingest_approved_dataset(
+            workspace,
+            record_id,
+            g.current_user["id"],
+            metadata,
+            connection,
+            base_uri=manifest["base_uri"],
+            dataset_scope=manifest["dataset_scope"],
+            version_uri=manifest["version_uri"],
+            expected_source_sha256=manifest["source_sha256"],
+            value_review_required=(
+                manifest.get("value_review_required") is True
+            ),
+            value_decision_record_id=data.get(
+                "value_decision_record_id"
+            ),
+            value_review_directory=value_review_directory(),
+            review_connection_id=connection_id,
+        )
+
+        if result["upload_result"].get("verified") is not True:
+            raise AllegroGraphUploadError(
+                "Upload verification failed."
+            )
+
+        result["validation_report"] = public_validation_report(
+            result["validation_report"]
+        )
+
+        return jsonify({
+            "success": True,
+            "message": "Validated RDF upload verified.",
+            "output": "Semantic validation and upload completed.",
+            "result": result,
+        }), 200
+
+    except DT3UploadBlocked as exc:
+        return jsonify({
+            "success": False,
+            "error": "SHACL validation failed. Upload blocked.",
+            "validation_report": public_validation_report(
+                exc.report
+            ),
+        }), 422
+
+    except VersionAlreadyExists:
+        return jsonify({
+            "success": False,
+            "error": "Dataset version already exists.",
+        }), 409
+
+    except AllegroGraphUploadError as exc:
+        return jsonify({
+            "success": False,
+            "error": str(exc),
+        }), 502
+
+    except ValueError:
+        return jsonify({
+            "success": False,
+            "error": (
+                "Dataset approval, metadata or RDF "
+                "generation checks failed."
+            ),
+        }), 400
+
+    except Exception:
+        return jsonify({
+            "success": False,
+            "error": "Semantic ingestion could not be completed.",
+        }), 500
 
 
 @app.route('/api/ai-status', methods=['GET'])
@@ -1520,57 +1869,126 @@ def pull_model():
 
 @app.route('/api/apply-mapping', methods=['POST'])
 def apply_mapping():
-    """Apply column mapping to the uploaded file"""
-    import pandas as pd
+    """Apply an approved researcher-first mapping."""
+    from dt2_mapping_contract import (
+        validate_reviewed_mapping,
+        validate_source_columns,
+        validate_rename,
+    )
+    from dt2_approval import (
+        read_source_snapshot,
+        verify_approval_token,
+    )
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "success": False,
+            "error": "Invalid mapping request.",
+        }), 400
+
+    if data.get("researcher_approved") is not True:
+        return jsonify({
+            "success": False,
+            "error": "Researcher approval required.",
+        }), 403
+
     try:
-        data = request.get_json()
-        mapping = data.get('mapping')
-        
-        if not mapping:
-            return jsonify({'success': False, 'error': 'Mapping required'}), 400
-            
-        # Filter out nulls/empty mappings
-        rename_dict = {k: v for k, v in mapping.items() if v}
-        
-        if not rename_dict:
-            return jsonify({'success': True, 'message': 'No changes needed'})
-            
-        base_dir = Path('/workspace')
-        excel_path = base_dir / 'data.xlsx'
-        
-        if excel_path.exists():
-            df = pd.read_excel(excel_path)
-            df.rename(columns=rename_dict, inplace=True)
-            df.to_excel(excel_path, index=False)
-            return jsonify({'success': True, 'message': 'Excel file updated'})
-            
-        # Check JSON
-        uploads_dir = base_dir / 'uploads'
-        if uploads_dir.exists():
-            json_files = list(uploads_dir.glob('*.json'))
-            if json_files:
-                file_path = json_files[0]
-                with open(file_path, 'r') as f:
-                    json_data = json.load(f)
-                
-                # Update keys in all records
-                new_data = []
-                for record in json_data:
-                    new_record = {}
-                    for k, v in record.items():
-                        new_key = rename_dict.get(k, k)
-                        new_record[new_key] = v
-                    new_data.append(new_record)
-                    
-                with open(file_path, 'w') as f:
-                    json.dump(new_data, f, indent=2)
-                    
-                return jsonify({'success': True, 'message': 'JSON file updated'})
-                
-        return jsonify({'success': False, 'error': 'No file found to update'}), 404
-        
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
+        plan = validate_reviewed_mapping(data)
+
+        snapshot = read_source_snapshot(
+            app.config.get("DT2_WORKSPACE", "/workspace")
+        )
+
+        validate_source_columns(plan, snapshot["columns"])
+
+        context = verify_approval_token(
+            data.get("approval_token"),
+            plan,
+            snapshot,
+            g.current_user["id"],
+            config.SECRET_KEY,
+        )
+
+        mapping = {
+            source: target
+            for source, target in data["mapping"].items()
+            if target
+        }
+
+        validate_rename(mapping, snapshot["columns"])
+
+        context.update({
+            "fixed_mapping": plan["fixed_mapping"],
+            "missing_concepts": plan["missing_concepts"],
+            "warnings": plan["warnings"],
+            "mandatory_mode": plan["mandatory_mode"],
+            "require_interviewee": plan["require_interviewee"],
+        })
+
+        source_path = snapshot["path"]
+        document = snapshot["document"]
+
+        def write_staged_file(staged_path):
+            if source_path.suffix.lower() == ".xlsx":
+                sheet = document.worksheets[0]
+
+                for index, column in enumerate(
+                    snapshot["columns"], start=1
+                ):
+                    if column in mapping:
+                        sheet.cell(row=1, column=index).value = mapping[column]
+
+                document.save(staged_path)
+
+            else:
+                mapped_records = [
+                    {
+                        mapping.get(key, key): value
+                        for key, value in record.items()
+                    }
+                    for record in document
+                ]
+
+                with open(staged_path, "w", encoding="utf-8") as file:
+                    json.dump(mapped_records, file, indent=2)
+
+        record_id = apply_with_decision_record(
+            source_path=source_path,
+            write_staged_file=write_staged_file,
+            mapping=mapping,
+            date_kind=plan["date_kind"],
+            researcher_approved=True,
+            interview_date_approved=plan["interview_date_approved"],
+            approval_context=context,
+            expected_source_sha256=snapshot["sha256"],
+        )
+
+        return jsonify({
+            "success": True,
+            "message": "Approved mapping applied.",
+            "decision_record_id": record_id,
+            "warnings": plan["warnings"],
+        })
+
+    except FileNotFoundError as exc:
+        return jsonify({
+            "success": False,
+            "error": str(exc),
+        }), 404
+
+    except ValueError as exc:
+        return jsonify({
+            "success": False,
+            "error": str(exc),
+        }), 400
+
+    except Exception:
+        return jsonify({
+            "success": False,
+            "error": "Mapping application failed.",
+        }), 500
 
 
 @app.route('/api/data-preview', methods=['GET'])
@@ -1584,7 +2002,9 @@ def get_data_preview():
         if excel_path.exists():
             df = pd.read_excel(excel_path, nrows=10)
             # Replace NaN with None (which becomes null in JSON)
-            df = df.where(pd.notna(df), None)
+            # Ali begin: Null-safe preview: object dtype keeps None, a number column would turn it back into NaN
+            df = df.astype(object).where(pd.notna(df), None)
+            # Ali end: Null-safe preview
             return jsonify({
                 'success': True,
                 'preview': df.to_dict('records'),
@@ -1726,7 +2146,9 @@ def transform_column():
         
         # Get preview with proper null handling
         preview_data = df[column_name].head(5)
-        preview_data = preview_data.where(pd.notna(preview_data), None)
+        # Ali begin: Null-safe column preview: the same NaN fix as the data preview
+        preview_data = preview_data.astype(object).where(pd.notna(preview_data), None)
+        # Ali end: Null-safe column preview
         
         return jsonify({
             'success': True,
@@ -1740,141 +2162,83 @@ def transform_column():
 
 @app.route('/api/suggest-mapping', methods=['POST'])
 def suggest_mapping():
-    """
-    Use local AI to intelligently map source columns to CDM schema.
-    
-    This endpoint uses a local LLM to analyze source data column names
-    and suggest appropriate mappings to the Common Data Model schema.
-    The AI is strictly constrained to only suggest fields that actually
-    exist in models.CDM_SCHEMA, preventing hallucination.
-    
-    Request JSON:
-        {
-            "columns": [array of source column names],
-            "model": str (optional, default 'llama3'),
-            "auto_transform": bool (optional, default true)
-        }
-        
-    Returns:
-        JSON response:
-        {
-            "success": true,
-            "mapping": {source_col: "Entity.field" or null},
-            "transformations_applied": [{"column": str, "transformation": str}]
-        }
-        
-    Note:
-        - All AI inference happens locally - GDPR compliant
-        - Requires Ollama service running (docker-compose --profile ai up)
-        - AI cannot suggest fields not defined in CDM schema
-        - Auto-transformation applies recommended data cleaning
-        - Processing time: 30s-5min depending on model size
-    """
-    import pandas as pd
-    import re
-    from datetime import datetime as dt
-    
+    """Suggest mappings only for columns not fixed by the researcher."""
+    from dt2_mapping_contract import build_mapping_plan, schema_for_ai
+    from dt2_mandatory_mapping import merge_ai_mapping
+    from dt2_mapping_contract import validate_source_columns
+    from dt2_approval import read_source_snapshot, issue_approval_token
+
+    data = request.get_json(silent=True)
+
     try:
-        data = request.get_json()
-        source_columns = data.get('columns', [])
-        model = data.get('model', 'llama3')
-        auto_transform = data.get('auto_transform', True)
-        
-        # Get CDM schema from models
-        from models import CDM_SCHEMA
-        
-        mapper = SmartMapper()
-        if not mapper.is_available():
-            return jsonify({
-                'success': False,
-                'error': 'Ollama AI service is not available. Please start it with: docker-compose --profile ai up'
-            }), 503
-            
-        result = mapper.suggest_mapping(source_columns, CDM_SCHEMA, model=model)
-        
-        # Extract mapping and transformations from AI response
-        if isinstance(result, dict) and 'mapping' in result:
-            mapping = result.get('mapping', {})
-            transformations = result.get('transformations', {})
-        else:
-            # Fallback for old format (just mapping)
-            mapping = result
-            transformations = {}
-        
-        # Apply transformations automatically if requested
-        applied_transformations = []
-        if auto_transform and transformations:
-            base_dir = Path('/workspace')
-            excel_path = base_dir / 'data.xlsx'
-            
-            if excel_path.exists():
-                df = pd.read_excel(excel_path)
-                
-                for column_name, transform_type in transformations.items():
-                    if column_name not in df.columns:
-                        continue
-                        
-                    try:
-                        # Apply the transformation (all 6 types)
-                        if transform_type == 'fill_missing':
-                            df[column_name] = df[column_name].fillna('Unknown')
-                            df[column_name] = df[column_name].replace('', 'Unknown')
-                            df[column_name] = df[column_name].replace('nan', 'Unknown')
-                            df[column_name] = df[column_name].replace('None', 'Unknown')
-                            
-                        elif transform_type == 'normalize_case':
-                            mask = df[column_name].notna()
-                            df.loc[mask, column_name] = df.loc[mask, column_name].astype(str).str.title()
-                            
-                        elif transform_type == 'format_date':
-                            df[column_name] = pd.to_datetime(df[column_name], errors='coerce').dt.strftime('%Y-%m-%d')
-                            
-                        elif transform_type == 'clean_text':
-                            df[column_name] = df[column_name].fillna('').astype(str).apply(
-                                lambda x: re.sub(r'[^\w\s-]', '', x).strip() if x not in ['nan', 'None', ''] else ''
-                            )
-                            
-                        elif transform_type == 'to_numerical':
-                            # Convert Yes/No and other categorical to numbers
-                            unique_vals = df[column_name].dropna().unique()
-                            if len(unique_vals) <= 2:
-                                unique_lower = [str(v).lower() for v in unique_vals]
-                                if 'yes' in unique_lower or 'no' in unique_lower:
-                                    df[column_name] = df[column_name].apply(
-                                        lambda x: 1 if str(x).lower() in ['yes', 'y', 'true', '1'] else 0 if str(x).lower() in ['no', 'n', 'false', '0'] else None
-                                    )
-                                else:
-                                    df[column_name] = df[column_name].map({unique_vals[0]: 0, unique_vals[1]: 1})
-                            else:
-                                df[column_name] = pd.Categorical(df[column_name]).codes
-                                
-                        elif transform_type == 'to_categorical':
-                            # Only apply to numerical columns
-                            if pd.api.types.is_numeric_dtype(df[column_name]):
-                                df[column_name] = pd.cut(df[column_name], bins=[0, 18, 35, 60, 100], 
-                                                        labels=['Child', 'Young Adult', 'Adult', 'Senior'], 
-                                                        include_lowest=True)
-                        
-                        applied_transformations.append({
-                            'column': column_name,
-                            'transformation': transform_type
-                        })
-                    except Exception as e:
-                        # Log but don't fail the whole process
-                        print(f"Warning: Failed to apply {transform_type} to {column_name}: {e}")
-                
-                # Save if any transformations were applied
-                if applied_transformations:
-                    df.to_excel(excel_path, index=False)
-        
+        plan = build_mapping_plan(data)
+        snapshot = read_source_snapshot(
+            app.config.get("DT2_WORKSPACE", "/workspace")
+        )
+        validate_source_columns(plan, snapshot["columns"])
+
+        approval_token = issue_approval_token(
+            plan, snapshot, g.current_user["id"],
+            config.SECRET_KEY
+        )
+    except FileNotFoundError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 404
+    except ValueError as exc:
         return jsonify({
-            'success': True,
-            'mapping': mapping,
-            'transformations_applied': applied_transformations
+            "success": False,
+            "error": str(exc),
+        }), 400
+
+    try:
+        remaining = plan["remaining_columns"]
+
+        if remaining:
+            mapper = SmartMapper()
+
+            if not mapper.is_available():
+                return jsonify({
+                    "success": False,
+                    "error": "Ollama AI service is not available.",
+                }), 503
+
+            result = mapper.suggest_mapping(
+                remaining,
+                schema_for_ai(),
+                model=data.get("model", "llama3"),
+            )
+
+            if isinstance(result, dict) and "mapping" in result:
+                suggestions = result["mapping"]
+            else:
+                suggestions = result
+        else:
+            suggestions = {}
+
+        mapping = merge_ai_mapping(plan, suggestions)
+
+        return jsonify({
+            "success": True,
+            "mapping": mapping,
+            "fixed_mapping": plan["fixed_mapping"],
+            "approval_token": approval_token,
+            "remaining_columns": remaining,
+            "missing_concepts": plan["missing_concepts"],
+            "warnings": plan["warnings"],
+            "date_kind": plan["date_kind"],
+            "transformations_applied": [],
         })
-        
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
+
+    except ValueError as exc:
+        return jsonify({
+            "success": False,
+            "error": str(exc),
+        }), 422
+
+    except Exception:
+        return jsonify({
+            "success": False,
+            "error": "Mapping suggestion failed.",
+        }), 500
 
 
 # ============================================================================
@@ -1905,8 +2269,8 @@ def get_fair_data_point_info():
         information for requesting access to datasets.
     """
     try:
-        # Use verify_ssl=False to handle expired/self-signed certificates
-        fdp_client = FairDataPointClient(verify_ssl=False)
+        # Certificates are verified (D-S6); FDP_VERIFY_SSL=false only for a known self-signed test server
+        fdp_client = FairDataPointClient(verify_ssl=config.FDP_VERIFY_SSL)
         fdp_info = fdp_client.get_fdp_metadata()
         
         if not fdp_info:
@@ -1959,8 +2323,8 @@ def get_fair_catalogs():
         requesting access credentials from the data owner.
     """
     try:
-        # Use verify_ssl=False to handle expired/self-signed certificates
-        fdp_client = FairDataPointClient(verify_ssl=False)
+        # Certificates are verified (D-S6); FDP_VERIFY_SSL=false only for a known self-signed test server
+        fdp_client = FairDataPointClient(verify_ssl=config.FDP_VERIFY_SSL)
         
         # Get FDP info for contact information
         fdp_info = fdp_client.get_fdp_metadata()
@@ -2009,8 +2373,8 @@ def get_fair_catalog_details(catalog_id: str):
         import urllib.parse
         catalog_url = urllib.parse.unquote(catalog_id)
         
-        # Use verify_ssl=False to handle expired/self-signed certificates
-        fdp_client = FairDataPointClient(verify_ssl=False)
+        # Certificates are verified (D-S6); FDP_VERIFY_SSL=false only for a known self-signed test server
+        fdp_client = FairDataPointClient(verify_ssl=config.FDP_VERIFY_SSL)
         catalog = fdp_client.get_catalog_details(catalog_url)
         
         if not catalog:
@@ -2035,5 +2399,14 @@ def get_fair_catalog_details(catalog_id: str):
         }), 500
 
 
+
+
+
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    # Finding H2: debug mode is off unless it is asked for explicitly. With
+    # FLASK_ENV=production (the default) the Werkzeug debugger is never exposed.
+    debug = config.FLASK_DEBUG and not IS_PRODUCTION
+    if debug:
+        app.logger.warning("Starting with the Werkzeug debugger enabled. "
+                           "Never do this on a shared or reachable host.")
+    app.run(host=config.FLASK_HOST, port=config.FLASK_PORT, debug=debug)

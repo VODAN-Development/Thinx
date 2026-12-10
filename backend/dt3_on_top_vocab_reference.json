@@ -1,0 +1,321 @@
+{
+  "source_workbook": "on-top mapping(1).xlsx",
+  "source_sheet": "Vocabularies",
+  "source_note": "Incident domains are Liam's; the others are Thinx proposals to agree with the researchers.",
+  "source_rows": "5-56",
+  "validation_intent": "Provisional reference list for non-blocking researcher-review warnings. Final policy to be ratified.",
+  "entries": [
+    {
+      "scheme": "Incident domain (hdsdom, Liam)",
+      "code": "humanTrafficking",
+      "label": "Human trafficking",
+      "note": "every Thinx case"
+    },
+    {
+      "scheme": "Incident domain (hdsdom, Liam)",
+      "code": "sexualViolence",
+      "label": "Sexual violence",
+      "note": "when O shows sexual violence"
+    },
+    {
+      "scheme": "Incident domain (hdsdom, Liam)",
+      "code": "humanRightsAbuse",
+      "label": "Human rights abuse",
+      "note": "when O shows abuse"
+    },
+    {
+      "scheme": "Incident domain (hdsdom, Liam)",
+      "code": "migration",
+      "label": "Migration event",
+      "note": "when M holds a route"
+    },
+    {
+      "scheme": "Incident domain (hdsdom, Liam)",
+      "code": "humanitarian",
+      "label": "Humanitarian event",
+      "note": "not set by Thinx"
+    },
+    {
+      "scheme": "Incident domain (hdsdom, Liam)",
+      "code": "military",
+      "label": "Military event",
+      "note": "not set by Thinx"
+    },
+    {
+      "scheme": "Incident domain (hdsdom, Liam)",
+      "code": "political",
+      "label": "Political event",
+      "note": "not set by Thinx"
+    },
+    {
+      "scheme": "Incident domain (hdsdom, Liam)",
+      "code": "environmental",
+      "label": "Environmental event",
+      "note": "not set by Thinx"
+    },
+    {
+      "scheme": "Coercion type (thinx)",
+      "code": "detention",
+      "label": "Detention",
+      "note": null
+    },
+    {
+      "scheme": "Coercion type (thinx)",
+      "code": "beating",
+      "label": "Beating",
+      "note": null
+    },
+    {
+      "scheme": "Coercion type (thinx)",
+      "code": "torture",
+      "label": "Torture",
+      "note": null
+    },
+    {
+      "scheme": "Coercion type (thinx)",
+      "code": "killing",
+      "label": "Killing",
+      "note": "usually witnessed"
+    },
+    {
+      "scheme": "Coercion type (thinx)",
+      "code": "phone-confiscation",
+      "label": "Phone confiscation",
+      "note": "N"
+    },
+    {
+      "scheme": "Coercion type (thinx)",
+      "code": "sexual-violence",
+      "label": "Sexual violence",
+      "note": "broader concept of the next two"
+    },
+    {
+      "scheme": "Coercion type (thinx)",
+      "code": "rape",
+      "label": "Rape",
+      "note": null
+    },
+    {
+      "scheme": "Coercion type (thinx)",
+      "code": "forced-pregnancy",
+      "label": "Forced pregnancy",
+      "note": null
+    },
+    {
+      "scheme": "Coercion type (thinx)",
+      "code": "forced-labour",
+      "label": "Forced labour",
+      "note": null
+    },
+    {
+      "scheme": "Coercion type (thinx)",
+      "code": "extortion",
+      "label": "Extortion",
+      "note": "goes with a Ransom"
+    },
+    {
+      "scheme": "Interview mode (thinx)",
+      "code": "face-to-face",
+      "label": "Face-to-face",
+      "note": null
+    },
+    {
+      "scheme": "Interview mode (thinx)",
+      "code": "phone",
+      "label": "Phone",
+      "note": null
+    },
+    {
+      "scheme": "Interview mode (thinx)",
+      "code": "whatsapp",
+      "label": "WhatsApp",
+      "note": null
+    },
+    {
+      "scheme": "Interview mode (thinx)",
+      "code": "other",
+      "label": "Other",
+      "note": null
+    },
+    {
+      "scheme": "Interviewee type (thinx)",
+      "code": "participant",
+      "label": "Participant",
+      "note": "sample sheet wording"
+    },
+    {
+      "scheme": "Interviewee type (thinx)",
+      "code": "resource-person",
+      "label": "Resource person",
+      "note": "sample sheet wording"
+    },
+    {
+      "scheme": "Interviewee type (thinx)",
+      "code": "expert",
+      "label": "Expert",
+      "note": "sample sheet wording"
+    },
+    {
+      "scheme": "Interviewee type (thinx)",
+      "code": "victim",
+      "label": "Victim",
+      "note": "event graph wording"
+    },
+    {
+      "scheme": "Interviewee type (thinx)",
+      "code": "witness",
+      "label": "Witness",
+      "note": "event graph wording"
+    },
+    {
+      "scheme": "Interviewee type (thinx)",
+      "code": "professional",
+      "label": "Professional",
+      "note": "event graph wording; align both lists with Danial"
+    },
+    {
+      "scheme": "Actor type (hds:actorType values)",
+      "code": "trafficker",
+      "label": "Trafficker",
+      "note": null
+    },
+    {
+      "scheme": "Actor type (hds:actorType values)",
+      "code": "smuggler",
+      "label": "Smuggler",
+      "note": null
+    },
+    {
+      "scheme": "Actor type (hds:actorType values)",
+      "code": "guard",
+      "label": "Guard",
+      "note": null
+    },
+    {
+      "scheme": "Actor type (hds:actorType values)",
+      "code": "chief-of-place",
+      "label": "Chief of place",
+      "note": "DT01"
+    },
+    {
+      "scheme": "Actor type (hds:actorType values)",
+      "code": "broker",
+      "label": "Broker",
+      "note": null
+    },
+    {
+      "scheme": "Actor type (hds:actorType values)",
+      "code": "driver",
+      "label": "Driver",
+      "note": null
+    },
+    {
+      "scheme": "Communication tool (thinx)",
+      "code": "phone-call",
+      "label": "Phone call",
+      "note": null
+    },
+    {
+      "scheme": "Communication tool (thinx)",
+      "code": "sms",
+      "label": "SMS",
+      "note": null
+    },
+    {
+      "scheme": "Communication tool (thinx)",
+      "code": "whatsapp",
+      "label": "WhatsApp",
+      "note": null
+    },
+    {
+      "scheme": "Communication tool (thinx)",
+      "code": "telegram",
+      "label": "Telegram",
+      "note": null
+    },
+    {
+      "scheme": "Communication tool (thinx)",
+      "code": "facebook",
+      "label": "Facebook Messenger",
+      "note": null
+    },
+    {
+      "scheme": "Communication tool (thinx)",
+      "code": "in-person",
+      "label": "In person",
+      "note": "offline"
+    },
+    {
+      "scheme": "Communication tool (thinx)",
+      "code": "intermediary",
+      "label": "Through an intermediary",
+      "note": "offline"
+    },
+    {
+      "scheme": "Payment method (thinx)",
+      "code": "cash",
+      "label": "Cash",
+      "note": null
+    },
+    {
+      "scheme": "Payment method (thinx)",
+      "code": "hawala",
+      "label": "Hawala",
+      "note": null
+    },
+    {
+      "scheme": "Payment method (thinx)",
+      "code": "mobile-money",
+      "label": "Mobile money",
+      "note": null
+    },
+    {
+      "scheme": "Payment method (thinx)",
+      "code": "bank-transfer",
+      "label": "Bank transfer",
+      "note": null
+    },
+    {
+      "scheme": "Payment method (thinx)",
+      "code": "via-relatives",
+      "label": "Through relatives",
+      "note": null
+    },
+    {
+      "scheme": "Date kind (thinx:dateKind values)",
+      "code": "event",
+      "label": "Date of the event",
+      "note": "the normal case"
+    },
+    {
+      "scheme": "Date kind (thinx:dateKind values)",
+      "code": "interview",
+      "label": "Interview date as approved stand-in",
+      "note": "R9"
+    },
+    {
+      "scheme": "Location level (thinx:locationLevel values)",
+      "code": "country",
+      "label": "Country",
+      "note": null
+    },
+    {
+      "scheme": "Location level (thinx:locationLevel values)",
+      "code": "region",
+      "label": "Region",
+      "note": null
+    },
+    {
+      "scheme": "Location level (thinx:locationLevel values)",
+      "code": "city",
+      "label": "City or town",
+      "note": null
+    },
+    {
+      "scheme": "Location level (thinx:locationLevel values)",
+      "code": "site",
+      "label": "Site",
+      "note": "camp, warehouse, ..."
+    }
+  ]
+}

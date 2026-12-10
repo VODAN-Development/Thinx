@@ -3,9 +3,11 @@
  */
 
 import axios from 'axios'
+import { authState, clearSession, hasValidSession } from './auth'
 
-// Get API URL from environment or default to localhost
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
+// Same origin by default: Caddy serves the app and forwards /api to the backend (D-S6).
+// Set VITE_API_URL only when the API runs on a different address.
+export const API_BASE_URL = import.meta.env.VITE_API_URL || ''
 
 // Create axios instance with default config
 const apiClient = axios.create({
@@ -13,12 +15,17 @@ const apiClient = axios.create({
   headers: {
     'Content-Type': 'application/json'
   },
+  // Authentication travels as a Bearer token in the Authorization header (D-S2, D-A1),
+  // added by the request interceptor below; no cookie is needed.
   timeout: 150000  // Increased to 150 seconds for AI operations
 })
 
 // Request interceptor for logging (development only)
 apiClient.interceptors.request.use(
   config => {
+    if (hasValidSession()) {
+      config.headers.set('Authorization', `Bearer ${authState.accessToken}`)
+    }
     if (import.meta.env.MODE === 'development') {
       console.log(`API Request: ${config.method.toUpperCase()} ${config.url}`)
     }
@@ -35,6 +42,8 @@ apiClient.interceptors.response.use(
     return response
   },
   error => {
+    // The session expired or was never established: send the user back to the
+    // login screen instead of showing an empty page full of failed requests.
     // Only log errors in development mode
     if (import.meta.env.MODE === 'development') {
       if (error.response) {
@@ -45,15 +54,34 @@ apiClient.interceptors.response.use(
         console.error('API Error:', error.message)
       }
     }
+    // A 401 from a protected endpoint means the current session is not valid.
+    // A 401 on /login is just a failed login attempt.
+    if (error.response?.status === 401 &&
+      !['/login', '/register'].includes(error.config?.url)) {
+    clearSession()
+    if (window.location.pathname !== '/login') {
+      window.location.replace('/login')
+    }
+}
     return Promise.reject(error)
   }
 )
 
 export default {
+  async login(username, password) {
+    const response = await apiClient.post('/login', { username, password })
+    return response.data
+  },
+
+  async register(username, password) {
+    const response = await apiClient.post('/register', { username, password })
+    return response.data
+  },
+
   // Connection management
-  async getConnections(userId = null) {
-    const params = userId ? { user_id: userId } : {}
-    const response = await apiClient.get('/connections', { params })
+  async getConnections() {
+    // The backend determines the owner from the authenticated token.
+    const response = await apiClient.get('/connections')
     return response.data
   },
 
@@ -144,16 +172,16 @@ export default {
     return response.data
   },
 
-  async suggestMapping(columns, model = 'llama3', signal = null) {
-    const config = signal ? { signal } : {}
-    const response = await apiClient.post('/suggest-mapping', { columns, model }, config)
-    return response.data
-  },
+  async suggestMapping(request, signal = null) {
+  const config = signal ? { signal } : {}
+  const response = await apiClient.post('/suggest-mapping', request, config)
+  return response.data
+},
+  async applyMapping(request) {
+  const response = await apiClient.post('/apply-mapping', request)
+  return response.data
+},
 
-  async applyMapping(mapping) {
-    const response = await apiClient.post('/apply-mapping', { mapping })
-    return response.data
-  },
 
   async getDataPreview() {
     const response = await apiClient.get('/data-preview')
@@ -173,7 +201,7 @@ export default {
   async uploadFile(file) {
     const formData = new FormData()
     formData.append('file', file)
-    
+
     const response = await apiClient.post('/upload', formData, {
       headers: {
         'Content-Type': 'multipart/form-data'
@@ -195,9 +223,29 @@ export default {
   },
 
   // Push to AllegroGraph
-  async pushToAllegroGraph(connectionId) {
+  async suggestValueReview(connectionId, decisionRecordId) {
+    const response = await apiClient.post('/value-review/suggest', {
+      connection_id: connectionId,
+      decision_record_id: decisionRecordId
+    }, { timeout: 600000 })
+    return response.data
+  },
+
+  async approveValueReview(connectionId, decisionRecordId, reviewId, decisions) {
+    const response = await apiClient.post('/value-review/approve', {
+      connection_id: connectionId,
+      decision_record_id: decisionRecordId,
+      review_id: reviewId,
+      decisions
+    })
+    return response.data
+  },
+
+  async pushToAllegroGraph(connectionId, decisionRecordId, valueDecisionRecordId = null) {
     const response = await apiClient.post('/push-to-allegrograph', {
-      connection_id: connectionId
+      connection_id: connectionId,
+      decision_record_id: decisionRecordId,
+      value_decision_record_id: valueDecisionRecordId
     })
     return response.data
   },
