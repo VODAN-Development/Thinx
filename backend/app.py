@@ -1109,11 +1109,17 @@ def get_schema():
     """Get the CDM schema"""
     try:
         from dt2_schema_draft import DRAFT_CDM_SCHEMA
+        # Ali begin: Reserved targets import: the mandatory-concept targets the review screen must not offer
+        from dt2_mandatory_mapping import RESERVED_TARGETS
+        # Ali end: Reserved targets import
         schema = DRAFT_CDM_SCHEMA
-        
+
         return jsonify({
             'success': True,
-            'schema': schema
+            'schema': schema,
+            # Ali begin: Reserved targets: one source of truth for the frontend's optional target filter
+            'reserved_targets': sorted(RESERVED_TARGETS)
+            # Ali end: Reserved targets
         }), 200
     except Exception as e:
         return jsonify({
@@ -2163,7 +2169,10 @@ def transform_column():
 @app.route('/api/suggest-mapping', methods=['POST'])
 def suggest_mapping():
     """Suggest mappings only for columns not fixed by the researcher."""
-    from dt2_mapping_contract import build_mapping_plan, schema_for_ai
+    from dt2_mapping_contract import build_mapping_plan
+    # Ali begin: One-to-one suggestion import: round-based AI pairing of unused columns and unused targets
+    from dt2_mapping_contract import suggest_optional_mapping
+    # Ali end: One-to-one suggestion import
     from dt2_mandatory_mapping import merge_ai_mapping
     from dt2_mapping_contract import validate_source_columns
     from dt2_approval import read_source_snapshot, issue_approval_token
@@ -2191,6 +2200,9 @@ def suggest_mapping():
 
     try:
         remaining = plan["remaining_columns"]
+        # Ali begin: AI notes: duplicate and unresolved suggestions are reported to the researcher
+        ai_notes = []
+        # Ali end: AI notes
 
         if remaining:
             mapper = SmartMapper()
@@ -2201,16 +2213,11 @@ def suggest_mapping():
                     "error": "Ollama AI service is not available.",
                 }), 503
 
-            result = mapper.suggest_mapping(
-                remaining,
-                schema_for_ai(),
-                model=data.get("model", "llama3"),
+            # Ali begin: One-to-one AI suggestion: invalid, reserved or duplicate answers are asked again instead of failing
+            suggestions, ai_notes = suggest_optional_mapping(
+                mapper, plan, data.get("model", "llama3")
             )
-
-            if isinstance(result, dict) and "mapping" in result:
-                suggestions = result["mapping"]
-            else:
-                suggestions = result
+            # Ali end: One-to-one AI suggestion
         else:
             suggestions = {}
 
@@ -2223,7 +2230,9 @@ def suggest_mapping():
             "approval_token": approval_token,
             "remaining_columns": remaining,
             "missing_concepts": plan["missing_concepts"],
-            "warnings": plan["warnings"],
+            # Ali begin: Suggestion warnings: plan warnings followed by the AI notes
+            "warnings": plan["warnings"] + ai_notes,
+            # Ali end: Suggestion warnings
             "date_kind": plan["date_kind"],
             "transformations_applied": [],
         })
