@@ -166,9 +166,9 @@ services:
       #   Set these in .env file or command line:
       #   AGRAPH_HOST=192.168.1.100 docker-compose up
 
-      # dsip_team begin: Ollama endpoint: lets .env point the backend at an external Ollama, such as the VM host
+      # Ali begin: Ollama endpoint: lets .env point the backend at an external Ollama, such as the VM host
       - OLLAMA_HOST=${OLLAMA_HOST:-http://ollama:11434}
-      # dsip_team end: Ollama endpoint
+      # Ali end: Ollama endpoint
     volumes:
       # Mount backend code for hot-reload (changes reflect immediately)
       - ./backend:/app
