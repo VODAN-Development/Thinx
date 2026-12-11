@@ -33,6 +33,14 @@ GET /api/schema
 
 The response contains the six-class draft mapping schema.
 
+<!-- Ali begin: Reserved targets field: the schema response names the mandatory-concept targets -->
+
+It also contains reserved_targets: the targets of the
+mandatory concepts, which the review screen never offers
+for another column.
+
+<!-- Ali end: Reserved targets field -->
+
 GET /api/file-columns
 
 The response contains the uploaded source column names.
@@ -105,6 +113,18 @@ Example request:
 
 The AI receives only remaining columns and non-reserved
 mapping targets. It cannot replace mandatory decisions.
+
+<!-- Ali begin: One-to-one suggestion: how unsupported, repeated and unresolved AI answers are handled -->
+
+Only targets that the ETL supports are offered, and each
+target goes to one column at most. When the AI gives one
+target to several columns, the column whose name is closest
+to the target keeps it and the others are asked again, for
+up to three rounds. A column without a unique answer after
+the last round is left unmapped. Both cases are listed in
+warnings.
+
+<!-- Ali end: One-to-one suggestion -->
 
 Supported date_kind values:
 
@@ -359,7 +379,7 @@ The configured resource base and version URI are distinct from the
 vocabulary namespace; production URI ownership remains unresolved.
 
 The current manifest implementation permits only local
-synthetic ingestion into a dedicated thinx_doruk_ repository.
+synthetic ingestion into a dedicated thinx_team_ repository.
 
 Never commit production secrets, real datasets or private
 metadata to Git.

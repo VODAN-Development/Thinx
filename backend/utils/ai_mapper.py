@@ -134,17 +134,13 @@ class SmartMapper:
         prompt = self._build_prompt(source_columns, target_schema)
         
         try:
-            response = requests.post(
-                f"{self.host}/api/generate",
-                json={
-                    "model": model,
-                    "prompt": prompt,
-                    "stream": False,
-                    "format": "json"
-                },
-                timeout=None  # No timeout - let it run as long as needed
-            )
-            
+            # Ali begin: Constrained decoding: Ollama's JSON schema format limits each value to an offered target or null
+            response = self._generate(model, prompt, self._output_schema(source_columns, target_schema))
+            if response.status_code != 200:
+                ### Servers older than Ollama 0.5 accept only the plain JSON mode
+                response = self._generate(model, prompt, "json")
+            # Ali end: Constrained decoding
+
             if response.status_code == 200:
                 result = response.json()
                 parsed = self._parse_response(result['response'], source_columns)
@@ -154,6 +150,49 @@ class SmartMapper:
                 
         except Exception as e:
             return {"error": str(e)}
+
+    # Ali begin: Generate request: one non-streaming Ollama call with the given output format
+    # Send one generation request; no timeout, since large models may take minutes
+    def _generate(self, model, prompt, output_format):
+        return requests.post(
+            f"{self.host}/api/generate",
+            json={
+                "model": model,
+                "prompt": prompt,
+                "stream": False,
+                "format": output_format,
+                ### Greedy decoding: the same columns get the same suggestion, which keeps the audit trail reproducible
+                "options": {"temperature": 0}
+            },
+            timeout=None
+        )
+    # Ali end: Generate request
+
+    # Ali begin: Output schema: every source column is required and its value is an offered target or null
+    # JSON schema for Ollama's structured output, so the decoder cannot emit an unlisted target
+    def _output_schema(self, source_columns, target_schema):
+        targets = [
+            f"{entity_type}.{field['name']}"
+            for entity_type, entity_data in target_schema.items()
+            for field in entity_data.get('fields', [])
+        ]
+        return {
+            "type": "object",
+            "properties": {
+                "mapping": {
+                    "type": "object",
+                    "properties": {
+                        column: {"enum": [*targets, None]}
+                        for column in source_columns
+                    },
+                    "required": list(source_columns),
+                    "additionalProperties": False
+                },
+                "transformations": {"type": "object"}
+            },
+            "required": ["mapping"]
+        }
+    # Ali end: Output schema
 
     def _build_prompt(self, source_columns, target_schema):
         """
@@ -186,7 +225,18 @@ class SmartMapper:
                     'type': field.get('type'),
                     'description': field.get('description', '')
                 })
-        
+
+        # Ali begin: One-shot example from offered fields: the example may name only a target that exists in this schema
+        offered = [f['field'] for f in flat_fields]
+        example_field = next((f for f in offered if not f.endswith('.id')), offered[0] if offered else None)
+        example_column = (example_field or 'source_field').lower().replace('.', '_')
+        example_input = json.dumps([example_column, "unknown_field"])
+        example_output = json.dumps({
+            "mapping": {example_column: example_field, "unknown_field": None},
+            "transformations": {example_column: "clean_text"}
+        })
+        # Ali end: One-shot example from offered fields
+
         return f"""You are a data mapping assistant. Your task is to create a simple JSON mapping between source columns and target schema fields.
 
 CRITICAL RULES:
@@ -196,6 +246,8 @@ CRITICAL RULES:
 - DO NOT wrap the JSON in markdown code blocks
 - The "mapping" object must have EXACTLY these source columns as keys: {json.dumps(source_columns)}
 - Map each source column to a target field in "EntityType.fieldName" format, or null if no match exists
+- Use ONLY the target fields listed under "Target CDM Fields", spelled exactly as listed
+- Each target field may be used for AT MOST ONE source column. If several columns fit the same field, give it to the best fit and map the others to another listed field or null
 
 Source Columns: {json.dumps(source_columns)}
 
@@ -211,9 +263,9 @@ Available Transformations:
 - "to_categorical": Convert age numbers to categories (Child/Adult/Senior)
 
 ONE-SHOT EXAMPLE:
-Input columns: ["user_age", "curr_loc", "unknown_field"]
+Input columns: {example_input}
 Output:
-{{"mapping": {{"user_age": "Victim.age", "curr_loc": "Location.name", "unknown_field": null}}, "transformations": {{"user_age": "to_numerical", "curr_loc": "normalize_case"}}}}
+{example_output}
 
 Now map these source columns: {json.dumps(source_columns)}
 Return ONLY the JSON object, nothing else:"""

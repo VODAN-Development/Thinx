@@ -45,12 +45,14 @@ def load_ingestion_manifest(
             "Synthetic ingestion requires local AllegroGraph."
         )
 
+    # Ali begin: Team repository prefix: only repositories named thinx_team_* accept synthetic ingestion
     if not connection["repository"].startswith(
-        "thinx_doruk_"
+        "thinx_team_"
     ):
         raise ValueError(
             "Dedicated synthetic test repository required."
         )
+    # Ali end: Team repository prefix
 
     fingerprint = manifest.get("source_sha256")
 

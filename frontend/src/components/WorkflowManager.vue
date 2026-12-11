@@ -868,6 +868,9 @@ export default {
       mandatorySources: {}, mappingColumns: [], mandatoryApproved: false,
       traffickerTarget: 'Agent.name', approvalToken: null, approvedRequest: null,
       fixedMapping: {}, mappingWarnings: [], mappingError: '', decisionRecordId: null,
+      // Ali begin: Reserved targets state: filled from /api/schema
+      reservedTargets: [],
+      // Ali end: Reserved targets state
       semanticReport: null, ingestionVerified: false,
       processingWarnings: [],
       valueReview: null,
@@ -1029,8 +1032,9 @@ export default {
       }
     },
     optionalTargetAllowed(target, source) {
-      const reserved = ['TraffickingEvent.date', 'Location.name', 'Agent.name', 'Agent.alias', 'Agent.id', 'Interviewee.id']
-      return this.supportedTargets.includes(target) && !reserved.includes(target) && !Object.entries(this.reviewedMapping || {}).some(([key, value]) => key !== source && value === target)
+      // Ali begin: Server reserved targets: the backend's RESERVED_TARGETS replaces the copied list
+      return this.supportedTargets.includes(target) && !this.reservedTargets.includes(target) && !Object.entries(this.reviewedMapping || {}).some(([key, value]) => key !== source && value === target)
+      // Ali end: Server reserved targets
     },
     async runSmartMapping() {
       if (!this.canRequestMapping) return
@@ -1315,6 +1319,9 @@ export default {
         const response = await api.getSchema()
         if (response.success) {
           this.schema = response.schema
+          // Ali begin: Reserved targets from the server: kept in step with the backend policy
+          this.reservedTargets = response.reserved_targets || []
+          // Ali end: Reserved targets from the server
         }
       } catch (error) {
         // Schema not available - will use defaults
