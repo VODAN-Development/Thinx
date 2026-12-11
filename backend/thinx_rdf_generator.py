@@ -95,6 +95,20 @@ def vocabulary_code(scheme_prefix, value):
     )
 # Ali end: Optional ETL targets
 
+# Ali begin: Coercion flag targets: yes/no columns that each stand for one CDM incident characteristic
+from dt2_schema_draft import COERCION_FLAG_FIELDS
+
+COERCION_FLAG_TARGETS = {
+    f"Attribute.{field}": label
+    for field, label in COERCION_FLAG_FIELDS.items()
+}
+
+SUPPORTED_TARGETS = SUPPORTED_TARGETS | set(COERCION_FLAG_TARGETS)
+
+FLAG_YES = {"yes", "y", "true", "1"}
+FLAG_NO = {"no", "n", "false", "0", "unknown"}
+# Ali end: Coercion flag targets
+
 
 def missing(value):
     return value is None or (
@@ -349,6 +363,44 @@ def add_optional_fields(
 # Ali end: Optional ETL fields
 
 
+# Ali begin: Coercion flags: a yes in a flag column links the event to that CDM incident characteristic
+# Lower-case yes/no text of a flag cell; Excel booleans and 0/1 numbers included
+def flag_answer(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return str(int(value))
+
+    return text_value(value).strip().casefold()
+
+
+# One CDM incident characteristic per flag answered yes; other answers than yes/no only warn
+def add_coercion_flags(graph, row, *, index, event, vocabulary, warnings):
+    for target, label in COERCION_FLAG_TARGETS.items():
+        value = row.get(target)
+
+        if missing(value):
+            continue
+
+        answer = flag_answer(value)
+
+        if answer in FLAG_YES:
+            graph.add((
+                event,
+                HDS.incidentCharacteristic,
+                URIRef(vocabulary[label]),
+            ))
+        elif answer not in FLAG_NO:
+            ### The cell value is not echoed: it may hold free text
+            warnings.append({
+                "row": index,
+                "concept": "incident_characteristic",
+                "message": f"{label} flag must be yes or no; value ignored.",
+            })
+# Ali end: Coercion flags
+
+
 def generate_rdf(
     approved,
     bundle,
@@ -393,6 +445,15 @@ def generate_rdf(
 
     if any("Attribute.type" in row for row in approved["rows"]):
         vocabulary = vocabulary_options(bundle.ontology)
+
+# Ali begin: Flag vocabulary: coercion flag columns also need the pinned CDM characteristics
+    if any(
+        target in row
+        for row in approved["rows"]
+        for target in COERCION_FLAG_TARGETS
+    ):
+        vocabulary = vocabulary_options(bundle.ontology)
+# Ali end: Flag vocabulary
 
     base = resource_base(base_uri)
     version = URIRef(version_uri)
@@ -722,6 +783,14 @@ def generate_rdf(
             base=base, dataset_scope=dataset_scope, warnings=warnings,
         )
 # Ali end: Optional ETL call
+
+# Ali begin: Coercion flags call: characteristics answered yes in this row
+        add_coercion_flags(
+            graph, row,
+            index=index, event=event,
+            vocabulary=vocabulary, warnings=warnings,
+        )
+# Ali end: Coercion flags call
 
     return {
         "graph": graph,
