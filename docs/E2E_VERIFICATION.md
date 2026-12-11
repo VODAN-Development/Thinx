@@ -87,10 +87,10 @@ The 265 backend and 11 ontology loader passes are from separate runs, not a sing
 
 ## 7. Remaining work and handover
 
-- **dsip_team / frontend:** replace the victim-based detail table with incident-oriented rendering; agree backend response requirements if needed. The source-column reload button currently resets decisions and has little visible feedback; source columns already load on upload. Update the obsolete `hds_cdm.ttl` UI description and misleading legacy schema labels.
-- **dsip_team / ETL:** integrate the remaining draft fields and verify supported mappings; seven target fields generated RDF in this earlier test. Date-range transformation is not implemented.
+- **Agata / frontend:** replace the victim-based detail table with incident-oriented rendering; agree backend response requirements if needed. The source-column reload button currently resets decisions and has little visible feedback; source columns already load on upload. Update the obsolete `hds_cdm.ttl` UI description and misleading legacy schema labels.
+- **Ali / ETL:** integrate the remaining draft fields and verify supported mappings; seven target fields generated RDF in this earlier test. Date-range transformation is not implemented.
 - **CDM team:** obtain review/merge of the Thinx extension and date precision changes; repin exact approved upstream bytes and rerun tests. The current candidate is usable for synthetic testing only.
-- **dsip_team / security:** review the connection-ownership fix; verify actual graph-level access controls, restricted query access, least-privilege repository credentials, and deployment security. Shared-workspace operations remain admin-only; per-researcher workspace isolation is not implemented.
+- **Emre / security:** review the connection-ownership fix; verify actual graph-level access controls, restricted query access, least-privilege repository credentials, and deployment security. Shared-workspace operations remain admin-only; per-researcher workspace isolation is not implemented.
 - **Team / EEPA and FDP:** verify real deployment, approved metadata, dataset/distribution discovery, permissions, production namespace and consent requirements before enabling real data. The ingestion manifest deliberately enforces synthetic-only local ingestion. No production readiness, full GDPR compliance or general FAIR compliance is claimed.
 - **Final integration:** update final docs and run regressions on the agreed integrated commit after outstanding changes; coordinate the single official VODAN PR with the team.
 
@@ -434,8 +434,8 @@ resolution or federated cross-repository query support.
 Implementation commit: a511a88.
 
 Integrated contributions:
-- dsip_team's Security README update (7a0d8de).
-- dsip_team's incident-based Data Viewer (f47ce13).
+- Emre's Security README update (7a0d8de).
+- Agata's incident-based Data Viewer (f47ce13).
 - Statistics API compatibility corrections.
 - Separate incident and interview date display.
 
@@ -497,7 +497,7 @@ Final repinning remains pending official upstream integration.
 ## Optional ETL and consent-owner integration (9 December 2026)
 
 Implementation commits:
-- dsip_team ETL upstream branch: a3bebbcb04e5a87d78a473ce3a47ea9f640ba8ba.
+- Ali ETL upstream branch: a3bebbcb04e5a87d78a473ce3a47ea9f640ba8ba.
 - ETL integration: 749b8ab.
 - Optional mapping API verification: 2871a22.
 - Consent-owner consistency: 98b5970.
@@ -506,7 +506,7 @@ The ETL generator now supports 18 mapping targets, including
 10 additional optional targets.
 
 Verification:
-- dsip_team optional ETL tests: 9 passed.
+- Ali optional ETL tests: 9 passed.
 - Optional mapping API test: 1 passed.
 - All 10 new optional targets passed through the approved
   mapping API and dataset-bound ETL input.
@@ -516,7 +516,7 @@ Verification:
 - Full backend execution time: 96.03 seconds.
 - Ontology loader: 11 passed.
 
-Consent validation policy confirmed by dsip_team:
+Consent validation policy confirmed by Emre:
 - Missing consent: Violation.
 - Missing data owner: Violation.
 - Missing purpose: Warning.

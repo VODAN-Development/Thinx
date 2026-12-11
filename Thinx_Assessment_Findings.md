@@ -3,7 +3,7 @@
 **Scope:** VODAN-Development/Thinx, commit **0b4cd0d** (2026-07-15, the current tip of **main**), plus a working deployment of that commit on a local Linux VM (Docker Compose, profile **full**, mock dataset **Mock data/DT01.xlsx** imported).
 
 **Date of assessment:** 2026-09-19
-**Assessor:** dsip_team (DSIP FieldLab, Team Thinx)
+**Assessor:** Ali Momen (DSIP FieldLab, Team Thinx)
 **Method:** passive source-code review, configuration review, dependency vulnerability lookup against the OSV.dev database, and first-hand experience of deploying the stack. No intrusive or active security testing was performed against any server.
 
 **Severity scale**
@@ -376,7 +376,7 @@ deployed):
 - **d293eaf** names an unreadable reply as such in the preview alert, and keeps the Step 2 hint for
   a missing file (HTTP 404) only.
 
-The two frontend commits (**d1bbe07**, **d293eaf**) are for dsip_team to review.
+The two frontend commits (**d1bbe07**, **d293eaf**) are for Agata to review.
 
 **Found along the way, not caused by the fix:** pandas reads the text **None**, a valid answer in
 **Abuses experienced** and **Abuses seen**, as an empty cell. In the unchanged MW01 that is 20 and
