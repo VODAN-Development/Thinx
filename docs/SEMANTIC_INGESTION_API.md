@@ -379,7 +379,7 @@ The configured resource base and version URI are distinct from the
 vocabulary namespace; production URI ownership remains unresolved.
 
 The current manifest implementation permits only local
-synthetic ingestion into a dedicated thinx_doruk_ repository.
+synthetic ingestion into a dedicated thinx_team_ repository.
 
 Never commit production secrets, real datasets or private
 metadata to Git.

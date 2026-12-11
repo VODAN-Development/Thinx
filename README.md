@@ -137,14 +137,14 @@ Use the connection manager to add an AllegroGraph connection, test it, save it a
 | Connection name | Synthetic THINX test |
 | Host | `allegrograph` |
 | Port | `10035` |
-| Repository | `thinx_doruk_demo` (dedicated synthetic repository) |
+| Repository | `thinx_team_demo` (dedicated synthetic repository) |
 | Username/password | Credentials supplied by the administrator |
 
 The administrator should provision or verify the repository and its permissions before ingestion. The current semantic ingestion transport does not create repositories. Do not manually load the legacy `hds_cdm.ttl` or use the retired direct uploader. The verified ingestion pipeline loads the pinned ontology itself.
 
 ### 7. Configure a synthetic ingestion dataset (administrator only)
 
-The current semantic API deliberately permits only synthetic local ingestion. The administrator must create a trusted manifest for the selected connection and original workbook. Use a private local folder available inside the backend container, for example an untracked folder under the repository mounted as `/workspace`. Never add the manifest or private metadata to Git. The connection must refer to a local AllegroGraph host and a repository whose name starts with `thinx_doruk_`.
+The current semantic API deliberately permits only synthetic local ingestion. The administrator must create a trusted manifest for the selected connection and original workbook. Use a private local folder available inside the backend container, for example an untracked folder under the repository mounted as `/workspace`. Never add the manifest or private metadata to Git. The connection must refer to a local AllegroGraph host and a repository whose name starts with `thinx_team_`.
 
 A minimal **synthetic-only** manifest (`manifest.json`) looks like this (replace the two placeholders with the actual connection ID and original workbook SHA-256):
 
