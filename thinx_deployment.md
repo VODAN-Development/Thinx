@@ -9,12 +9,12 @@ wrong is not lost.
 
 ## What the stack provides
 
-| Service | Container | Reachable at | Purpose |
-|---|---|---|---|
-| Web interface | vue_ui | http://localhost:8080 | What researchers use |
-| API | flask_api | http://localhost:5000 | Flask backend |
-| Database | agraph_db | http://localhost:10035 | AllegroGraph triple store, admin UI |
-| AI | ollama_service | http://localhost:11434 | Local model for the Smart Mapper |
+| Service       | Container      | Reachable at           | Purpose                             |
+| ------------- | -------------- | ---------------------- | ----------------------------------- |
+| Web interface | vue_ui         | http://localhost:8080  | What researchers use                |
+| API           | flask_api      | http://localhost:5000  | Flask backend                       |
+| Database      | agraph_db      | http://localhost:10035 | AllegroGraph triple store, admin UI |
+| AI            | ollama_service | http://localhost:11434 | Local model for the Smart Mapper    |
 
 All four bind to **127.0.0.1** by default, so nothing is exposed to the network until we decide it
 should be. See step 4.
@@ -39,6 +39,7 @@ should be. See step 4.
     sudo ss -tlnp | grep -E ':(5000|8080|10035|11434)\b' || echo "All ports free"
 
 ## Step 3 - Get the code
+
 Set the BRANCH variable value with your GitHub branch name ("Agata", "Loes", "Emre", "Ali" - case sensitive)
 
     BRANCH=
@@ -131,7 +132,6 @@ docker exec ollama_service ollama pull llama3     # ~4.7 GB, the model the API a
 
 # Get list of installed models:
 docker exec ollama_service ollama list
-
 ```
 
 Any other Ollama model works too; pull it here, then you can pick it in the interface.
@@ -146,6 +146,10 @@ The tunnel for the second case, run on the laptop and left open:
 
     ssh -N -L 8080:localhost:8080 -L 5000:localhost:5000 -L 11035:localhost:10035 user@server
 
+Example:
+
+ssh -N -L 8080:localhost:8080 -L 5000:localhost:5000 -L 11035:localhost:10035 root@192.168.171.24 -p22
+
 On Windows, port 10035 usually cannot be used locally because it falls inside a range Windows
 reserves for Hyper-V, which is why the tunnel above maps the database to **11035** instead. The
 database admin UI is then http://localhost:11035. Keep **8080** and **5000** identical on both sides:
@@ -155,7 +159,7 @@ at **VITE_API_URL**.
 Then, in the interface:
 
 - **Register.** The first account created becomes the administrator. Minimum password length is 12.
-   Set **ALLOW_REGISTRATION=false** in **.env** afterwards if only administrators should add accounts.
+  Set **ALLOW_REGISTRATION=false** in **.env** afterwards if only administrators should add accounts.
 
 ## Step 10 - Connect the interface to the database
 
@@ -165,21 +169,20 @@ Then, in the interface:
 
 For local connection:
 
-| Field | Value |
-|---|---|
-| Host | **allegrograph** (not localhost: the backend reaches the database over the Docker network) |
-| Port | **10035** |
-| Repository | **humantrafficking** |
-| Username | **admin** |
-| Password | the **AGRAPH_SUPER_PASSWORD** from step 5 |
+| Field      | Value                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------ |
+| Host       | **allegrograph** (not localhost: the backend reaches the database over the Docker network) |
+| Port       | **10035**                                                                                  |
+| Repository | **humantrafficking**                                                                       |
+| Username   | **admin**                                                                                  |
+| Password   | the **AGRAPH_SUPER_PASSWORD** from step 5                                                  |
 
 2. **Remote connection**:
 
 We'll get back to the remote connections later.
 
 - Make sure that for any connection you tick **Test connection before saving**, save, then activate the connection. The repository is
-   created automatically on first connect.
-
+  created automatically on first connect.
 
 ## Step 11 (optional) - Load the HDS ontology
 
@@ -219,15 +222,15 @@ Back up **.env** as well, somewhere other than the machine itself. Without
 
 ## Troubleshooting
 
-| Symptom | Cause and fix |
-|---|---|
-| Compose exits with "set AGRAPH_SUPER_PASSWORD in .env" | **.env** is missing or incomplete. Step 5. |
-| Everything answers 401 in the browser | No session. Log in again; if it repeats, the browser origin is not in **CORS_ORIGINS**, or **VITE_API_URL** does not match how the API is reached. |
-| "Network Error" in the interface | Same cause as above. Recheck step 4 and step 5, then **docker compose up -d**. |
-| "Blocked request. This host is not allowed" | The Vite dev server rejects unknown hostnames. Use the IP address or the SSH tunnel. |
-| Connection test fails in the interface | The host must be **allegrograph**, and the password the one from step 5. |
-| AI features unavailable | Model not pulled (step 8), or the profile is **no-ai**. |
-| Tunnel says "bind: Permission denied" on Windows | The local port is in a Windows reserved range. Use another local port, as with 11035 above. **netsh interface ipv4 show excludedportrange protocol=tcp** lists them. |
+| Symptom                                                | Cause and fix                                                                                                                                                              |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Compose exits with "set AGRAPH_SUPER_PASSWORD in .env" | **.env** is missing or incomplete. Step 5.                                                                                                                           |
+| Everything answers 401 in the browser                  | No session. Log in again; if it repeats, the browser origin is not in **CORS_ORIGINS**, or **VITE_API_URL** does not match how the API is reached.             |
+| "Network Error" in the interface                       | Same cause as above. Recheck step 4 and step 5, then **docker compose up -d**.                                                                                       |
+| "Blocked request. This host is not allowed"            | The Vite dev server rejects unknown hostnames. Use the IP address or the SSH tunnel.                                                                                       |
+| Connection test fails in the interface                 | The host must be **allegrograph**, and the password the one from step 5.                                                                                             |
+| AI features unavailable                                | Model not pulled (step 8), or the profile is **no-ai**.                                                                                                              |
+| Tunnel says "bind: Permission denied" on Windows       | The local port is in a Windows reserved range. Use another local port, as with 11035 above. **netsh interface ipv4 show excludedportrange protocol=tcp** lists them. |
 
 ---
 
