@@ -1,7 +1,7 @@
 # Sensitive data in the graph (D-S9)
 
 `backend/data_protection.py` gives the ETL and the backend three tools for rule R12 of the
-on-top mapping (sensitive classes) and for stable identifiers (Doruk's Q8).
+on-top mapping (sensitive classes) and for stable identifiers (dsip_team's Q8).
 
 ## For the ETL (transform/load)
 
