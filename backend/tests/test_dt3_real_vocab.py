@@ -1,4 +1,4 @@
-﻿"""D-T3 tests using Ali's On-Top vocabulary reference.
+﻿"""D-T3 tests using dsip_team's On-Top vocabulary reference.
 
 Vocabulary source: dt3_on_top_vocab_reference.json
 RDF records are synthetic. No AllegroGraph connection.

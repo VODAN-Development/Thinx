@@ -1,6 +1,6 @@
 ﻿"""D-T3 consent validation for dataset versions.
 
-Requirements supplied by Emre:
+Requirements supplied by dsip_team:
 - Exactly one Consent node per dataset version.
 - Exactly one data owner (prov:Agent).
 - Missing purpose gives a Warning, not a Violation.

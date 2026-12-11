@@ -1,6 +1,6 @@
 ﻿"""D-T3 SHACL shapes for flexible and approximate dates.
 
-Based on Emre's date-handling decision.
+Based on dsip_team's date-handling decision.
 
 - Supports date, dateTime, gYearMonth and gYear.
 - Preserves free text in a separate raw property.

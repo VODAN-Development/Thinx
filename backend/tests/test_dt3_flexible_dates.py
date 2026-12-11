@@ -1,6 +1,6 @@
 ﻿"""D-T3 flexible and approximate date SHACL tests.
 
-Based on Emre's date-handling requirements.
+Based on dsip_team's date-handling requirements.
 Synthetic RDF only; ontology IRIs are provisional.
 """
 

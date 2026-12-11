@@ -1,6 +1,6 @@
 ﻿"""D-T3 dataset-version consent validation tests.
 
-Based on Emre's consent requirements.
+Based on dsip_team's consent requirements.
 Synthetic RDF only; namespace URIs are provisional.
 """
 

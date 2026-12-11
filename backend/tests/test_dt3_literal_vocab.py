@@ -1,4 +1,4 @@
-﻿"""Additional literal vocabulary tests using Ali's reference JSON.
+﻿"""Additional literal vocabulary tests using dsip_team's reference JSON.
 
 Property URIs are synthetic until thinx: namespace is approved.
 """
