@@ -154,18 +154,18 @@ def validated_named_graph_upload(
         "restricted_graph_triples": 0,
     }
 
-    # Ali begin: Sensitive categories: same subject rule as in the split
+    # dsip_team begin: Sensitive categories: same subject rule as in the split
     sensitive = rules.sensitive_subjects(
         (s, p, o) for s, p, o, _ in frozen.quads((None, None, None, None))
     )
-    # Ali end: Sensitive categories
+    # dsip_team end: Sensitive categories
 
     for s, p, o, context in frozen.quads(
         (None, None, None, None)
     ):
-        # Ali begin: Sensitive categories: expected graph per triple, category-restricted subjects included
+        # dsip_team begin: Sensitive categories: expected graph per triple, category-restricted subjects included
         expected = rules.graph_for(s, p, version, sensitive)
-        # Ali end: Sensitive categories
+        # dsip_team end: Sensitive categories
 
         if context != expected:
             raise ValueError(

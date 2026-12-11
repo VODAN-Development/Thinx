@@ -1,10 +1,10 @@
 """D-T2: backend contract for researcher-first mapping."""
 
 import os
-# Ali begin: Suggestion helpers imports: name tokenizing and similarity for the one-to-one tie-break
+# dsip_team begin: Suggestion helpers imports: name tokenizing and similarity for the one-to-one tie-break
 import re
 from difflib import SequenceMatcher
-# Ali end: Suggestion helpers imports
+# dsip_team end: Suggestion helpers imports
 
 from dt2_schema_draft import DRAFT_CDM_SCHEMA
 from dt2_mandatory_mapping import (
@@ -64,7 +64,7 @@ def schema_for_ai():
     return result
 
 
-# Ali begin: One-to-one AI suggestion: pairs the remaining source columns with still unused optional targets
+# dsip_team begin: One-to-one AI suggestion: pairs the remaining source columns with still unused optional targets
 # Schema for the AI cut down to the given targets
 def _schema_with(targets):
     result = {}
@@ -179,7 +179,7 @@ def suggest_optional_mapping(mapper, plan, model, rounds=3):
         )
 
     return suggestions, notes
-# Ali end: One-to-one AI suggestion
+# dsip_team end: One-to-one AI suggestion
 
 
 def validate_reviewed_mapping(data):

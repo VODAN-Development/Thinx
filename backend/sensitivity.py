@@ -25,10 +25,10 @@ from rdflib.namespace import RDF, RDFS
 THINX = Namespace('https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#')
 DPV = Namespace('https://w3id.org/dpv#')
 DCTERMS = Namespace('http://purl.org/dc/terms/')
-# Ali begin: Sensitive categories: properties whose concept value can restrict the whole subject
+# dsip_team begin: Sensitive categories: properties whose concept value can restrict the whole subject
 HDS = Namespace('https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#')
 CATEGORY_PROPERTIES = (HDS.locationType,)
-# Ali end: Sensitive categories
+# dsip_team end: Sensitive categories
 
 CLASSIFICATION_FILE = Path(__file__).resolve().parents[1] / 'ontology' / 'thinx-sensitivity.ttl'
 RESTRICTED_SUFFIX = 'restricted'
@@ -63,7 +63,7 @@ class Classification:
         base = str(version_graph)
         return URIRef(base + ('' if base.endswith(('/', '#')) else '/') + RESTRICTED_SUFFIX)
 
-    # Ali begin: Sensitive categories: subjects restricted by their category, and the graph of one triple
+    # dsip_team begin: Sensitive categories: subjects restricted by their category, and the graph of one triple
     def sensitive_subjects(self, triples):
         """Subjects with a highly sensitive category (e.g. hds:birthPlace), plus the place nodes only they name."""
         triples = list(triples)
@@ -83,15 +83,15 @@ class Classification:
         if self.is_highly_sensitive(predicate) or subject in sensitive_subjects:
             return self.restricted_graph(version_graph)
         return version_graph
-    # Ali end: Sensitive categories
+    # dsip_team end: Sensitive categories
 
     def split(self, triples, version_graph):
         """Return (s, p, o, g): highly sensitive triples go to the restricted graph."""
-        # Ali begin: Sensitive categories: whole subjects with a highly sensitive category go there too
+        # dsip_team begin: Sensitive categories: whole subjects with a highly sensitive category go there too
         triples = list(triples)
         subjects = self.sensitive_subjects(triples)
         return [(s, p, o, self.graph_for(s, p, version_graph, subjects)) for s, p, o in triples]
-        # Ali end: Sensitive categories
+        # dsip_team end: Sensitive categories
 
     def describe_restricted(self, version_graph):
         """DPV description of the restricted graph, stored in the version graph (the 'quad' label)."""

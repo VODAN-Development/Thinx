@@ -1109,17 +1109,17 @@ def get_schema():
     """Get the CDM schema"""
     try:
         from dt2_schema_draft import DRAFT_CDM_SCHEMA
-        # Ali begin: Reserved targets import: the mandatory-concept targets the review screen must not offer
+        # dsip_team begin: Reserved targets import: the mandatory-concept targets the review screen must not offer
         from dt2_mandatory_mapping import RESERVED_TARGETS
-        # Ali end: Reserved targets import
+        # dsip_team end: Reserved targets import
         schema = DRAFT_CDM_SCHEMA
 
         return jsonify({
             'success': True,
             'schema': schema,
-            # Ali begin: Reserved targets: one source of truth for the frontend's optional target filter
+            # dsip_team begin: Reserved targets: one source of truth for the frontend's optional target filter
             'reserved_targets': sorted(RESERVED_TARGETS)
-            # Ali end: Reserved targets
+            # dsip_team end: Reserved targets
         }), 200
     except Exception as e:
         return jsonify({
@@ -1269,7 +1269,7 @@ def validate_data():
                     }
                 }), 200
             
-            # Ali begin: JSON-safety check: finds cells that would break or go missing on the way to the browser
+            # dsip_team begin: JSON-safety check: finds cells that would break or go missing on the way to the browser
             errors, warnings, bad_rows = [], [], set()
             for col in df.columns:
                 ### Excel row numbers, the header is row 1
@@ -1292,12 +1292,12 @@ def validate_data():
                            allow_nan=False, default=str)
             except ValueError:
                 errors.append('The data cannot be turned into valid JSON, so the browser could not show it.')
-            # Ali end: JSON-safety check
+            # dsip_team end: JSON-safety check
 
             return jsonify({
                 'success': True,
                 'validation': {
-                    # Ali begin: Validation result: taken from the JSON-safety check
+                    # dsip_team begin: Validation result: taken from the JSON-safety check
                     'passed': not errors,
                     'total_rows': total_rows,
                     'valid_rows': total_rows - len(bad_rows),
@@ -1305,7 +1305,7 @@ def validate_data():
                     'warnings': warnings,
                     'message': (f'File validated successfully. Found {total_rows} data rows.' if not errors
                                 else f'Found {total_rows} data rows and {len(errors)} problem(s).')
-                    # Ali end: Validation result
+                    # dsip_team end: Validation result
                 }
             }), 200
         except Exception as read_error:
@@ -2008,9 +2008,9 @@ def get_data_preview():
         if excel_path.exists():
             df = pd.read_excel(excel_path, nrows=10)
             # Replace NaN with None (which becomes null in JSON)
-            # Ali begin: Null-safe preview: object dtype keeps None, a number column would turn it back into NaN
+            # dsip_team begin: Null-safe preview: object dtype keeps None, a number column would turn it back into NaN
             df = df.astype(object).where(pd.notna(df), None)
-            # Ali end: Null-safe preview
+            # dsip_team end: Null-safe preview
             return jsonify({
                 'success': True,
                 'preview': df.to_dict('records'),
@@ -2152,9 +2152,9 @@ def transform_column():
         
         # Get preview with proper null handling
         preview_data = df[column_name].head(5)
-        # Ali begin: Null-safe column preview: the same NaN fix as the data preview
+        # dsip_team begin: Null-safe column preview: the same NaN fix as the data preview
         preview_data = preview_data.astype(object).where(pd.notna(preview_data), None)
-        # Ali end: Null-safe column preview
+        # dsip_team end: Null-safe column preview
         
         return jsonify({
             'success': True,
@@ -2170,9 +2170,9 @@ def transform_column():
 def suggest_mapping():
     """Suggest mappings only for columns not fixed by the researcher."""
     from dt2_mapping_contract import build_mapping_plan
-    # Ali begin: One-to-one suggestion import: round-based AI pairing of unused columns and unused targets
+    # dsip_team begin: One-to-one suggestion import: round-based AI pairing of unused columns and unused targets
     from dt2_mapping_contract import suggest_optional_mapping
-    # Ali end: One-to-one suggestion import
+    # dsip_team end: One-to-one suggestion import
     from dt2_mandatory_mapping import merge_ai_mapping
     from dt2_mapping_contract import validate_source_columns
     from dt2_approval import read_source_snapshot, issue_approval_token
@@ -2200,9 +2200,9 @@ def suggest_mapping():
 
     try:
         remaining = plan["remaining_columns"]
-        # Ali begin: AI notes: duplicate and unresolved suggestions are reported to the researcher
+        # dsip_team begin: AI notes: duplicate and unresolved suggestions are reported to the researcher
         ai_notes = []
-        # Ali end: AI notes
+        # dsip_team end: AI notes
 
         if remaining:
             mapper = SmartMapper()
@@ -2213,11 +2213,11 @@ def suggest_mapping():
                     "error": "Ollama AI service is not available.",
                 }), 503
 
-            # Ali begin: One-to-one AI suggestion: invalid, reserved or duplicate answers are asked again instead of failing
+            # dsip_team begin: One-to-one AI suggestion: invalid, reserved or duplicate answers are asked again instead of failing
             suggestions, ai_notes = suggest_optional_mapping(
                 mapper, plan, data.get("model", "llama3")
             )
-            # Ali end: One-to-one AI suggestion
+            # dsip_team end: One-to-one AI suggestion
         else:
             suggestions = {}
 
@@ -2230,9 +2230,9 @@ def suggest_mapping():
             "approval_token": approval_token,
             "remaining_columns": remaining,
             "missing_concepts": plan["missing_concepts"],
-            # Ali begin: Suggestion warnings: plan warnings followed by the AI notes
+            # dsip_team begin: Suggestion warnings: plan warnings followed by the AI notes
             "warnings": plan["warnings"] + ai_notes,
-            # Ali end: Suggestion warnings
+            # dsip_team end: Suggestion warnings
             "date_kind": plan["date_kind"],
             "transformations_applied": [],
         })

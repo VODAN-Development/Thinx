@@ -186,7 +186,7 @@ Source: `backend/thinx_rdf_generator.py`, `backend/thinx_ingestion_metadata.py`,
 | Dataset metadata (provided by administrator) | `dcat:Dataset`, `thinx:DatasetVersion`, `thinx:dataOwner`, `prov:Agent`, `thinx:underConsent`, `dpv:Consent`, `dpv:hasPurpose`, `dpv:Purpose` | Trusted metadata, not generated from interview cells. |
 | Restricted graph description | `thinx:RestrictedGraph`, `thinx:sensitivityLevel`, `thinx:HighlySensitive`, `rdfs:label`, `dcterms:isPartOf`, `dpv:hasDataSubject`, `dpv:VulnerableDataSubject`, `dpv:hasPersonalData`, `dpv:hasTechnicalMeasure` | Runtime graph metadata; category and measure values below. |
 
-<!-- Ali begin: Optional ETL terms: instance terms emitted for the optional mapping targets -->
+<!-- dsip_team begin: Optional ETL terms: instance terms emitted for the optional mapping targets -->
 
 Optional mapping targets (`add_optional_fields` in `backend/thinx_rdf_generator.py`):
 
@@ -202,7 +202,7 @@ Optional mapping targets (`add_optional_fields` in `backend/thinx_rdf_generator.
 | Ransom currency, payment method | `thinx:currency`, `thinx:paymentMethod` | Three-letter currency code in upper case; payment-method code. Same ransom node as the amount. |
 | Unmatched values | `thinx:actorRoleRaw`, `thinx:communicationToolRaw`, `thinx:currencyRaw`, `thinx:paymentMethodRaw` | Encrypted source text plus a review warning; never guessed. Restricted graph. |
 
-<!-- Ali end: Optional ETL terms -->
+<!-- dsip_team end: Optional ETL terms -->
 
 RDF typing uses `rdf:type`. Explicit literal datatypes include `xsd:string`, `xsd:date`, `xsd:dateTime`, `xsd:gYear`, `xsd:gYearMonth` and `xsd:decimal`; ordinary text and language-tagged labels also occur. Generated resource IRIs use the configured base, stable HMAC identifiers and dataset/version scope, not the vocabulary namespace.
 
@@ -229,7 +229,7 @@ This subset does not count every local term used by the TTL files, SHACL builder
 
 ## 4. Mapping schema coverage
 
-<!-- Ali begin: Optional ETL coverage: statuses of the optional targets updated -->
+<!-- dsip_team begin: Optional ETL coverage: statuses of the optional targets updated -->
 
 | Draft target | Status |
 | --- | --- |
@@ -260,7 +260,7 @@ This subset does not count every local term used by the TTL files, SHACL builder
 
 Six draft classes, 24 fields: 18 supported targets, 1 mapping-control field, 4 pending (the `id` fields, whose IRIs are generated) and 1 replaced (`Location.role`). Non-empty unsupported approved fields are rejected, not silently discarded. `date_kind` is request metadata rather than a source-column mapping. The draft schema is not the HDS ontology.
 
-<!-- Ali end: Optional ETL coverage -->
+<!-- dsip_team end: Optional ETL coverage -->
 
 ## 5. SHACL inventory
 

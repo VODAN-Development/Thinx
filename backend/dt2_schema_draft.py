@@ -31,9 +31,9 @@ DRAFT_CDM_SCHEMA = {
     "Location": make_class(
         "A location associated with an event",
         ["id", "name", "level", "role",
-# Ali begin: Role-specific location targets: one source column per CDM location category
+# dsip_team begin: Role-specific location targets: one source column per CDM location category
          "transit_point", "interview_place", "birth_place", "nationality"]
-# Ali end: Role-specific location targets
+# dsip_team end: Role-specific location targets
     ),
 
     "Attribute": make_class(
@@ -63,7 +63,7 @@ DRAFT_CDM_SCHEMA["TraffickingEvent"]["fields"][3].update({
     "allowed_values": ["event", "interview", "unknown"]
 })
 
-# Ali begin: Field descriptions: what each target holds, with the ETL's vocabulary values, so the AI can tell fields apart
+# dsip_team begin: Field descriptions: what each target holds, with the ETL's vocabulary values, so the AI can tell fields apart
 FIELD_DESCRIPTIONS = {
     "TraffickingEvent.id": "Identifier of the trafficking event record. Not yet used by the ETL.",
     "TraffickingEvent.case_id": "Case or file number that links the incident to its source record.",
@@ -96,4 +96,4 @@ for _entity, _definition in DRAFT_CDM_SCHEMA.items():
         _field["description"] = FIELD_DESCRIPTIONS.get(
             f"{_entity}.{_field['name']}", _field["description"]
         )
-# Ali end: Field descriptions
+# dsip_team end: Field descriptions

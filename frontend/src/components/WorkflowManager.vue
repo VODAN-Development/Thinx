@@ -616,14 +616,14 @@
               </ul>
             </div>
 
-            <!-- Ali begin: Validation warnings: lists the warnings the backend returns next to the errors -->
+            <!-- dsip_team begin: Validation warnings: lists the warnings the backend returns next to the errors -->
             <div v-if="validationResult.warnings && validationResult.warnings.length" class="alert alert-warning mt-3">
               <h6><i class="fas fa-exclamation-triangle me-2"></i> Validation Warnings</h6>
               <ul class="mb-0">
                 <li v-for="(warning, index) in validationResult.warnings" :key="index">{{ warning }}</li>
               </ul>
             </div>
-            <!-- Ali end: Validation warnings -->
+            <!-- dsip_team end: Validation warnings -->
           </div>
         </div>
 
@@ -868,9 +868,9 @@ export default {
       mandatorySources: {}, mappingColumns: [], mandatoryApproved: false,
       traffickerTarget: 'Agent.name', approvalToken: null, approvedRequest: null,
       fixedMapping: {}, mappingWarnings: [], mappingError: '', decisionRecordId: null,
-      // Ali begin: Reserved targets state: filled from /api/schema
+      // dsip_team begin: Reserved targets state: filled from /api/schema
       reservedTargets: [],
-      // Ali end: Reserved targets state
+      // dsip_team end: Reserved targets state
       semanticReport: null, ingestionVerified: false,
       processingWarnings: [],
       valueReview: null,
@@ -878,11 +878,11 @@ export default {
       valueDecisionRecordId: null,
       valueReviewError: '',
       supportedTargets: ['TraffickingEvent.date', 'Location.name', 'Agent.name', 'Agent.alias', 'Agent.id', 'Interviewee.id', 'Ransom.amount', 'Attribute.type',
-        // Ali begin: Optional ETL targets: now transformed by backend/thinx_rdf_generator.py
+        // dsip_team begin: Optional ETL targets: now transformed by backend/thinx_rdf_generator.py
         'TraffickingEvent.case_id', 'Location.level', 'Location.transit_point', 'Location.interview_place',
         'Location.birth_place', 'Location.nationality', 'Agent.role', 'Agent.contact_tool',
         'Ransom.currency', 'Ransom.payment_method'],
-        // Ali end: Optional ETL targets
+        // dsip_team end: Optional ETL targets
       mappingLoading: false,
       applyingMapping: false,
       suggestedMapping: null,
@@ -1032,9 +1032,9 @@ export default {
       }
     },
     optionalTargetAllowed(target, source) {
-      // Ali begin: Server reserved targets: the backend's RESERVED_TARGETS replaces the copied list
+      // dsip_team begin: Server reserved targets: the backend's RESERVED_TARGETS replaces the copied list
       return this.supportedTargets.includes(target) && !this.reservedTargets.includes(target) && !Object.entries(this.reviewedMapping || {}).some(([key, value]) => key !== source && value === target)
-      // Ali end: Server reserved targets
+      // dsip_team end: Server reserved targets
     },
     async runSmartMapping() {
       if (!this.canRequestMapping) return
@@ -1165,10 +1165,10 @@ export default {
         
         if (response && response.success === true) {
           this.dataPreview = response
-        // Ali begin: Unreadable reply: axios hands over a reply it cannot parse as JSON as plain text
+        // dsip_team begin: Unreadable reply: axios hands over a reply it cannot parse as JSON as plain text
         } else if (typeof response === 'string') {
           alert('❌ Failed to load data preview:\n\nThe server answered, but its reply is not valid JSON, so the browser cannot read it. The file from Step 2 did arrive.\n\n📝 Run "Validate Uploaded File" below to see which cells may cause it.')
-        // Ali end: Unreadable reply
+        // dsip_team end: Unreadable reply
         } else {
           const errorMsg = response?.error || 'Unable to load preview'
           alert('❌ Failed to load data preview:\n\n' + errorMsg + '\n\n📝 Make sure you have uploaded a file in Step 2.')
@@ -1183,10 +1183,10 @@ export default {
         } else if (error.message) {
           errorMsg = error.message
         }
-        // Ali begin: Step 2 hint: only a missing file (HTTP 404) points back to the upload
+        // dsip_team begin: Step 2 hint: only a missing file (HTTP 404) points back to the upload
         const hint = error.response?.status === 404 ? '\n\n📝 Make sure you have uploaded a file in Step 2.' : ''
         alert('❌ Error loading preview:\n\n' + errorMsg + hint)
-        // Ali end: Step 2 hint
+        // dsip_team end: Step 2 hint
       } finally {
         this.loadingPreview = false
       }
@@ -1319,9 +1319,9 @@ export default {
         const response = await api.getSchema()
         if (response.success) {
           this.schema = response.schema
-          // Ali begin: Reserved targets from the server: kept in step with the backend policy
+          // dsip_team begin: Reserved targets from the server: kept in step with the backend policy
           this.reservedTargets = response.reserved_targets || []
-          // Ali end: Reserved targets from the server
+          // dsip_team end: Reserved targets from the server
         }
       } catch (error) {
         // Schema not available - will use defaults

@@ -64,12 +64,12 @@ def ingestion(workflow, monkeypatch, request):
         name="Synthetic test",
         host="localhost",
         port=10035,
-        # Ali begin: Team repository prefix: the offline test repository follows the thinx_team_ rule
+        # dsip_team begin: Team repository prefix: the offline test repository follows the thinx_team_ rule
         repository=(
             os.environ["THINX_LIVE_REPOSITORY"]
             if live else "thinx_team_synthetic_test"
         ),
-        # Ali end: Team repository prefix
+        # dsip_team end: Team repository prefix
         username=(
             os.environ["THINX_LIVE_USER"]
             if live else "test-user"
@@ -315,12 +315,12 @@ def test_live_allegrograph_ingestion(
 
     repository = os.environ["THINX_LIVE_REPOSITORY"]
 
-    # Ali begin: Team repository prefix: live runs must target a thinx_team_e2e_* repository
+    # dsip_team begin: Team repository prefix: live runs must target a thinx_team_e2e_* repository
     assert re.fullmatch(
         r"thinx_team_e2e_[0-9a-f]{12}",
         repository,
     )
-    # Ali end: Team repository prefix
+    # dsip_team end: Team repository prefix
 
     url = (
         "http://allegrograph:10035/repositories/"

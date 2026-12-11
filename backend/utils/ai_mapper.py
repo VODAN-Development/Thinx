@@ -134,12 +134,12 @@ class SmartMapper:
         prompt = self._build_prompt(source_columns, target_schema)
         
         try:
-            # Ali begin: Constrained decoding: Ollama's JSON schema format limits each value to an offered target or null
+            # dsip_team begin: Constrained decoding: Ollama's JSON schema format limits each value to an offered target or null
             response = self._generate(model, prompt, self._output_schema(source_columns, target_schema))
             if response.status_code != 200:
                 ### Servers older than Ollama 0.5 accept only the plain JSON mode
                 response = self._generate(model, prompt, "json")
-            # Ali end: Constrained decoding
+            # dsip_team end: Constrained decoding
 
             if response.status_code == 200:
                 result = response.json()
@@ -151,7 +151,7 @@ class SmartMapper:
         except Exception as e:
             return {"error": str(e)}
 
-    # Ali begin: Generate request: one non-streaming Ollama call with the given output format
+    # dsip_team begin: Generate request: one non-streaming Ollama call with the given output format
     # Send one generation request; no timeout, since large models may take minutes
     def _generate(self, model, prompt, output_format):
         return requests.post(
@@ -166,9 +166,9 @@ class SmartMapper:
             },
             timeout=None
         )
-    # Ali end: Generate request
+    # dsip_team end: Generate request
 
-    # Ali begin: Output schema: every source column is required and its value is an offered target or null
+    # dsip_team begin: Output schema: every source column is required and its value is an offered target or null
     # JSON schema for Ollama's structured output, so the decoder cannot emit an unlisted target
     def _output_schema(self, source_columns, target_schema):
         targets = [
@@ -192,7 +192,7 @@ class SmartMapper:
             },
             "required": ["mapping"]
         }
-    # Ali end: Output schema
+    # dsip_team end: Output schema
 
     def _build_prompt(self, source_columns, target_schema):
         """
@@ -226,7 +226,7 @@ class SmartMapper:
                     'description': field.get('description', '')
                 })
 
-        # Ali begin: One-shot example from offered fields: the example may name only a target that exists in this schema
+        # dsip_team begin: One-shot example from offered fields: the example may name only a target that exists in this schema
         offered = [f['field'] for f in flat_fields]
         example_field = next((f for f in offered if not f.endswith('.id')), offered[0] if offered else None)
         example_column = (example_field or 'source_field').lower().replace('.', '_')
@@ -235,7 +235,7 @@ class SmartMapper:
             "mapping": {example_column: example_field, "unknown_field": None},
             "transformations": {example_column: "clean_text"}
         })
-        # Ali end: One-shot example from offered fields
+        # dsip_team end: One-shot example from offered fields
 
         return f"""You are a data mapping assistant. Your task is to create a simple JSON mapping between source columns and target schema fields.
 

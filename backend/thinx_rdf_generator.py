@@ -8,10 +8,10 @@ import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
-# Ali begin: Optional ETL imports: vocabulary file path and cached lookup
+# dsip_team begin: Optional ETL imports: vocabulary file path and cached lookup
 from functools import lru_cache
 from pathlib import Path
-# Ali end: Optional ETL imports
+# dsip_team end: Optional ETL imports
 
 from rdflib import Graph, Literal, URIRef
 from rdflib.namespace import RDF, RDFS, XSD, DCTERMS, FOAF
@@ -34,7 +34,7 @@ SUPPORTED_TARGETS = {
     "Attribute.type",
 }
 
-# Ali begin: Optional ETL targets: extra mapping targets, location categories and vocabulary lookup
+# dsip_team begin: Optional ETL targets: extra mapping targets, location categories and vocabulary lookup
 OPTIONAL_TARGETS = {
     "TraffickingEvent.case_id",
     "Location.level",
@@ -93,7 +93,7 @@ def vocabulary_code(scheme_prefix, value):
     return vocabulary_lookup(scheme_prefix).get(
         vocabulary_key(text_value(value))
     )
-# Ali end: Optional ETL targets
+# dsip_team end: Optional ETL targets
 
 
 def missing(value):
@@ -181,7 +181,7 @@ def parse_date(value):
     return None, None
 
 
-# Ali begin: Optional ETL fields: RDF for the optional mapping targets of one row
+# dsip_team begin: Optional ETL fields: RDF for the optional mapping targets of one row
 def add_optional_fields(
     graph, row, *, index, event, event_key, base, dataset_scope, warnings
 ):
@@ -346,7 +346,7 @@ def add_optional_fields(
             THINX.paymentMethod, THINX.paymentMethodRaw, ransom,
             "Payment method", method, "payment_method",
         )
-# Ali end: Optional ETL fields
+# dsip_team end: Optional ETL fields
 
 
 def generate_rdf(
@@ -715,13 +715,13 @@ def generate_rdf(
             graph.add((ransom, THINX.amount, Literal(number)))
             graph.add((event, THINX.ransom, ransom))
 
-# Ali begin: Optional ETL call: adds the optional targets of this row
+# dsip_team begin: Optional ETL call: adds the optional targets of this row
         add_optional_fields(
             graph, row,
             index=index, event=event, event_key=event_key,
             base=base, dataset_scope=dataset_scope, warnings=warnings,
         )
-# Ali end: Optional ETL call
+# dsip_team end: Optional ETL call
 
     return {
         "graph": graph,

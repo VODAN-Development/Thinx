@@ -165,7 +165,7 @@ hds:alias
     thinx:sensitivityLevel thinx:HighlySensitive ;
     thinx:protection dpv:Encryption .
 
-# Ali begin: Optional ETL fields: classification of the case number, coded values and their raw twins
+# dsip_team begin: Optional ETL fields: classification of the case number, coded values and their raw twins
 # Case number: a source-local code that leads back to one interview row.
 thinx:caseNumber
     thinx:personalDataCategory pd:Identifying ;
@@ -202,9 +202,9 @@ thinx:currencyRaw
     thinx:personalDataCategory pd:Identifying ;
     thinx:sensitivityLevel thinx:HighlySensitive ;
     thinx:protection dpv:Encryption .
-# Ali end: Optional ETL fields
+# dsip_team end: Optional ETL fields
 
-# Ali begin: Interviewee location categories: birth place and nationality assertions are restricted as a whole
+# dsip_team begin: Interviewee location categories: birth place and nationality assertions are restricted as a whole
 # A location assertion with one of these hds:locationType values goes to the restricted graph with all its
 # triples (backend/sensitivity.py, sensitive_subjects). Together with the interview date and place they can
 # identify a survivor, and nationality can hint at ethnicity. Not encrypted: authorised researchers use them
@@ -218,4 +218,4 @@ hds:nationalityCountry
     thinx:personalDataCategory pd:Nationality ;
     thinx:sensitivityLevel thinx:HighlySensitive ;
     thinx:protection dpv:AccessControlMethod .
-# Ali end: Interviewee location categories
+# dsip_team end: Interviewee location categories
