@@ -22,6 +22,19 @@ def make_class(description, field_names):
     }
 
 
+# Ali begin: Coercion flag fields: one yes/no target per incident characteristic of the pinned HDS CDM
+COERCION_FLAG_FIELDS = {
+    "detention": "Detention",
+    "beating": "Beating",
+    "torture": "Torture",
+    "killing": "Killing",
+    "phone_confiscation": "Phone confiscation",
+    "sexual_violence": "Sexual violence",
+    "extortion": "Extortion",
+}
+# Ali end: Coercion flag fields
+
+
 DRAFT_CDM_SCHEMA = {
     "TraffickingEvent": make_class(
         "One trafficking event associated with a case",
@@ -38,7 +51,10 @@ DRAFT_CDM_SCHEMA = {
 
     "Attribute": make_class(
         "An event attribute such as beating or detention",
-        ["id", "type"]
+        ["id", "type",
+# Ali begin: Coercion flag targets: Attribute.<flag> takes a yes/no column of that coercion
+         *COERCION_FLAG_FIELDS]
+# Ali end: Coercion flag targets
     ),
 
     "Agent": make_class(
@@ -78,7 +94,7 @@ FIELD_DESCRIPTIONS = {
     "Location.birth_place": "Place or country where the interviewee was born.",
     "Location.nationality": "Country of the interviewee's nationality or citizenship.",
     "Attribute.id": "Identifier of an event attribute record. Not yet used by the ETL.",
-    "Attribute.type": "Form of coercion or abuse in the event: Detention, Beating, Torture, Killing, Phone confiscation, Sexual violence, Rape, Forced pregnancy, Forced labour or Extortion.",
+    "Attribute.type": "Form of coercion or abuse in the event: Detention, Beating, Torture, Killing, Phone confiscation, Sexual violence, Rape, Forced pregnancy, Forced labour or Extortion. Only for a column whose cells name the coercion; a column of yes/no answers about one coercion takes the matching Attribute flag field instead.",
     "Agent.id": "Identifier of the trafficker in the source data.",
     "Agent.role": "Kind of actor involved: Trafficker, Smuggler, Guard, Chief of place, Broker or Driver.",
     "Agent.name": "Name of the trafficker.",
@@ -90,6 +106,15 @@ FIELD_DESCRIPTIONS = {
     "Ransom.payment_method": "How the ransom was paid: Cash, Hawala, Mobile money, Bank transfer or Through relatives.",
     "Interviewee.id": "Number or code that identifies the interviewee within the dataset.",
 }
+
+# Ali begin: Coercion flag descriptions: tell the AI that these fields take yes/no columns named after the coercion
+for _flag, _label in COERCION_FLAG_FIELDS.items():
+    FIELD_DESCRIPTIONS[f"Attribute.{_flag}"] = (
+        f"Yes/No column that says whether {_label.lower()} happened to the "
+        f"victim, usually headed '{_label}' or a similar wording. "
+        f"Yes records the CDM incident characteristic {_label}."
+    )
+# Ali end: Coercion flag descriptions
 
 for _entity, _definition in DRAFT_CDM_SCHEMA.items():
     for _field in _definition["fields"]:
