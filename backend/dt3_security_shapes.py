@@ -1,6 +1,6 @@
 ﻿"""D-T3 SHACL security shapes for actor RDF records.
 
-Uses the format documented in dsip_team's DATA_PROTECTION.md.
+Uses the format documented in Emre's DATA_PROTECTION.md.
 The actor class and properties are configurable because
 the final Thinx ontology namespace is not yet fixed.
 

@@ -2,7 +2,7 @@
 D-T2 draft schema for researcher confirmation testing.
 
 Based on the proposed six-class structure.
-Not yet integrated into the shared ontology or dsip_team's ETL.
+Not yet integrated into the shared ontology or Ali's ETL.
 """
 
 def make_class(description, field_names):

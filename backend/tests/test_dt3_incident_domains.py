@@ -1,4 +1,4 @@
-﻿"""D-T3 incident-domain tests using dsip_team's vocabulary reference.
+﻿"""D-T3 incident-domain tests using Ali's vocabulary reference.
 
 Synthetic RDF only. No AllegroGraph connection.
 """

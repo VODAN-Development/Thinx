@@ -1,6 +1,6 @@
 ﻿"""D-T3 date precision consistency SHACL tests.
 
-Based on dsip_team's flexible date requirements.
+Based on Emre's flexible date requirements.
 Synthetic RDF only; provisional ontology IRIs.
 """
 

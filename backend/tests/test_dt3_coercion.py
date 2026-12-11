@@ -1,4 +1,4 @@
-﻿"""D-T3 coercion validation using dsip_team's vocabulary.
+﻿"""D-T3 coercion validation using Ali's vocabulary.
 
 Preserves experienced and witnessed coercion separately.
 All RDF records and namespaces are synthetic.

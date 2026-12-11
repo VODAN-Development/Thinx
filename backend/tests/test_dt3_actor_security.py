@@ -1,6 +1,6 @@
 ﻿"""D-T3 actor encryption and HMAC IRI format tests.
 
-Based on dsip_team's data protection implementation.
+Based on Emre's data protection implementation.
 Synthetic RDF only; no real identities or encryption keys.
 """
 
