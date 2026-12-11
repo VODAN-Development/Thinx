@@ -881,8 +881,12 @@ export default {
         // Ali begin: Optional ETL targets: now transformed by backend/thinx_rdf_generator.py
         'TraffickingEvent.case_id', 'Location.level', 'Location.transit_point', 'Location.interview_place',
         'Location.birth_place', 'Location.nationality', 'Agent.role', 'Agent.contact_tool',
-        'Ransom.currency', 'Ransom.payment_method'],
+        'Ransom.currency', 'Ransom.payment_method',
         // Ali end: Optional ETL targets
+        // Ali begin: Coercion flag targets: yes/no columns, one per CDM incident characteristic
+        'Attribute.detention', 'Attribute.beating', 'Attribute.torture', 'Attribute.killing',
+        'Attribute.phone_confiscation', 'Attribute.sexual_violence', 'Attribute.extortion'],
+        // Ali end: Coercion flag targets
       mappingLoading: false,
       applyingMapping: false,
       suggestedMapping: null,
