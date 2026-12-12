@@ -31,6 +31,16 @@ COERCION_FLAG_FIELDS = {
     "phone_confiscation": "Phone confiscation",
     "sexual_violence": "Sexual violence",
     "extortion": "Extortion",
+    "starvation": "Abuse",
+    "forced_labour": "Abuse",
+    "tying": "Captivity",
+}
+
+# What a flag column asks about, where it differs from its CDM value
+COERCION_FLAG_MEANINGS = {
+    "starvation": "starvation or dehydration (food or water withheld)",
+    "forced_labour": "forced labour",
+    "tying": "tying of hands and feet",
 }
 # Ali end: Coercion flag fields
 
@@ -38,7 +48,10 @@ COERCION_FLAG_FIELDS = {
 DRAFT_CDM_SCHEMA = {
     "TraffickingEvent": make_class(
         "One trafficking event associated with a case",
-        ["id", "case_id", "date", "date_kind"]
+        ["id", "case_id", "date", "date_kind",
+# Ali begin: Reported date target: CDM hds:reportedAt
+         "reported_at"]
+# Ali end: Reported date target
     ),
 
     "Location": make_class(
@@ -59,7 +72,10 @@ DRAFT_CDM_SCHEMA = {
 
     "Agent": make_class(
         "An actor involved in the event",
-        ["id", "role", "name", "alias", "contact_tool"]
+        ["id", "role", "name", "alias", "contact_tool",
+# Ali begin: Trafficker nationality target: CDM nationalityCountry assertion of the trafficker
+         "nationality"]
+# Ali end: Trafficker nationality target
     ),
 
     "Ransom": make_class(
@@ -69,7 +85,10 @@ DRAFT_CDM_SCHEMA = {
 
     "Interviewee": make_class(
         "A neutral interview participant identified by an interviewee number",
-        ["id"]
+        ["id",
+# Ali begin: Interviewee CDM targets: interview mode, interviewee type and age
+         "interview_mode", "type", "age"]
+# Ali end: Interviewee CDM targets
     )
 }
 
@@ -109,12 +128,23 @@ FIELD_DESCRIPTIONS = {
 
 # Ali begin: Coercion flag descriptions: tell the AI that these fields take yes/no columns named after the coercion
 for _flag, _label in COERCION_FLAG_FIELDS.items():
+    _meaning = COERCION_FLAG_MEANINGS.get(_flag, _label.lower())
     FIELD_DESCRIPTIONS[f"Attribute.{_flag}"] = (
-        f"Yes/No column that says whether {_label.lower()} happened to the "
-        f"victim, usually headed '{_label}' or a similar wording. "
+        f"Yes/No column that says whether {_meaning} happened to the "
+        f"victim, usually headed with that wording. "
         f"Yes records the CDM incident characteristic {_label}."
     )
 # Ali end: Coercion flag descriptions
+
+# Ali begin: CDM field descriptions: headings of the coding sheet that match a CDM field or value
+FIELD_DESCRIPTIONS.update({
+    "TraffickingEvent.reported_at": "Date the incident was reported, such as the date of the interview. A full date only.",
+    "Agent.nationality": "Nationality of the trafficker or smuggler, as a country.",
+    "Interviewee.interview_mode": "How the interview was held: face-to-face, phone, WhatsApp or other.",
+    "Interviewee.type": "Type of interviewee: participant, victim, witness, resource person, expert or professional.",
+    "Interviewee.age": "Age of the interviewee in years, read as the age of the victim.",
+})
+# Ali end: CDM field descriptions
 
 for _entity, _definition in DRAFT_CDM_SCHEMA.items():
     for _field in _definition["fields"]:
