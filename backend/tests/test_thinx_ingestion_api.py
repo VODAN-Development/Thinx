@@ -296,6 +296,23 @@ def test_verified_push_removes_uploaded_source(ingestion):
     assert not w["path"].exists()
 
 
+def test_retry_after_verified_cleanup_returns_client_error(ingestion):
+    w = ingestion
+
+    first = ingest(w)
+
+    assert first.status_code == 200
+    assert not w["path"].exists()
+    assert len(w["upload_calls"]) == 1
+
+    retry = ingest(w)
+
+    assert retry.status_code == 400
+    assert retry.get_json()["success"] is False
+    assert len(w["upload_calls"]) == 1
+    assert not w["path"].exists()
+
+
 def test_failed_push_keeps_uploaded_source(ingestion, monkeypatch):
     from thinx_allegrograph_transport import AllegroGraphUploadError
 
@@ -390,6 +407,9 @@ def test_live_allegrograph_ingestion(
         upload_nquads,
     )
 
+    # Keep only the synthetic test fixture in memory.
+    mapped_source = w["path"].read_bytes()
+
     response = ingest(w)
 
     assert response.status_code == 200, response.get_json()
@@ -447,10 +467,30 @@ def test_live_allegrograph_ingestion(
     assert "MockAlias" not in rows[0]["actor"]["value"]
     assert rows[0]["actor"]["value"].startswith(w["manifest"]["base_uri"] + "actor/actor-")
 
-    # Re-uploading the same version must be blocked.
-    duplicate = ingest(w)
+    # Verified ingestion removes the workspace spreadsheet.
+    assert not w["path"].exists()
 
-    assert duplicate.status_code == 409
+    # Retrying without a source must fail safely.
+    missing_source = ingest(w)
+    assert missing_source.status_code == 400
+    assert not w["path"].exists()
+
+    response = request("GET", "/size")
+    assert response.status_code == 200
+    assert int(response.text.strip()) == total
+
+    # Restore the exact approved synthetic fixture only
+    # to exercise the actual duplicate-version upload guard.
+    w["path"].write_bytes(mapped_source)
+
+    try:
+        duplicate = ingest(w)
+        assert duplicate.status_code == 409
+    finally:
+        w["path"].unlink(missing_ok=True)
+
+    print("PASS: Missing-source retry rejected with HTTP 400")
+    print("PASS: Duplicate version rejected with HTTP 409")
 
     response = request("GET", "/size")
 
