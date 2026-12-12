@@ -48,6 +48,7 @@ def test_full_row_passes_gate_without_warnings(generated_input, tmp_path):
     assert result["warnings"] == []
     upload = assess(result["graph"], profile, tmp_path, [])
     assert upload["validation_report"]["can_upload"] is True
+    assert upload["validation_report"]["counts"]["Warning"] == 0
 
 
 def test_reported_date_takes_full_dates_only(generated_input):
@@ -166,3 +167,70 @@ def test_interview_place_assertion_is_restricted_and_names_no_place(generated_in
     ### The place name stays encrypted and in the restricted graph
     assert str(graph.value(place, THINX.interviewLocation)).startswith("enc:v1:")
     assert placement(graph)[place] == {restricted()}
+
+
+
+def test_victim_type_on_trafficker_still_warns(
+    generated_input, tmp_path
+):
+    graph = generate(generated_input, [CDM_ROW])["graph"]
+    _, _, profile, _ = generated_input
+
+    actor = next(graph.subjects(RDF.type, THINX.Trafficker))
+    graph.add((actor, HDS.actorType, Literal("victim")))
+
+    upload = assess(graph, profile, tmp_path, [])
+    report = upload["validation_report"]
+
+    assert report["can_upload"] is True
+    assert report["counts"]["Warning"] == 1
+
+    assert any(
+        issue["property_uri"] == str(HDS.actorType)
+        and issue["record"] == str(actor)
+        and issue["value"] == "victim"
+        for issue in report["issues"]
+    )
+
+
+def test_unknown_victim_group_type_still_warns(
+    generated_input, tmp_path
+):
+    graph = generate(generated_input, [CDM_ROW])["graph"]
+    _, _, profile, _ = generated_input
+
+    group = next(graph.subjects(RDF.type, HDS.VictimGroup))
+    graph.set((group, HDS.actorType, Literal("unknown-role")))
+
+    upload = assess(graph, profile, tmp_path, [])
+    report = upload["validation_report"]
+
+    assert report["can_upload"] is True
+    assert report["counts"]["Warning"] == 1
+
+    assert any(
+        issue["property_uri"] == str(HDS.actorType)
+        and issue["record"] == str(group)
+        for issue in report["issues"]
+    )
+
+
+def test_trafficker_cannot_bypass_vocabulary_with_group_type(
+    generated_input, tmp_path
+):
+    graph = generate(generated_input, [CDM_ROW])["graph"]
+    _, _, profile, _ = generated_input
+
+    actor = next(graph.subjects(RDF.type, THINX.Trafficker))
+    graph.add((actor, RDF.type, HDS.VictimGroup))
+    graph.add((actor, HDS.actorType, Literal("victim")))
+
+    upload = assess(graph, profile, tmp_path, [])
+    report = upload["validation_report"]
+
+    assert any(
+        issue["property_uri"] == str(HDS.actorType)
+        and issue["record"] == str(actor)
+        and issue["value"] == "victim"
+        for issue in report["issues"]
+    )
