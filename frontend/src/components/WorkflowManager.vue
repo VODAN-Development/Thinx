@@ -885,8 +885,13 @@ export default {
         // Ali end: Optional ETL targets
         // Ali begin: Coercion flag targets: yes/no columns, one per CDM incident characteristic
         'Attribute.detention', 'Attribute.beating', 'Attribute.torture', 'Attribute.killing',
-        'Attribute.phone_confiscation', 'Attribute.sexual_violence', 'Attribute.extortion'],
+        'Attribute.phone_confiscation', 'Attribute.sexual_violence', 'Attribute.extortion',
+        'Attribute.starvation', 'Attribute.forced_labour', 'Attribute.tying',
         // Ali end: Coercion flag targets
+        // Ali begin: CDM field targets: coding-sheet headings that map onto HDS CDM fields
+        'TraffickingEvent.reported_at', 'Agent.nationality',
+        'Interviewee.interview_mode', 'Interviewee.type', 'Interviewee.age'],
+        // Ali end: CDM field targets
       mappingLoading: false,
       applyingMapping: false,
       suggestedMapping: null,
