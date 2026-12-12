@@ -98,7 +98,7 @@ Source: [https://github.com/VODAN-Development/HDS-Centralized-Common-Data-Model]
 | Term | Current row generation |
 | --- | --- |
 | `hds:actorType` | Emitted |
-| `hds:ageRange` | Declared; not emitted as row data |
+| **hds:ageRange** | Emitted on the victim group only when the interviewee type is participant or victim |
 | `hds:alias` | Emitted |
 | `hds:basisOfKnowledge` | Declared; not emitted as row data |
 | `hds:casualties` | Declared; not emitted as row data |
