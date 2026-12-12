@@ -12,6 +12,10 @@ from urllib.parse import urlsplit
 from functools import lru_cache
 from pathlib import Path
 # Ali end: Optional ETL imports
+# Ali begin: Extra field imports: Excel time cells and an exact-heading hash for the node IRI
+import hashlib
+from datetime import time
+# Ali end: Extra field imports
 
 from rdflib import Graph, Literal, URIRef
 from rdflib.namespace import RDF, RDFS, XSD, DCTERMS, FOAF
@@ -656,6 +660,48 @@ def add_cdm_fields(
 # Ali end: CDM fields
 
 
+# Ali begin: Extra fields: unmapped source columns kept as encrypted key-value nodes on the incident
+# Prefix that dt2_pipeline_input puts before the heading of an unmapped column
+EXTRA_PREFIX = "extra:"
+
+
+# Text of one extra cell; Excel dates, times and booleans included, which text_value refuses
+def extra_text(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+
+    if isinstance(value, (datetime, date, time)):
+        return value.isoformat()
+
+    return str(value)
+
+
+def add_extra_fields(graph, row, *, event, event_key, base):
+    """Add one thinx:ExtraField per filled unmapped cell and return the headings stored."""
+    stored = []
+
+    for field, value in row.items():
+        if not field.startswith(EXTRA_PREFIX) or missing(value):
+            continue
+
+        column = field[len(EXTRA_PREFIX):]
+        ### Exact heading in the key: stable_id ignores case, so "Notes" and "notes" stay apart
+        heading_key = hashlib.sha256(column.encode("utf-8")).hexdigest()
+        node = URIRef(
+            base + "extra-field/"
+            + stable_id("extra-field", json.dumps([event_key, heading_key]))
+        )
+
+        graph.add((node, RDF.type, THINX.ExtraField))
+        graph.add((node, THINX.sourceColumn, Literal(column)))
+        graph.add((node, THINX.rawValue, protected_literal(extra_text(value))))
+        graph.add((event, THINX.extraField, node))
+        stored.append(column)
+
+    return stored
+# Ali end: Extra fields
+
+
 def generate_rdf(
     approved,
     bundle,
@@ -759,12 +805,18 @@ def generate_rdf(
     graph.bind("schema", SCHEMA)
 
     warnings = []
+# Ali begin: Extra fields state: headings of unmapped columns with at least one stored cell
+    kept_columns = set()
+# Ali end: Extra fields state
 
     for index, row in enumerate(approved["rows"], start=1):
 
         unsupported = [
             field for field, value in row.items()
             if field not in SUPPORTED_TARGETS
+            # Ali begin: Extra field check: unmapped columns arrive under the extra prefix and are allowed
+            and not field.startswith(EXTRA_PREFIX)
+            # Ali end: Extra field check
             and not missing(value)
         ]
 
@@ -1064,6 +1116,23 @@ def generate_rdf(
             allowed=allowed, warnings=warnings,
         )
 # Ali end: CDM fields call
+
+# Ali begin: Extra fields call: filled cells of unmapped columns as encrypted key-value nodes
+        kept_columns.update(add_extra_fields(
+            graph, row, event=event, event_key=event_key, base=base,
+        ))
+
+    ### One dataset-level note, so the researcher sees which columns were kept outside the structure
+    if kept_columns:
+        warnings.append({
+            "row": "all",
+            "concept": "extra_columns",
+            "message": (
+                f"{len(kept_columns)} source column(s) outside the structure "
+                f"kept as encrypted extra fields: {', '.join(sorted(kept_columns))}."
+            ),
+        })
+# Ali end: Extra fields call
 
     return {
         "graph": graph,
