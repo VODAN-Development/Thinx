@@ -1,6 +1,6 @@
 # Coding-sheet headings mapped onto HDS CDM fields: RDF output, warnings, gate and graph placement. Synthetic values only.
 
-from rdflib import Literal
+from rdflib import Literal, URIRef
 from rdflib.namespace import RDF, RDFS, XSD
 
 from test_ali_etl_optional_fields import (
@@ -71,6 +71,10 @@ def test_trafficker_nationality_is_a_restricted_assertion_of_the_trafficker(gene
     assert str(graph.value(assertion, RDFS.label)) == "Mockistan"
     assert placement(graph)[assertion] == {restricted()}
 
+    ### The place node that holds the country name goes with it
+    country = URIRef(str(graph.value(assertion, HDS.standardisedLocation)))
+    assert placement(graph)[country] == {restricted()}
+
 
 def test_trafficker_nationality_without_trafficker_warns(generated_input):
     ### Marked mode: strict mode already stops a row without a trafficker
@@ -140,3 +144,7 @@ def test_interview_place_assertion_is_restricted_and_names_no_place(generated_in
     assert (event, HDS.hasLocation, assertion) not in graph
     assert placement(graph)[assertion] == {restricted()}
     assert "SyntheticClinic" not in graph.serialize(format="nt")
+
+    ### The place name stays encrypted and in the restricted graph
+    assert str(graph.value(place, THINX.interviewLocation)).startswith("enc:v1:")
+    assert placement(graph)[place] == {restricted()}
