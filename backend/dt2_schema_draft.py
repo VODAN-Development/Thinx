@@ -50,8 +50,11 @@ DRAFT_CDM_SCHEMA = {
         "One trafficking event associated with a case",
         ["id", "case_id", "date", "date_kind",
 # Ali begin: Reported date target: CDM hds:reportedAt
-         "reported_at"]
+         "reported_at",
 # Ali end: Reported date target
+# Ali begin: Incident source and victim targets: on the incident, so the interviewee schema stays neutral
+         "interview_mode", "informant_type", "victim_age"]
+# Ali end: Incident source and victim targets
     ),
 
     "Location": make_class(
@@ -85,10 +88,7 @@ DRAFT_CDM_SCHEMA = {
 
     "Interviewee": make_class(
         "A neutral interview participant identified by an interviewee number",
-        ["id",
-# Ali begin: Interviewee CDM targets: interview mode, interviewee type and age
-         "interview_mode", "type", "age"]
-# Ali end: Interviewee CDM targets
+        ["id"]
     )
 }
 
@@ -140,9 +140,9 @@ for _flag, _label in COERCION_FLAG_FIELDS.items():
 FIELD_DESCRIPTIONS.update({
     "TraffickingEvent.reported_at": "Date the incident was reported, such as the date of the interview. A full date only.",
     "Agent.nationality": "Nationality of the trafficker or smuggler, as a country.",
-    "Interviewee.interview_mode": "How the interview was held: face-to-face, phone, WhatsApp or other.",
-    "Interviewee.type": "Type of interviewee: participant, victim, witness, resource person, expert or professional.",
-    "Interviewee.age": "Age of the interviewee in years, read as the age of the victim.",
+    "TraffickingEvent.interview_mode": "How the interview that reported the incident was held: face-to-face, phone, WhatsApp or other.",
+    "TraffickingEvent.informant_type": "Type of interviewee who reported the incident: participant, victim, witness, resource person, expert or professional.",
+    "TraffickingEvent.victim_age": "Age in years of the victim of the incident, such as the interviewee's age when the interviewee is the victim.",
 })
 # Ali end: CDM field descriptions
 

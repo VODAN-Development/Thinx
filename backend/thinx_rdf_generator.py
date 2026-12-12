@@ -117,9 +117,9 @@ FLAG_NO = {"no", "n", "false", "0", "unknown"}
 CDM_FIELD_TARGETS = {
     "TraffickingEvent.reported_at",
     "Agent.nationality",
-    "Interviewee.interview_mode",
-    "Interviewee.type",
-    "Interviewee.age",
+    "TraffickingEvent.interview_mode",
+    "TraffickingEvent.informant_type",
+    "TraffickingEvent.victim_age",
 }
 
 SUPPORTED_TARGETS = SUPPORTED_TARGETS | CDM_FIELD_TARGETS
@@ -597,7 +597,7 @@ def add_cdm_fields(
             graph.add((assertion, HDS.associatedWith, interviewee))
 
     ### Interview mode: hds:InformationSource of the incident
-    mode = row.get("Interviewee.interview_mode")
+    mode = row.get("TraffickingEvent.interview_mode")
 
     if not missing(mode):
         source_type = SOURCE_TYPES.get(
@@ -617,7 +617,7 @@ def add_cdm_fields(
             graph.add((event, HDS.informationSource, source))
 
     ### Interviewee type: hds:basisOfKnowledge of the interviewee as the incident's information source
-    kind = row.get("Interviewee.type")
+    kind = row.get("TraffickingEvent.informant_type")
 
     if not missing(kind):
         code = vocabulary_code("Interviewee type", kind)
@@ -636,7 +636,7 @@ def add_cdm_fields(
             graph.add((event, HDS.hasInformationSource, interviewee))
 
     ### Age: CDM age band of the incident's victim group, the interviewee read as the victim
-    age = row.get("Interviewee.age")
+    age = row.get("TraffickingEvent.victim_age")
 
     if not missing(age):
         years = age_years(age)

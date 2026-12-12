@@ -24,9 +24,9 @@ CDM_ROW = dict(
     **{
         "TraffickingEvent.reported_at": "2024-06-15",
         "Agent.nationality": "Mockistan",
-        "Interviewee.interview_mode": "Face-to-face",
-        "Interviewee.type": "Participant",
-        "Interviewee.age": "17",
+        "TraffickingEvent.interview_mode": "Face-to-face",
+        "TraffickingEvent.informant_type": "Participant",
+        "TraffickingEvent.victim_age": "17",
     },
 )
 
@@ -84,12 +84,12 @@ def test_trafficker_nationality_without_trafficker_warns(generated_input):
 
 def test_interview_mode_becomes_cdm_source_type(generated_input):
     for mode, expected in (("Face-to-face", "Personal meeting"), ("phone", "Phone conversation"), ("WhatsApp", "WhatsApp")):
-        graph = generate(generated_input, [dict(CDM_ROW, **{"Interviewee.interview_mode": mode})])["graph"]
+        graph = generate(generated_input, [dict(CDM_ROW, **{"TraffickingEvent.interview_mode": mode})])["graph"]
         source = graph.value(only_incident(graph), HDS.informationSource)
         assert (source, RDF.type, HDS.InformationSource) in graph
         assert str(graph.value(source, HDS.sourceType)) == expected
 
-    result = generate(generated_input, [dict(CDM_ROW, **{"Interviewee.interview_mode": "carrier pigeon"})])
+    result = generate(generated_input, [dict(CDM_ROW, **{"TraffickingEvent.interview_mode": "carrier pigeon"})])
     assert result["graph"].value(only_incident(result["graph"]), HDS.informationSource) is None
     assert concepts(result) == ["interview_mode"]
 
@@ -103,11 +103,11 @@ def test_interviewee_type_sets_basis_of_knowledge(generated_input):
     assert (interviewee, RDF.type, HDS.Person) in graph
     assert str(graph.value(interviewee, HDS.basisOfKnowledge)) == "Personal experience"
 
-    result = generate(generated_input, [dict(CDM_ROW, **{"Interviewee.type": "Expert"})])
+    result = generate(generated_input, [dict(CDM_ROW, **{"TraffickingEvent.informant_type": "Expert"})])
     assert result["graph"].value(only_incident(result["graph"]), HDS.hasInformationSource) is None
     assert result["warnings"] == []
 
-    result = generate(generated_input, [dict(CDM_ROW, **{"Interviewee.type": "neighbour"})])
+    result = generate(generated_input, [dict(CDM_ROW, **{"TraffickingEvent.informant_type": "neighbour"})])
     assert concepts(result) == ["interviewee_type"]
 
 
@@ -121,10 +121,10 @@ def test_age_becomes_victim_group_age_range(generated_input):
     assert set(graph.objects(group, HDS.actorType)) == {Literal("victim")}
 
     for age, band in ((4, "Under 5"), ("60 years", "60 and over"), (24.0, "18-24")):
-        graph = generate(generated_input, [dict(CDM_ROW, **{"Interviewee.age": age})])["graph"]
+        graph = generate(generated_input, [dict(CDM_ROW, **{"TraffickingEvent.victim_age": age})])["graph"]
         assert str(next(graph.objects(None, HDS.ageRange))) == band
 
-    result = generate(generated_input, [dict(CDM_ROW, **{"Interviewee.age": "adult"})])
+    result = generate(generated_input, [dict(CDM_ROW, **{"TraffickingEvent.victim_age": "adult"})])
     assert not set(result["graph"].objects(None, HDS.ageRange))
     assert concepts(result) == ["age"]
 

@@ -890,7 +890,7 @@ export default {
         // Ali end: Coercion flag targets
         // Ali begin: CDM field targets: coding-sheet headings that map onto HDS CDM fields
         'TraffickingEvent.reported_at', 'Agent.nationality',
-        'Interviewee.interview_mode', 'Interviewee.type', 'Interviewee.age'],
+        'TraffickingEvent.interview_mode', 'TraffickingEvent.informant_type', 'TraffickingEvent.victim_age'],
         // Ali end: CDM field targets
       mappingLoading: false,
       applyingMapping: false,
