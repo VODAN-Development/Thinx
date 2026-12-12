@@ -91,6 +91,9 @@ def test_coded_values_and_cdm_terms(generated_input):
         HDS.transitLocation,
         HDS.birthPlace,
         HDS.nationalityCountry,
+        # Ali begin: Interview place category: the interview place also has its CDM assertion
+        HDS.informationObtainedLocation,
+        # Ali end: Interview place category
     }
 
 
