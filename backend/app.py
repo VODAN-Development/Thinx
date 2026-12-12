@@ -112,7 +112,9 @@ def chosen_connection(connection_id):
     return connection_manager.get_active_connection()
 
 # Files written by the processing and RDF steps; they hold victim data in plaintext (S2).
-INTERMEDIATE_FILES = ('victims.json', 'cleaned_data.json', 'final.json', 'Human_trafficking_output.ttl')
+# Ali begin: Uploaded source in cleanup: the uploaded spreadsheet is removed together with the processing files
+INTERMEDIATE_FILES = ('data.xlsx', 'victims.json', 'cleaned_data.json', 'final.json', 'Human_trafficking_output.ttl')
+# Ali end: Uploaded source in cleanup
 
 def remove_intermediate_files(base_dir):
     """Delete the intermediate files after a successful push (D-S5). Returns the removed names."""
@@ -1664,6 +1666,10 @@ def push_to_allegrograph():
         result["validation_report"] = public_validation_report(
             result["validation_report"]
         )
+
+        # Ali begin: Cleanup after push: plaintext workspace files are removed once the upload is verified
+        result["removed_files"] = remove_intermediate_files(workspace)
+        # Ali end: Cleanup after push
 
         return jsonify({
             "success": True,

@@ -23,7 +23,12 @@ def repository_url(connection):
     host = connection["host"].strip()
 
     if "://" not in host:
-        host = "http://" + host
+        # Ali begin: HTTPS on port 443: a host without a scheme on port 443 is reached over https
+        if str(connection["port"]).strip() == "443":
+            host = "https://" + host
+        else:
+            host = "http://" + host
+        # Ali end: HTTPS on port 443
 
     parsed = urlsplit(host)
 

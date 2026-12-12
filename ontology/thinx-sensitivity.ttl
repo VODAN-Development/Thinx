@@ -219,3 +219,30 @@ hds:nationalityCountry
     thinx:sensitivityLevel thinx:HighlySensitive ;
     thinx:protection dpv:AccessControlMethod .
 # Ali end: Interviewee location categories
+
+# Ali begin: CDM fields: classification of the CDM properties that the coding-sheet headings map to
+# Where the information was obtained is the interview place: its assertion is restricted as a whole.
+hds:informationObtainedLocation
+    thinx:personalDataCategory pd:Location ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:AccessControlMethod .
+
+# Same level as thinx:interviewDate, thinx:age and thinx:interviewee.
+hds:reportedAt
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:Personal .
+
+hds:ageRange
+    thinx:personalDataCategory pd:Age ;
+    thinx:sensitivityLevel thinx:Personal .
+
+hds:hasInformationSource
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:Personal ;
+    thinx:protection dpv:Pseudonymisation .
+
+# Controlled terms, not personal on their own.
+hds:sourceType thinx:sensitivityLevel thinx:NotPersonal .
+hds:basisOfKnowledge thinx:sensitivityLevel thinx:NotPersonal .
+hds:characteristic thinx:sensitivityLevel thinx:NotPersonal .
+# Ali end: CDM fields

@@ -95,9 +95,15 @@ export default {
   },
   data() {
     return {
-      user: null,
       showHelp: false
     };
+  },
+  computed: {
+    // The header follows the one auth store, so it can never show a user
+    // whose session was cleared (logout, expiry or a 401 from the API).
+    user() {
+      return authState.user;
+    }
   },
   provide() {
     return {
@@ -105,26 +111,18 @@ export default {
     }
   },
   mounted() {
-    // The router guard is the single authority for protected navigation.
-    if (hasValidSession()) {
-      this.user = authState.user || null;
-      if (!this.user) {
-        try {
-          this.user = JSON.parse(localStorage.getItem('user') || 'null');
-        } catch (e) {
-          localStorage.removeItem('user');
-        }
-      }
-    }
+    // Drops an expired stored session; the router guard handles navigation.
+    hasValidSession();
+    // Old builds kept the user in localStorage; remove that leftover copy.
+    localStorage.removeItem('user');
   },
   methods: {
-    handleLogin(userData) {
-      this.user = userData;
+    handleLogin() {
+      // setSession() in Login.vue already filled authState.
       this.showHelp = false;
     },
     handleLogout() {
       if (confirm('Are you sure you want to logout?')) {
-        this.user = null;
         this.showHelp = false;
         clearSession();
         localStorage.removeItem('user');

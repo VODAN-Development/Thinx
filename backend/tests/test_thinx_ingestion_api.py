@@ -285,6 +285,32 @@ def test_transport_failure_is_not_api_success(
     assert response.get_json()["success"] is False
 
 
+# Ali begin: Cleanup after push tests: the uploaded spreadsheet goes after a verified push and stays after a failed one
+def test_verified_push_removes_uploaded_source(ingestion):
+    w = ingestion
+
+    response = ingest(w)
+
+    assert response.status_code == 200, response.get_json()
+    assert "data.xlsx" in response.get_json()["result"]["removed_files"]
+    assert not w["path"].exists()
+
+
+def test_failed_push_keeps_uploaded_source(ingestion, monkeypatch):
+    from thinx_allegrograph_transport import AllegroGraphUploadError
+
+    w = ingestion
+
+    def fail(*args, **kwargs):
+        raise AllegroGraphUploadError("Synthetic network failure.")
+
+    monkeypatch.setattr(thinx_ingestion_service, "upload_nquads", fail)
+
+    assert ingest(w).status_code == 502
+    assert w["path"].exists()
+# Ali end: Cleanup after push tests
+
+
 def test_unauthenticated_ingestion_rejected(ingestion):
     w = ingestion
 

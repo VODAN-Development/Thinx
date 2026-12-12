@@ -16,6 +16,13 @@ class AllegroGraphClient:
     
     def __init__(self, host: str, port: int, repository: str,
                  username: str, password: str):
+        # Ali begin: Host trailing slash: a copied address such as https://host/ would give //repositories
+        host = host.strip().rstrip('/')
+        # Ali end: Host trailing slash
+        # Ali begin: HTTPS on port 443: a host without a scheme on port 443 is reached over https
+        if '://' not in host and str(port).strip() == '443':
+            host = 'https://' + host
+        # Ali end: HTTPS on port 443
         # If user enters 'localhost', convert to 'allegrograph' for Docker networking
         # The backend is inside Docker and needs to use container names
         if host == 'localhost' or host == '127.0.0.1':

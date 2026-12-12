@@ -15,6 +15,10 @@ from pathlib import Path
 
 from rdflib import Graph, Literal, URIRef
 from rdflib.namespace import RDF, RDFS, XSD, DCTERMS, FOAF
+# Ali begin: CDM value list imports: reading sh:in lists of the pinned CDM shapes
+from rdflib.collection import Collection
+from rdflib.namespace import SH
+# Ali end: CDM value list imports
 
 from data_protection import encrypt_value, stable_id
 
@@ -94,6 +98,66 @@ def vocabulary_code(scheme_prefix, value):
         vocabulary_key(text_value(value))
     )
 # Ali end: Optional ETL targets
+
+# Ali begin: Coercion flag targets: yes/no columns that each stand for one CDM incident characteristic
+from dt2_schema_draft import COERCION_FLAG_FIELDS
+
+COERCION_FLAG_TARGETS = {
+    f"Attribute.{field}": label
+    for field, label in COERCION_FLAG_FIELDS.items()
+}
+
+SUPPORTED_TARGETS = SUPPORTED_TARGETS | set(COERCION_FLAG_TARGETS)
+
+FLAG_YES = {"yes", "y", "true", "1"}
+FLAG_NO = {"no", "n", "false", "0", "unknown"}
+# Ali end: Coercion flag targets
+
+# Ali begin: CDM field targets: coding-sheet headings that map onto HDS CDM fields and values
+CDM_FIELD_TARGETS = {
+    "TraffickingEvent.reported_at",
+    "Agent.nationality",
+    "TraffickingEvent.interview_mode",
+    "TraffickingEvent.informant_type",
+    "TraffickingEvent.victim_age",
+}
+
+SUPPORTED_TARGETS = SUPPORTED_TARGETS | CDM_FIELD_TARGETS
+
+# Interview mode code or wording -> CDM hds:sourceType value
+SOURCE_TYPES = {
+    "face-to-face": "Personal meeting",
+    "in-person": "Personal meeting",
+    "personal-meeting": "Personal meeting",
+    "phone": "Phone conversation",
+    "phone-call": "Phone conversation",
+    "telephone": "Phone conversation",
+    "phone-conversation": "Phone conversation",
+    "whatsapp": "WhatsApp",
+    "other": "Other",
+}
+
+# Interviewee type code -> CDM hds:basisOfKnowledge value; the other types have none
+BASIS_OF_KNOWLEDGE = {
+    "participant": "Personal experience",
+    "victim": "Personal experience",
+    "witness": "Direct observation",
+}
+
+# Interviewee type codes of the victim: only their age is written as the victim group's age range
+VICTIM_TYPES = {"participant", "victim"}
+
+# Highest age of each CDM hds:ageRange band
+AGE_BANDS = (
+    (4, "Under 5"),
+    (11, "5-11"),
+    (17, "12-17"),
+    (24, "18-24"),
+    (39, "25-39"),
+    (59, "40-59"),
+    (150, "60 and over"),
+)
+# Ali end: CDM field targets
 
 
 def missing(value):
@@ -349,6 +413,257 @@ def add_optional_fields(
 # Ali end: Optional ETL fields
 
 
+# Ali begin: Coercion flags: a yes in a flag column links the event to that CDM incident characteristic
+# Lower-case yes/no text of a flag cell; Excel booleans and 0/1 numbers included
+def flag_answer(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return str(int(value))
+
+    return text_value(value).strip().casefold()
+
+
+# Values the pinned CDM shapes allow for one property (its sh:in lists)
+def cdm_allowed_values(shapes, path):
+    values = set()
+
+    for rule in shapes.subjects(SH.path, path):
+        for head in shapes.objects(rule, SH["in"]):
+            values |= {str(v) for v in Collection(shapes, head)}
+
+    return values
+
+
+# A CDM value that must be in the pinned shapes' list; a different CDM version stops the run
+def cdm_value(allowed, path, value):
+    if value not in allowed.get(path, ()):
+        raise ValueError(f"Not a value of the pinned CDM: {value}")
+
+    return Literal(value)
+
+
+# The CDM's own characteristic term, or a node holding an allowed hds:characteristic value
+def characteristic_node(graph, label, *, base, vocabulary, allowed):
+    if label in vocabulary:
+        return URIRef(vocabulary[label])
+
+    node = URIRef(
+        base + "incident-characteristic/"
+        + vocabulary_key(label)
+    )
+    graph.add((node, RDF.type, HDS.IncidentCharacteristic))
+    graph.add((node, RDFS.label, Literal(label, lang="en")))
+    graph.add((node, HDS.characteristic, cdm_value(allowed, HDS.characteristic, label)))
+    return node
+
+
+# One CDM incident characteristic per flag answered yes; other answers than yes/no only warn
+def add_coercion_flags(graph, row, *, index, event, base, vocabulary, allowed, warnings):
+    for target, label in COERCION_FLAG_TARGETS.items():
+        value = row.get(target)
+
+        if missing(value):
+            continue
+
+        answer = flag_answer(value)
+
+        if answer in FLAG_YES:
+            graph.add((
+                event,
+                HDS.incidentCharacteristic,
+                characteristic_node(
+                    graph, label,
+                    base=base, vocabulary=vocabulary, allowed=allowed,
+                ),
+            ))
+        elif answer not in FLAG_NO:
+            ### The cell value is not echoed: it may hold free text
+            warnings.append({
+                "row": index,
+                "concept": "incident_characteristic",
+                "message": f"{label} flag must be yes or no; value ignored.",
+            })
+# Ali end: Coercion flags
+
+
+# Ali begin: CDM fields: reported date, trafficker nationality, interview mode and place, interviewee type and age
+# Age in whole years from a number or a text such as '25' or '25 years'
+def age_years(value):
+    if isinstance(value, bool):
+        return None
+
+    if isinstance(value, (int, float)):
+        return int(value) if float(value).is_integer() else None
+
+    match = re.fullmatch(
+        r"\s*([0-9]{1,3})\s*(?:years?|yrs?|y)?\s*",
+        text_value(value),
+        flags=re.IGNORECASE,
+    )
+    return int(match.group(1)) if match else None
+
+
+# CDM fields of one row; values outside the CDM lists only warn
+def add_cdm_fields(
+    graph, row, *, index, event, event_key, base, dataset_scope, allowed, warnings
+):
+    def warn(concept, message):
+        warnings.append({"row": index, "concept": concept, "message": message})
+
+    interviewee = None
+    participant = row.get("Interviewee.id")
+
+    if not missing(participant):
+        interviewee = URIRef(
+            base + "interviewee/"
+            + stable_id(
+                "interviewee",
+                json.dumps([dataset_scope, text_value(participant)]),
+            )
+        )
+
+    ### Reported date: hds:reportedAt takes a full date only
+    reported = row.get("TraffickingEvent.reported_at")
+
+    if not missing(reported):
+        literal, precision = parse_date(reported)
+
+        if literal is None or precision != "day":
+            warn("reported_at", "Reported date is not a full date; left out.")
+        else:
+            graph.add((event, HDS.reportedAt, literal))
+
+    ### Trafficker nationality: nationalityCountry assertion of each trafficker of the row
+    nationality = row.get("Agent.nationality")
+
+    if not missing(nationality):
+        traffickers = [
+            actor for actor in graph.objects(event, HDS.involves)
+            if (actor, RDF.type, THINX.Trafficker) in graph
+        ]
+
+        if not traffickers:
+            warn("trafficker_nationality", "Trafficker nationality without a trafficker.")
+        else:
+            place_name = text_value(nationality)
+            location = URIRef(base + "location/" + stable_id("location", place_name))
+            assertion = URIRef(
+                base + "location-assertion/"
+                + stable_id(
+                    "location-assertion",
+                    json.dumps([event_key, "Agent.nationality"]),
+                )
+            )
+            graph.add((location, RDF.type, DCTERMS.Location))
+            graph.add((location, RDFS.label, Literal(place_name)))
+            graph.add((assertion, RDF.type, HDS.LocationAssertion))
+            graph.add((assertion, RDFS.label, Literal(place_name)))
+            graph.add((assertion, HDS.locationType, HDS.nationalityCountry))
+            graph.add((
+                assertion, HDS.standardisedLocation,
+                Literal(str(location), datatype=XSD.string),
+            ))
+            graph.add((assertion, HDS.associatedEventOrStage, event))
+
+            for actor in traffickers:
+                graph.add((assertion, HDS.associatedWith, actor))
+
+    ### Interview place: CDM informationObtainedLocation pointing at the opaque place IRI, no plain name
+    interview_place = row.get("Location.interview_place")
+
+    if not missing(interview_place):
+        place = URIRef(
+            base + "place/"
+            + stable_id(
+                "place",
+                json.dumps([dataset_scope, text_value(interview_place)]),
+            )
+        )
+        assertion = URIRef(
+            base + "location-assertion/"
+            + stable_id(
+                "location-assertion",
+                json.dumps([event_key, "Location.interview_place"]),
+            )
+        )
+        graph.add((assertion, RDF.type, HDS.LocationAssertion))
+        graph.add((assertion, HDS.locationType, HDS.informationObtainedLocation))
+        graph.add((
+            assertion, HDS.standardisedLocation,
+            Literal(str(place), datatype=XSD.string),
+        ))
+        graph.add((assertion, HDS.associatedEventOrStage, event))
+
+        if interviewee is not None:
+            graph.add((assertion, HDS.associatedWith, interviewee))
+
+    ### Interview mode: hds:InformationSource of the incident
+    mode = row.get("TraffickingEvent.interview_mode")
+
+    if not missing(mode):
+        source_type = SOURCE_TYPES.get(
+            vocabulary_code("Interview mode", mode)
+            or vocabulary_key(text_value(mode))
+        )
+
+        if source_type is None:
+            warn("interview_mode", "Unknown vocabulary value requires review.")
+        else:
+            source = URIRef(
+                base + "information-source/"
+                + stable_id("information-source", event_key)
+            )
+            graph.add((source, RDF.type, HDS.InformationSource))
+            graph.add((source, HDS.sourceType, cdm_value(allowed, HDS.sourceType, source_type)))
+            graph.add((event, HDS.informationSource, source))
+
+    ### Interviewee type: hds:basisOfKnowledge of the interviewee as the incident's information source
+    kind = row.get("TraffickingEvent.informant_type")
+
+    if not missing(kind):
+        code = vocabulary_code("Interviewee type", kind)
+        basis = BASIS_OF_KNOWLEDGE.get(code)
+
+        if code is None:
+            warn("interviewee_type", "Unknown vocabulary value requires review.")
+        elif interviewee is None:
+            warn("interviewee_type", "Interviewee type without an interviewee number.")
+        elif basis is not None:
+            graph.add((interviewee, RDF.type, HDS.Person))
+            graph.add((
+                interviewee, HDS.basisOfKnowledge,
+                cdm_value(allowed, HDS.basisOfKnowledge, basis),
+            ))
+            graph.add((event, HDS.hasInformationSource, interviewee))
+
+    ### Age: CDM age band of the incident's victim group, only when the interviewee is the victim
+    age = row.get("TraffickingEvent.victim_age")
+
+    if not missing(age):
+        years = age_years(age)
+        code = None if missing(kind) else vocabulary_code("Interviewee type", kind)
+
+        if years is None or years > AGE_BANDS[-1][0]:
+            warn("age", "Age is not a number of years; left out.")
+        elif code not in VICTIM_TYPES:
+            ### Experts, resource persons and witnesses give no victim age; an unknown type already warns
+            if missing(kind):
+                warn("age", "Age left out: without an interviewee type it may not be the victim's age.")
+        else:
+            band = next(label for top, label in AGE_BANDS if years <= top)
+            group = URIRef(
+                base + "victim-group/"
+                + stable_id("victim-group", event_key)
+            )
+            graph.add((group, RDF.type, HDS.VictimGroup))
+            graph.add((group, HDS.actorType, Literal("victim")))
+            graph.add((group, HDS.ageRange, cdm_value(allowed, HDS.ageRange, band)))
+            graph.add((event, HDS.involves, group))
+# Ali end: CDM fields
+
+
 def generate_rdf(
     approved,
     bundle,
@@ -393,6 +708,24 @@ def generate_rdf(
 
     if any("Attribute.type" in row for row in approved["rows"]):
         vocabulary = vocabulary_options(bundle.ontology)
+
+# Ali begin: Flag vocabulary: coercion flag columns also need the pinned CDM characteristics
+    if any(
+        target in row
+        for row in approved["rows"]
+        for target in COERCION_FLAG_TARGETS
+    ):
+        vocabulary = vocabulary_options(bundle.ontology)
+
+    ### Controlled values of the pinned CDM shapes for the CDM fields and flags
+    allowed = {
+        path: cdm_allowed_values(bundle.shapes, path)
+        for path in (
+            HDS.characteristic, HDS.sourceType,
+            HDS.basisOfKnowledge, HDS.ageRange,
+        )
+    }
+# Ali end: Flag vocabulary
 
     base = resource_base(base_uri)
     version = URIRef(version_uri)
@@ -722,6 +1055,23 @@ def generate_rdf(
             base=base, dataset_scope=dataset_scope, warnings=warnings,
         )
 # Ali end: Optional ETL call
+
+# Ali begin: Coercion flags call: characteristics answered yes in this row
+        add_coercion_flags(
+            graph, row,
+            index=index, event=event, base=base,
+            vocabulary=vocabulary, allowed=allowed, warnings=warnings,
+        )
+# Ali end: Coercion flags call
+
+# Ali begin: CDM fields call: CDM fields and values of this row
+        add_cdm_fields(
+            graph, row,
+            index=index, event=event, event_key=event_key,
+            base=base, dataset_scope=dataset_scope,
+            allowed=allowed, warnings=warnings,
+        )
+# Ali end: CDM fields call
 
     return {
         "graph": graph,
