@@ -133,6 +133,24 @@ def test_age_becomes_victim_group_age_range(generated_input):
     assert concepts(result) == ["age"]
 
 
+def test_age_range_only_when_the_interviewee_is_the_victim(generated_input):
+    graph = generate(generated_input, [dict(CDM_ROW, **{"TraffickingEvent.informant_type": "Victim"})])["graph"]
+    assert str(next(graph.objects(None, HDS.ageRange))) == "12-17"
+
+    ### Experts, resource persons and witnesses: left empty without a warning
+    for kind in ("Expert", "Resource person", "Witness", "Professional"):
+        result = generate(generated_input, [dict(CDM_ROW, **{"TraffickingEvent.informant_type": kind})])
+        assert not set(result["graph"].objects(None, HDS.ageRange))
+        assert (None, RDF.type, HDS.VictimGroup) not in result["graph"]
+        assert "age" not in concepts(result)
+
+    ### No interviewee type: left out with a warning
+    row = {k: v for k, v in CDM_ROW.items() if k != "TraffickingEvent.informant_type"}
+    result = generate(generated_input, [row])
+    assert not set(result["graph"].objects(None, HDS.ageRange))
+    assert concepts(result) == ["age"]
+
+
 def test_interview_place_assertion_is_restricted_and_names_no_place(generated_input):
     graph = generate(generated_input, [CDM_ROW])["graph"]
     event = only_incident(graph)
