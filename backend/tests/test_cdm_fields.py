@@ -55,7 +55,7 @@ def test_reported_date_takes_full_dates_only(generated_input):
     assert graph.value(only_incident(graph), HDS.reportedAt) == Literal("2024-06-15", datatype=XSD.date)
 
     result = generate(generated_input, [dict(CDM_ROW, **{"TraffickingEvent.reported_at": "2024-06"})])
-    assert graph.value(only_incident(result["graph"]), HDS.reportedAt) is None
+    assert result["graph"].value(only_incident(result["graph"]), HDS.reportedAt) is None
     assert concepts(result) == ["reported_at"]
 
 
@@ -73,8 +73,12 @@ def test_trafficker_nationality_is_a_restricted_assertion_of_the_trafficker(gene
 
 
 def test_trafficker_nationality_without_trafficker_warns(generated_input):
+    ### Marked mode: strict mode already stops a row without a trafficker
+    approved, bundle, profile, metadata = generated_input
     row = {k: v for k, v in CDM_ROW.items() if k != "Agent.alias"}
-    result = generate(generated_input, [row])
+    result = generate(
+        (dict(approved, mandatory_mode="marked"), bundle, profile, metadata), [row]
+    )
     assert "trafficker_nationality" in concepts(result)
 
 
