@@ -216,6 +216,10 @@ Select whether the mapped date describes an event or an interview. An interview 
 
 The AI mapper may suggest mappings only for remaining columns and non-reserved targets. Inspect each suggestion, correct incorrect assignments and leave irrelevant or unsupported fields unmapped. Confirm the complete mapping explicitly before applying it. AI suggestions are not evidence of semantic correctness.
 
+<!-- Ali begin: Extra columns: unmapped columns are kept, encrypted, outside the structure -->
+Unmapped columns are not lost. Each filled cell is stored as an encrypted extra field (**thinx:ExtraField**) on its incident, in the restricted graph; only the column heading stays readable. The processing report lists the kept columns, and **sparql queries/demo_extra_columns.rq** counts them per dataset version.
+<!-- Ali end: Extra columns -->
+
 The generator accepts 18 mapping targets across the 24-field draft schema, including the ten additional optional targets listed in the [ontology inventory](docs/ONTOLOGY_INVENTORY.md). The optional `Ransom.amount` and review-enabled `Attribute.type` fields are supported. Four draft ID fields are not source mappings (IRIs are generated); `Location.role` is replaced by role-specific fields. Non-empty unsupported approved fields are rejected. `date_kind` is mapping control metadata, not a regular source field. Individual AI-assisted value review remains limited to incident dates and incident characteristics.
 
 The backend binds the approval to the researcher and source fingerprint and returns a decision record ID after applying the mapping. A changed dataset or changed mandatory plan requires a new approval. The approval token expires after 30 minutes.

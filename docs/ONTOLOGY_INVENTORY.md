@@ -204,6 +204,20 @@ Optional mapping targets (`add_optional_fields` in `backend/thinx_rdf_generator.
 
 <!-- Ali end: Optional ETL terms -->
 
+<!-- Ali begin: Extra field terms: key-value nodes for source columns outside the structure -->
+
+Source columns outside the structure (**add_extra_fields** in **backend/thinx_rdf_generator.py**). Every unmapped column reaches the generator under the **extra:** prefix (**backend/dt2_pipeline_input.py**). Each filled cell becomes one node; empty cells make none:
+
+| Meaning | Class or predicate | Use |
+| --- | --- | --- |
+| Extra field node | **thinx:ExtraField**, **thinx:extraField** | One node per filled cell, linked from the incident; IRI from the incident key and a hash of the exact heading. Main graph. |
+| Column heading | **thinx:sourceColumn** | The source heading as plain text, so queries can count extra columns per dataset version. Main graph. |
+| Cell value | **thinx:rawValue** | Encrypted cell text (Excel dates as ISO 8601). Treated as highly sensitive because an unmapped column can hold anything. Restricted graph. |
+
+These four terms come on top of the runtime classes, row predicates and the 35 code references listed below. Each run with kept columns adds one dataset-level warning (**"row": "all"**, concept **extra_columns**) that names them. The demo query **sparql queries/demo_extra_columns.rq** lists the kept columns per version without reading any value.
+
+<!-- Ali end: Extra field terms -->
+
 RDF typing uses `rdf:type`. Explicit literal datatypes include `xsd:string`, `xsd:date`, `xsd:dateTime`, `xsd:gYear`, `xsd:gYearMonth` and `xsd:decimal`; ordinary text and language-tagged labels also occur. Generated resource IRIs use the configured base, stable HMAC identifiers and dataset/version scope, not the vocabulary namespace.
 
 ### Local THINX term inventory by status
@@ -404,6 +418,18 @@ The local sensitivity ontology contains 134 triples, one RDFS class (`thinx:Sens
 | `hds:rawDate` | `hds:HighlySensitive` | Yes | Yes | `pd:Identifying` | `dpv:Encryption` |
 | `hds:rawIncidentCharacteristic` | `hds:HighlySensitive` | Yes | Yes | `pd:Criminal`, `pd:Sexual`, `pd:Vulnerability` | `dpv:Encryption` |
 | `hds:traffickerRaw` | `hds:HighlySensitive` | Yes | Yes | `pd:Identifying`, `pd:Name` | `dpv:Encryption` |
+
+<!-- Ali begin: Extra field classification: entries added after the 30 above -->
+
+Extra field entries, added on top of the 30 above:
+
+| Property or category | Level | Encryption flag | Restricted graph flag | DPV categories | Measures |
+| --- | --- | --- | --- | --- | --- |
+| **hds:extraField** | **hds:NotPersonal** | No | No | - | - |
+| **hds:sourceColumn** | **hds:NotPersonal** | No | No | - | - |
+| **hds:rawValue** | **hds:HighlySensitive** | Yes | Yes | **pd:Identifying** | **dpv:Encryption** |
+
+<!-- Ali end: Extra field classification -->
 
 `hds:birthPlace` and `hds:nationalityCountry` are location category IRIs, not the legacy Schema.org predicates. Category-based classification restricts the whole location assertion and its exclusively sensitive place nodes. Shared non-sensitive place nodes remain in the main graph; the sensitive association is restricted. No label encryption is mandated for those categories. The flags describe configured protection and placement, not enforced database read permissions. The old provisional alias IRI no longer has its own rule; legacy graph protection must be reviewed separately.
 
