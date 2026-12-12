@@ -204,6 +204,19 @@ thinx:currencyRaw
     thinx:protection dpv:Encryption .
 # Ali end: Optional ETL fields
 
+# Ali begin: Extra fields: source columns outside the structure, kept as key-value nodes on the incident
+# An unmapped column can hold anything, names included, so its values count as highly sensitive.
+# The column heading and the link to the node stay readable, so queries can count the extra columns.
+thinx:extraField thinx:sensitivityLevel thinx:NotPersonal .
+thinx:sourceColumn thinx:sensitivityLevel thinx:NotPersonal .
+
+thinx:rawValue
+    rdfs:comment "Cell of an unmapped source column, kept encrypted on its thinx:ExtraField node."@en ;
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
+# Ali end: Extra fields
+
 # Ali begin: Interviewee location categories: birth place and nationality assertions are restricted as a whole
 # A location assertion with one of these hds:locationType values goes to the restricted graph with all its
 # triples (backend/sensitivity.py, sensitive_subjects). Together with the interview date and place they can
