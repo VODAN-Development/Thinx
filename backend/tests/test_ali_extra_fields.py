@@ -123,3 +123,34 @@ def test_unmapped_column_reaches_the_rdf_step(workflow):
         "Ransom.amount": 500,
         "extra:synthetic remark": "Made-up remark",
     }]
+
+
+def test_extra_columns_demo_query(generated_input):
+    from pathlib import Path
+
+    from rdflib import Dataset, Graph, URIRef
+
+    from test_thinx_semantic_profile import BASE
+    from thinx_named_graph_pipeline import prepare_named_graphs
+    from thinx_rdf_generator import generate_rdf
+
+    approved, bundle, _, metadata = generated_input
+    query = (Path(__file__).resolve().parents[2] / "sparql queries" / "demo_extra_columns.rq").read_text(encoding="utf-8")
+
+    combined = Dataset()
+    for number, rows in ((1, [EXTRA_ROW, EXTRA_ROW]), (2, [FULL_ROW])):
+        version = URIRef(BASE + f"dataset/{number}/version/1")
+        ### Same metadata, moved onto this version's IRI
+        meta = Graph()
+        for s, p, o in metadata:
+            meta.add((version if s == VERSION else s, p, version if o == VERSION else o))
+        graph = generate_rdf(
+            dict(approved, rows=rows), bundle, meta,
+            base_uri=BASE, dataset_scope=f"synthetic-{number}", version_uri=str(version),
+        )["graph"]
+        for quad in prepare_named_graphs(graph, str(version)).quads((None, None, None, None)):
+            combined.add(quad)
+
+    rows = [tuple(str(v) for v in r) for r in combined.query(query)]
+    first = BASE + "dataset/1/version/1"
+    assert rows == [(first, "Seen on", "2"), (first, "Synthetic note", "2")]

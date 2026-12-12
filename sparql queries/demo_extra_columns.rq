@@ -1,0 +1,19 @@
+# Demo query 3: source columns kept outside the structure, per dataset version
+# Reads only the public version graphs: headings and counts, never the encrypted values
+PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+
+SELECT ?version ?column
+       (COUNT(DISTINCT ?field) AS ?filledCells)
+WHERE {
+    GRAPH ?version {
+        ?version a hds:DatasetVersion .
+        ?incident a hds:Incident ;
+            dcterms:isPartOf ?version ;
+            hds:extraField ?field .
+        ?field a hds:ExtraField ;
+            hds:sourceColumn ?column .
+    }
+}
+GROUP BY ?version ?column
+ORDER BY ?version ?column
