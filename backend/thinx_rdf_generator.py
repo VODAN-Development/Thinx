@@ -144,6 +144,9 @@ BASIS_OF_KNOWLEDGE = {
     "witness": "Direct observation",
 }
 
+# Interviewee type codes of the victim: only their age is written as the victim group's age range
+VICTIM_TYPES = {"participant", "victim"}
+
 # Highest age of each CDM hds:ageRange band
 AGE_BANDS = (
     (4, "Under 5"),
@@ -635,14 +638,19 @@ def add_cdm_fields(
             ))
             graph.add((event, HDS.hasInformationSource, interviewee))
 
-    ### Age: CDM age band of the incident's victim group, the interviewee read as the victim
+    ### Age: CDM age band of the incident's victim group, only when the interviewee is the victim
     age = row.get("TraffickingEvent.victim_age")
 
     if not missing(age):
         years = age_years(age)
+        code = None if missing(kind) else vocabulary_code("Interviewee type", kind)
 
         if years is None or years > AGE_BANDS[-1][0]:
             warn("age", "Age is not a number of years; left out.")
+        elif code not in VICTIM_TYPES:
+            ### Experts, resource persons and witnesses give no victim age; an unknown type already warns
+            if missing(kind):
+                warn("age", "Age left out: without an interviewee type it may not be the victim's age.")
         else:
             band = next(label for top, label in AGE_BANDS if years <= top)
             group = URIRef(
