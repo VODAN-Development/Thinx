@@ -808,3 +808,165 @@ or production security certification.
 Production namespace governance, legacy graph migration,
 EEPA deployment, database-level graph authorisation and final
 FDP publication remain outside this verified scope.
+
+## Independent PR #10 regression verification (12 December 2026)
+
+Tested VODAN team integration commit:
+
+`36bc74e8a14f313a5634a0448d475bd196e3026e`
+
+The commit was fetched from PR #10 into a separate Git worktree
+and archived into the existing isolated Docker regression
+container. The running browser demo and existing AllegroGraph
+repositories were not modified.
+
+### Regression results
+
+| Check | Result |
+| --- | --- |
+| Backend pytest suite | 316 passed, 1 skipped |
+| Subtests | 6 passed |
+| Warnings | 153 |
+| Backend duration | 109.48 seconds |
+| Separate HDS ontology loader suite | 11 passed |
+| Loader duration | 4.59 seconds |
+
+The opt-in live AllegroGraph test was disabled for this run.
+
+### Runtime semantic inventory
+
+| Metric | Observed |
+| --- | ---: |
+| HDS ontology triples | 529 |
+| Loaded HDS shapes triples | 672 |
+| Combined SHACL triples | 1078 |
+| Sensitivity ontology triples | 147 |
+| Effective runtime sensitivity triples | 160 |
+| Effective classification entries | 37 |
+| Sensitivity shapes triples | 57 |
+| Draft classes | 6 |
+| Draft fields | 39 |
+| Supported mapping targets | 33 |
+
+### Scope and remaining work
+
+The independent regression results support the existing
+D-T1-D-T4 implementation and the extended CDM mappings at
+this snapshot.
+
+The pinned upstream CDM remains unchanged. New mapping
+targets and runtime RDF generation are documented separately
+from upstream ontology declarations.
+
+Individual AI-assisted value review remains limited to
+TraffickingEvent.date and Attribute.type. Extension to the
+newly supported fields and coercion flags is future work.
+
+The new fields retain ETL checks and semantic validation.
+Starvation and forced labour currently share the broader
+Abuse characteristic; their distinct RDF representation
+remains future work.
+
+The repository naming requirement is now thinx_team_.
+Previously recorded thinx_doruk_ repositories are historical
+test evidence and have not been renamed or deleted.
+
+A separate live AllegroGraph ingestion and full browser
+acceptance test at this commit remain outstanding.
+Production EEPA ingestion and database-level graph access
+enforcement are not established by this regression run.
+
+## PR #10 cleanup regression correction and live verification
+
+Date: 12 December 2026.
+
+Base implementation: `36bc74e`.
+
+### Observed regression
+
+The first opt-in live test used the dedicated repository
+`thinx_team_e2e_f9cd4d553684`.
+
+The first upload and its SPARQL checks passed, but the
+test stopped at the duplicate-version assertion because
+the API returned HTTP 500 instead of HTTP 409.
+
+Successful ingestion now removes the uploaded workspace
+spreadsheet. The subsequent request encountered a missing
+source before reaching the duplicate-version upload guard.
+
+### Correction
+
+- Convert the missing-source exception to a controlled
+  client error in thinx_ingestion_service.py.
+- Add an offline regression test for retry after cleanup.
+- Extend the live test to verify HTTP 400 with no source.
+- Restore the exact approved synthetic fixture temporarily
+  to verify the existing HTTP 409 duplicate-version guard.
+- Verify unchanged repository size after both rejected
+  requests.
+
+The verified-upload cleanup policy and all existing mapping,
+source fingerprint and semantic validation checks remain
+in place.
+
+### Final regression
+
+| Check | Result |
+| --- | --- |
+| Ingestion API subset | 17 passed, 1 skipped |
+| Full backend suite | 317 passed, 1 skipped |
+| Subtests | 6 passed |
+| Warnings | 157 |
+| Backend duration | 110.29 seconds |
+| Ontology loader | 11 passed |
+| Loader duration | 3.96 seconds |
+| Separate live AllegroGraph test | 1 passed |
+| Live duration | 12.43 seconds |
+| Live test exit code | 0 |
+
+### Live synthetic interoperability evidence
+
+Repository: `thinx_team_e2e_ba935144d676`.
+
+| Metric | Observed |
+| --- | --- |
+| First version graph quads | 581 |
+| First restricted graph quads | 1 |
+| First upload total | 582 |
+| Total after both uploads | 1164 |
+| Dataset versions | 2 |
+| Incidents | 2 |
+| Shared actor identifier | 1 |
+| Shared canonical location identifier | 1 |
+| Distinct interviewees | 2 |
+| Distinct location assertions | 2 |
+| Missing-source retry status | 400 |
+| Duplicate-version status | 409 |
+| Repository size after rejected requests | Unchanged |
+| Encrypted alias restricted placement | Passed |
+| HMAC exact / normalised / nonmatch search | 2 / 2 / 0 |
+
+Independently labelled synthetic datasets were mapped to the
+same semantic targets using separate researcher approval
+records. The live test used mocked AI mapping suggestions.
+
+Stable identifier matching was verified across two dataset
+versions in one repository. This does not establish
+cross-repository federation or real-world entity identity.
+
+The pinned HDS ontology remains unchanged.
+
+### Remaining limitations
+
+Full browser acceptance and actual AI inference at this
+corrected snapshot remain outstanding. Newly supported CDM
+fields and coercion flag columns remain outside individual
+AI-assisted value review.
+
+Production EEPA ingestion, database-level graph access
+enforcement and production namespace governance are not
+established by these tests.
+
+Both dedicated test repositories are retained as historical
+verification evidence.

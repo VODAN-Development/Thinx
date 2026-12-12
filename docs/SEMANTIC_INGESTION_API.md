@@ -233,13 +233,28 @@ Currently supported RDF generation targets:
 | Agent.contact_tool | Yes |
 | Ransom.currency | Yes |
 | Ransom.payment_method | Yes |
+| TraffickingEvent.reported_at | Yes, full dates only |
+| TraffickingEvent.interview_mode | Yes |
+| TraffickingEvent.informant_type | Yes, supported knowledge basis |
+| TraffickingEvent.victim_age | Yes, conditional age binning |
+| Agent.nationality | Yes |
+| Attribute.detention | Yes, affirmative flag |
+| Attribute.beating | Yes, affirmative flag |
+| Attribute.torture | Yes, affirmative flag |
+| Attribute.killing | Yes, affirmative flag |
+| Attribute.phone_confiscation | Yes, affirmative flag |
+| Attribute.sexual_violence | Yes, affirmative flag |
+| Attribute.extortion | Yes, affirmative flag |
+| Attribute.starvation | Yes, Abuse characteristic |
+| Attribute.forced_labour | Yes, Abuse characteristic |
+| Attribute.tying | Yes, Captivity characteristic |
 
 Only one trafficker identity field is accepted per row.
 
 Other non-empty approved targets are rejected by the
 current RDF generator rather than silently discarded.
 
-The frontend should clearly indicate the 18 supported
+The frontend should clearly indicate the 33 supported
 ingestion targets. Four draft ID fields remain unsupported
 as source mappings, one role field has been replaced,
 and date_kind is mapping control metadata.
@@ -247,6 +262,38 @@ and date_kind is mapping control metadata.
 The integrated optional-field ETL preserves the approved
 mapping contract and passes its RDF output through the
 semantic validation and protected upload gate.
+
+### Additional CDM-aligned mapping behaviour
+
+- Coercion flag fields support affirmative and negative answers.
+  Unknown does not generate a positive assertion.
+  Unsupported values are omitted with a warning.
+- Starvation and forced labour have separate mapping targets
+  but currently generate the same Abuse characteristic.
+- Reported dates require full dates. Partial or unreadable
+  reported dates are omitted with a warning.
+- Interview mode maps to the supported CDM source types.
+- Participant and victim map to Personal experience;
+  witness maps to Direct observation.
+- Victim age is binned only for participant or victim
+  interviewees. Missing interviewee type prevents age-range
+  generation and produces a warning.
+- Trafficker nationality and information-obtained location
+  assertions are subject to restricted graph placement.
+  Interview place names remain encrypted.
+- After a verified upload, the server removes intermediate
+  workspace files, including its uploaded data.xlsx copy.
+  Failed uploads retain these files for retry.
+- A retry after successful cleanup without an available
+  approved source returns HTTP 400. A valid request with
+  an approved source and an already existing dataset
+  version returns HTTP 409. Neither request modifies the
+  existing stored version.
+
+Column mapping approval and individual value review are
+different operations. The newly supported fields have ETL
+checks and semantic validation but do not participate in the
+individual AI-assisted approve/edit/reject workflow.
 
 Do not create a second direct upload path.
 
@@ -409,7 +456,7 @@ Security and deployment:
 
 - Synthetic browser integration is verified; production deployment remains pending.
 - AI mapping accuracy is not established by mocked AI tests.
-- The generator supports 18 mapping targets, including ten additional optional fields. Four draft ID fields are not generated from source mappings, `Location.role` is replaced, and date-range transformation is not implemented. Individual value review remains limited to two fields.
+- The generator supports 33 mapping targets across 39 draft fields. Four draft ID fields are not generated from source mappings, `Location.role` is replaced, and date-range transformation is not implemented. Individual value review remains limited to two fields.
 - Restricted named graphs do not establish access control.
 - Concurrent version protection is not atomic.
 - Shared workspace isolation requires further review.
@@ -474,4 +521,9 @@ encrypted and stored in the application data directory
 under value_reviews by default.
 
 The supported review fields are TraffickingEvent.date and
-Attribute.type. Broader field support remains future work.
+Attribute.type.
+
+Extending individual AI-assisted value review to the newly
+supported CDM fields and coercion flag columns remains future
+work. ETL warnings for these fields are not equivalent to
+individual researcher value approval.
