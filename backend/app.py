@@ -1667,6 +1667,10 @@ def push_to_allegrograph():
             result["validation_report"]
         )
 
+        # Ali begin: Cleanup after push: plaintext workspace files are removed once the upload is verified
+        result["removed_files"] = remove_intermediate_files(workspace)
+        # Ali end: Cleanup after push
+
         return jsonify({
             "success": True,
             "message": "Validated RDF upload verified.",
