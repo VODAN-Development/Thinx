@@ -86,6 +86,7 @@
 
 <script>
 import Toast from './components/Toast.vue'
+import { authState, clearSession, hasValidSession } from './services/auth'
 
 export default {
   name: 'App',
@@ -94,9 +95,15 @@ export default {
   },
   data() {
     return {
-      user: null,
       showHelp: false
     };
+  },
+  computed: {
+    // The header follows the one auth store, so it can never show a user
+    // whose session was cleared (logout, expiry or a 401 from the API).
+    user() {
+      return authState.user;
+    }
   },
   provide() {
     return {
@@ -104,45 +111,27 @@ export default {
     }
   },
   mounted() {
-    // Check if user is already logged in
-    const storedUser = localStorage.getItem('user');
-    if (storedUser) {
-      try {
-        this.user = JSON.parse(storedUser);
-      } catch (e) {
-        // Invalid stored user data, clear it
-        if (import.meta.env.MODE === 'development') {
-          console.error('Error parsing stored user:', e);
-        }
-        localStorage.removeItem('user');
-      }
-    }
-    
-    // Redirect to login if not logged in and not on auth pages
-    if (!this.user && !['Login', 'Register'].includes(this.$route.name)) {
-      this.$router.push('/login');
-    }
+    // Drops an expired stored session; the router guard handles navigation.
+    hasValidSession();
+    // Old builds kept the user in localStorage; remove that leftover copy.
+    localStorage.removeItem('user');
   },
   methods: {
-    handleLogin(userData) {
-      this.user = userData;
+    handleLogin() {
+      // setSession() in Login.vue already filled authState.
       this.showHelp = false;
     },
     handleLogout() {
       if (confirm('Are you sure you want to logout?')) {
-        this.user = null;
         this.showHelp = false;
+        clearSession();
         localStorage.removeItem('user');
-        this.$router.push('/login');
+        this.$router.replace('/login');
       }
     }
   },
   watch: {
-    $route(to) {
-      // Redirect to login if user is not logged in and trying to access protected routes
-      if (!this.user && !['Login', 'Register'].includes(to.name)) {
-        this.$router.push('/login');
-      }
+    $route() {
       // Hide help when navigating
       this.showHelp = false;
     }
