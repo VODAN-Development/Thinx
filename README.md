@@ -6,7 +6,7 @@ THINX supports humanitarian and social-science research by converting researcher
 
 **Integration snapshot (9 December 2026):** Synthetic semantic ingestion and D-T1–D-T4 were verified on `Doruk-Ali-ETL-final` at `29f5a3e`. The pinned HDS CDM is the merged upstream `main` commit `70ec36ad9d66747aaa0edfde702813f1be4363c4`. The final backend regression, live local cross-dataset ingestion and category-based privacy placement checks passed. Earlier browser, local AI, researcher value review and EEPA FDP metadata discovery evidence remains documented separately. Production ingestion, production namespace governance, graph-level authorisation and final FDP publication remain outstanding. See [E2E verification](docs/E2E_VERIFICATION.md). This README does not certify production readiness.
 
-**PR #10 update (12 December 2026):** The team integration snapshot `36bc74e` extends semantic mapping to 33 supported targets across 39 draft fields. Independent Docker regression verification passed 316 backend tests and 11 ontology loader tests. The pinned HDS CDM remains unchanged. The initial live test exposed a cleanup-related retry regression. After the local correction, 317 backend tests, 11 ontology loader tests and the separate live cross-dataset AllegroGraph test passed. Full browser acceptance of the corrected snapshot remains outstanding.
+**PR #10 update (12 December 2026):** The team integration snapshot `36bc74e` extends semantic mapping to 33 supported targets across 39 draft fields. Independent Docker regression verification passed 316 backend tests and 11 ontology loader tests. The pinned HDS CDM remains unchanged. The initial live test exposed a cleanup-related retry regression. After the local correction, 317 backend tests, 11 ontology loader tests and the separate live cross-dataset AllegroGraph test passed. Browser ingestion at `f7c9891` and independent RDF verification subsequently passed. The browser test exposed a non-blocking actor vocabulary mismatch, corrected in `0ee2a70`. The final candidate passed 320 backend tests, 11 ontology loader tests and a separate live AllegroGraph test. Browser refresh persistence has not yet been independently recorded for this snapshot.
 
 ## Contents
 
@@ -364,7 +364,7 @@ The complete term-by-term inventory, including all HDS declarations and scheme m
 | HDS SKOS schemes / concepts | 3 / 46 |
 | HDS incident characteristic instances | 7 |
 | Upstream SHACL node shapes | 34 |
-| Combined SHACL triples / node shapes | 1,078 / 56 |
+| Combined SHACL triples / node shapes | 1,067 / 56 |
 | Mapping schema fields | 39 (33 supported, 1 control, 4 pending ID fields, 1 replaced) |
 | Sensitivity ontology triples | 147 |
 | Effective runtime sensitivity triples | 160 |
@@ -441,6 +441,57 @@ Tested implementation: `36bc74e`.
 The skipped test is the opt-in live AllegroGraph test.
 These results do not establish live ingestion or full browser
 acceptance at `36bc74e`.
+
+### Final PR #10 integration verification (12 December 2026)
+
+Final tested code candidate: `0ee2a70`.
+
+| Check | Result |
+| --- | --- |
+| Backend regression | 320 passed, 1 skipped |
+| Subtests | 6 passed |
+| Python dependency warnings | 157 |
+| Backend duration | 119.65 seconds |
+| Ontology loader | 11 passed |
+| Loader duration | 4.01 seconds |
+| CDM field tests | 12 passed |
+| Separate live AllegroGraph test | 1 passed |
+| Live duration | 13.60 seconds |
+| Cross-dataset RDF quads | 1164 |
+| Browser RDF quads | 657 |
+| Browser main / restricted quads | 620 / 37 |
+| Combined SHACL triples | 1067 |
+| Combined node shapes | 56 |
+| Supported mapping targets | 33 |
+| Missing-source retry | HTTP 400 |
+| Duplicate version | HTTP 409 |
+
+Final live repository: `thinx_team_e2e_deaec911f7ec`.
+
+Browser repository: `thinx_team_browser_6677a9dd5ee7`.
+
+The browser test used local Ollama llama3.2:3b with
+15 synthetic source columns and two rows. Four mandatory
+column mappings were researcher-controlled and all 11
+optional mapping suggestions matched the intended targets.
+
+Individual value review recorded two approvals, one edit
+and one rejection. An incorrect Detention suggestion was
+corrected to Beating using the synthetic source context.
+
+Read-only revalidation of the same stored browser RDF
+confirmed that the actor vocabulary correction removed
+one unnecessary warning while retaining the date warning.
+The pinned upstream ontology and shapes remained
+semantically identical. The repository size remained 657.
+
+The local actor vocabulary permits the victim value for
+an explicitly typed VictimGroup, excluding Trafficker
+nodes. Existing allowed actor values and warning severity
+remain unchanged.
+
+These results concern synthetic data, not production
+EEPA ingestion or database-enforced graph permissions.
 
 ### PR #10 cleanup regression correction (12 December 2026)
 

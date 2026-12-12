@@ -452,7 +452,29 @@ Security and deployment:
 - Verify graph-level authorisation.
 - Confirm real dataset metadata and server configuration.
 
+### Actor vocabulary compatibility
+
+The combined local SHACL profile accepts victim as an
+actor type for explicitly typed VictimGroup resources
+that are not Trafficker resources.
+
+Invalid actor vocabulary values continue to produce
+non-blocking warnings. Upstream HDS shapes, consent
+requirements and privacy validation remain unchanged.
+
 ## 13. Known limitations
+
+Additional future work:
+
+- Extend individual AI-assisted value review to the
+  newly supported CDM fields and coercion flag columns.
+- Support evidence-backed manual date corrections with
+  recorded researcher provenance.
+- Support season expressions and source-supported
+  reduced-precision date normalization.
+- Integrate legacy pre-mapping data transformation tools
+  with source fingerprint and provenance controls.
+
 
 - Synthetic browser integration is verified; production deployment remains pending.
 - AI mapping accuracy is not established by mocked AI tests.

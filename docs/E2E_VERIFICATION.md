@@ -970,3 +970,151 @@ established by these tests.
 
 Both dedicated test repositories are retained as historical
 verification evidence.
+
+## Final PR #10 browser and SHACL verification
+
+Date: 12 December 2026.
+
+Browser implementation: `f7c9891`.
+Final tested code candidate: `0ee2a70`.
+
+### Browser ingestion with actual local AI
+
+Repository: `thinx_team_browser_6677a9dd5ee7`.
+Model: llama3.2:3b via local Ollama.
+Synthetic input: 15 columns, two data rows.
+
+| Metric | Observed |
+| --- | --- |
+| Mandatory researcher-confirmed mappings | 4/4 |
+| Correct optional mapping suggestions | 11/11 |
+| Manual column mapping corrections | 0 |
+| Flagged source cells | 4 |
+| Approve decisions | 2 |
+| Edit decisions | 1 |
+| Reject decisions | 1 |
+| SHACL violations at browser upload | 0 |
+| SHACL warnings at browser upload | 2 |
+| Processing source issues | 2 |
+| Stored RDF quads | 657 |
+| Main graph quads | 620 |
+| Restricted graph quads | 37 |
+
+Value decision record:
+
+`534d8652-368a-4f68-bde4-0611ebb094aa`
+
+| Original source | AI suggestion | Researcher decision |
+| --- | --- | --- |
+| 15 April 2024 | 2024-04-15 | Approve |
+| Mobile phone taken away | Phone confiscation | Approve |
+| Spring 2024 | No safe suggestion | Reject |
+| Physical assault | Detention | Edit to Beating |
+
+The Beating correction was supported by an affirmative
+beating flag in the same synthetic source row. The stored
+Beating link therefore also has independent support from
+that flag; it is not isolated evidence of the edit alone.
+
+The original spreadsheet SHA-256 remained unchanged.
+The server workspace data.xlsx copy was removed after
+verified ingestion.
+
+### Independently verified RDF output
+
+- The accepted event date was emitted as 2024-04-15.
+- Spring 2024 remained encrypted without an invented date.
+- Phone confiscation and Beating links were present.
+- The incorrect Detention suggestion was not emitted.
+- Full reported date 2024-04-20 was emitted.
+- Partial reported date 2024-06 was omitted with a warning.
+- Phone conversation and WhatsApp source types were present.
+- Personal experience and Direct observation were present.
+- Participant age 23 generated the 18-24 victim age range.
+- Witness age 42 did not generate a victim age range.
+- Row 1 characteristics: Abuse, Phone confiscation.
+- Row 2 characteristics: Abuse, Beating, Captivity.
+- Nationality and information-obtained location assertions
+  were restricted.
+- Interview place names and actor alias were encrypted.
+- No repository statements were added by verification.
+
+The Data Viewer displayed two interviewees, two incidents,
+two incident locations and 657 stored statements.
+The rejected event date remained empty.
+
+### Context-aware actor vocabulary correction
+
+The browser run generated a valid victim group but exposed
+a mismatch with the earlier local actor vocabulary.
+
+The correction retains the six existing allowed actor
+values and permits victim only in the explicitly typed
+VictimGroup context, excluding Trafficker nodes.
+
+Three additional regression tests were introduced and
+the existing CDM integration test was strengthened to
+check the absence of unnecessary warnings.
+
+Read-only validation of the stored browser RDF produced:
+
+| Metric | Before correction | After correction |
+| --- | ---: | ---: |
+| HDS ontology triples | 529 | 529 |
+| Combined SHACL triples | 1078 | 1067 |
+| Violations | 0 | 0 |
+| Warnings | 2 | 1 |
+| Actor type warnings | 1 | 0 |
+| Stored RDF quads | 657 | 657 |
+
+Pinned upstream ontology and shapes were compared using
+RDF graph isomorphism. The remaining warning was preserved.
+No existing repository data was changed.
+
+### Final regression and live transport
+
+| Check | Result |
+| --- | --- |
+| Full backend suite | 320 passed, 1 skipped |
+| Subtests | 6 passed |
+| Python dependency warnings | 157 |
+| Backend duration | 119.65 seconds |
+| Ontology loader | 11 passed |
+| Loader duration | 4.01 seconds |
+| CDM field subset | 12 passed |
+| Separate live test | 1 passed |
+| Live duration | 13.60 seconds |
+| Live exit code | 0 |
+
+Final live repository: `thinx_team_e2e_deaec911f7ec`.
+
+Two synthetic dataset versions produced 1164 stored quads,
+two incidents, one shared actor, one shared location,
+two interviewees and two location assertions.
+
+Missing-source retry returned HTTP 400. A valid duplicate
+dataset version returned HTTP 409. HMAC search returned
+2, 2 and 0 matches for the tested cases.
+
+This live regression used mocked AI mapping suggestions;
+the separate browser run exercised actual local AI.
+
+### Scope and future work
+
+The browser ingestion occurred before the final
+actor vocabulary correction. The corrected profile was
+verified against the same stored RDF without re-ingestion.
+
+Browser refresh persistence has not yet been independently
+recorded for this snapshot.
+
+Extend individual value review to additional CDM fields,
+support evidence-backed manual date correction and improve
+legacy transformation provenance in future work.
+
+The 11/11 optional mapping result is specific to this
+synthetic fixture and is not a general AI accuracy claim.
+
+Production EEPA ingestion, production namespace governance
+and database-level graph access enforcement remain outside
+the demonstrated evidence.

@@ -296,7 +296,7 @@ Six draft classes, 39 fields: 33 supported targets, 1 mapping-control field, 4 p
 
 | Measure | Upstream file | Combined runtime | Sensitivity file |
 | --- | ---: | ---: | ---: |
-| Triples | 670 | 1078 | 57 |
+| Triples | 670 | 1067 | 57 |
 | Node shapes | 34 | 56 | 5 |
 | Anonymous node shapes | 0 | 17 | 0 |
 | Explicitly typed property shapes | 2 | 2 | 0 |
@@ -336,6 +336,18 @@ Generated local rules cover actor protection, consent/ownership (including conse
 `skos:hasTopConcept`, `hds:interviewPlace`, `hds:locationType`
 
 Complex property paths and individual SHACL constraint values remain in the source files/builders; this extraction lists direct IRI paths and explicit targets, not a flattened serialization of every RDF statement.
+
+### Context-aware actor vocabulary
+
+The six existing actor vocabulary values remain valid.
+The runtime local profile additionally accepts the literal
+victim for an explicitly typed hds:VictimGroup that is not
+typed as thinx:Trafficker.
+
+Unknown actor values and victim values on trafficker
+nodes continue to produce warnings. The correction does
+not change the pinned CDM or the reference vocabulary
+JSON.
 
 ## 6. Controlled vocabulary reference
 
@@ -481,7 +493,21 @@ schema, SHACL profile or sensitivity classifications.
 See [E2E verification](E2E_VERIFICATION.md) for the observed
 failure, correction and subsequent verification.
 
-Full browser acceptance remains outstanding.
+The browser ingestion and RDF verification subsequently
+passed at `f7c9891`. A context-aware local actor vocabulary
+correction was then verified at `0ee2a70`.
+
+The final combined SHACL graph contains 1067 triples and
+56 node shapes. The earlier 1078-triple profile is retained
+as historical evidence.
+
+The difference reflects replacement of the local six-value
+actor RDF list with a context-aware SPARQL constraint.
+The pinned upstream ontology and shapes are unchanged.
+
+The final backend regression passed 320 tests and six
+subtests. All 11 ontology loader tests and the separate
+live AllegroGraph test passed.
 
 ### Updated verification (9 December 2026)
 
