@@ -1,6 +1,9 @@
 ﻿"""Append validated N-Quads to an existing AllegroGraph repository."""
 
 from collections import Counter
+# Ali begin: Webview path import: regular expressions for the host clean-up
+import re
+# Ali end: Webview path import
 from urllib.parse import quote, urlsplit
 
 import requests
@@ -29,6 +32,10 @@ def repository_url(connection):
         else:
             host = "http://" + host
         # Ali end: HTTPS on port 443
+
+    # Ali begin: Webview path: a host copied from the browser as https://host/webview is cut back to the server root
+    host = re.sub(r"(?<!/)/webview(?:[/?#].*)?$", "", host, flags=re.IGNORECASE)
+    # Ali end: Webview path
 
     parsed = urlsplit(host)
 
