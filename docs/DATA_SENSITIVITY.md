@@ -35,6 +35,10 @@ The local classification assigns properties and selected location categories the
 
 Raw twins explicitly marked by the local classification are tested. Unmatched optional-field raw values are classified as highly sensitive even when their recognised codes are not personal. See the effective classification table in [ontology inventory](ONTOLOGY_INVENTORY.md).
 
+<!-- Ali begin: Extra field sensitivity: unmapped source columns -->
+Source columns outside the structure are kept as **thinx:ExtraField** nodes. The cell value (**thinx:rawValue**, **pd:Identifying**) is highly sensitive and encrypted (**dpv:Encryption**) in the restricted graph, because an unmapped column can hold names or other identifying text. The heading (**thinx:sourceColumn**) and the link from the incident (**thinx:extraField**) are not personal and stay in the version graph.
+<!-- Ali end: Extra field sensitivity -->
+
 The file also describes the processing as a whole (`thinx:interviewData a dpv:Process`): the data
 subjects are `dpv:VulnerableDataSubject` and `dpv:Child`, with the personal-data categories and the
 technical measures (encryption at rest and in transfer, field encryption, pseudonymisation, access

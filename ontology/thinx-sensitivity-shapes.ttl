@@ -30,6 +30,13 @@ tshape:InterviewLocationEncrypted a sh:NodeShape ;
     sh:property [ sh:path thinx:interviewLocationRaw ; sh:node tshape:EncryptedLiteral ; sh:severity sh:Violation ;
         sh:message "Raw interview location must be encrypted before the upload (highly sensitive)."@en ] .
 
+# Ali begin: Extra field shape: the value of an unmapped source column must be encrypted
+tshape:ExtraFieldValueEncrypted a sh:NodeShape ;
+    sh:targetSubjectsOf thinx:rawValue ;
+    sh:property [ sh:path thinx:rawValue ; sh:node tshape:EncryptedLiteral ; sh:severity sh:Violation ;
+        sh:message "Value of an extra source column must be encrypted before the upload (highly sensitive)."@en ] .
+# Ali end: Extra field shape
+
 # Every restricted graph description says what it holds and how it is protected.
 tshape:RestrictedGraphDescribed a sh:NodeShape ;
     sh:targetClass thinx:RestrictedGraph ;

@@ -171,6 +171,11 @@ suggestion and approval request.
 
 Optional mappings may be reviewed or removed.
 Use null for an intentionally unmapped optional column.
+<!-- Ali begin: Extra columns note: what happens to unmapped columns -->
+An unmapped column is not dropped: each filled cell is kept as an
+encrypted **thinx:ExtraField** on its incident, and the processing
+warnings name the kept columns once per run (**"row": "all"**).
+<!-- Ali end: Extra columns note -->
 
 Successful response:
 

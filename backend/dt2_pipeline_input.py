@@ -102,6 +102,18 @@ def load_approved_pipeline_input(
         for row in rows
     ]
 
+    # Ali begin: Extra columns: unmapped columns go on under the extra prefix, stored only as encrypted extra fields
+    from thinx_rdf_generator import EXTRA_PREFIX
+
+    extra_columns = [c for c in snapshot["columns"] if c not in targets]
+
+    for approved_row, row in zip(approved_rows, rows):
+        approved_row.update({
+            EXTRA_PREFIX + column: row.get(column)
+            for column in extra_columns
+        })
+    # Ali end: Extra columns
+
     return {
         "decision_record_id": decision_record_id,
         "researcher_id": str(researcher_id),
