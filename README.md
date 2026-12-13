@@ -6,6 +6,8 @@ THINX supports humanitarian and social-science research by converting researcher
 
 **Integration snapshot (9 December 2026):** Synthetic semantic ingestion and D-T1–D-T4 were verified on `Doruk-Ali-ETL-final` at `29f5a3e`. The pinned HDS CDM is the merged upstream `main` commit `70ec36ad9d66747aaa0edfde702813f1be4363c4`. The final backend regression, live local cross-dataset ingestion and category-based privacy placement checks passed. Earlier browser, local AI, researcher value review and EEPA FDP metadata discovery evidence remains documented separately. Production ingestion, production namespace governance, graph-level authorisation and final FDP publication remain outstanding. See [E2E verification](docs/E2E_VERIFICATION.md). This README does not certify production readiness.
 
+**PR #10 update (12 December 2026):** The team integration snapshot `36bc74e` extends semantic mapping to 33 supported targets across 39 draft fields. Independent Docker regression verification passed 316 backend tests and 11 ontology loader tests. The pinned HDS CDM remains unchanged. The initial live test exposed a cleanup-related retry regression. After the local correction, 317 backend tests, 11 ontology loader tests and the separate live cross-dataset AllegroGraph test passed. Browser ingestion at `f7c9891` and independent RDF verification subsequently passed. The browser test exposed a non-blocking actor vocabulary mismatch, corrected in `0ee2a70`. The final candidate passed 320 backend tests, 11 ontology loader tests and a separate live AllegroGraph test. Browser refresh persistence has not yet been independently recorded for this snapshot.
+
 ## Contents
 
 - [Deployment](#deployment)
@@ -216,11 +218,17 @@ Select whether the mapped date describes an event or an interview. An interview 
 
 The AI mapper may suggest mappings only for remaining columns and non-reserved targets. Inspect each suggestion, correct incorrect assignments and leave irrelevant or unsupported fields unmapped. Confirm the complete mapping explicitly before applying it. AI suggestions are not evidence of semantic correctness.
 
+The generator accepts 33 mapping targets across the 39-field draft schema. PR #10 adds 15 targets: ten coercion flag fields and five further CDM-aligned fields. See the [ontology inventory](docs/ONTOLOGY_INVENTORY.md) for the complete target list. The optional `Ransom.amount` and review-enabled `Attribute.type` fields are supported. Four draft ID fields are not source mappings (IRIs are generated); `Location.role` is replaced by role-specific fields. Non-empty unsupported approved fields are rejected. `date_kind` is mapping control metadata, not a regular source field. Individual AI-assisted value review remains limited to `TraffickingEvent.date` and `Attribute.type`.
+
+The new mapping targets support individual yes/no coercion columns, reported dates, interview mode, interviewee type, victim age and trafficker nationality. The existing interview-place target additionally generates a CDM information-obtained location assertion.
+
+Affirmative coercion flags generate incident characteristic links. Negative or unknown flags do not produce positive assertions; unsupported values are omitted with a warning. Starvation and forced labour currently both produce the broader Abuse characteristic.
+
+Reported dates require full dates. Victim age ranges are generated only for participant or victim interviewees, subject to the source dataset's role definitions. New fields undergo ETL checks and semantic validation, but they are not yet covered by individual AI-assisted value review.
+
 <!-- Ali begin: Extra columns: unmapped columns are kept, encrypted, outside the structure -->
 Unmapped columns are not lost. Each filled cell is stored as an encrypted extra field (**thinx:ExtraField**) on its incident, in the restricted graph; only the column heading stays readable. The processing report lists the kept columns, and **sparql queries/demo_extra_columns.rq** counts them per dataset version.
 <!-- Ali end: Extra columns -->
-
-The generator accepts 18 mapping targets across the 24-field draft schema, including the ten additional optional targets listed in the [ontology inventory](docs/ONTOLOGY_INVENTORY.md). The optional `Ransom.amount` and review-enabled `Attribute.type` fields are supported. Four draft ID fields are not source mappings (IRIs are generated); `Location.role` is replaced by role-specific fields. Non-empty unsupported approved fields are rejected. `date_kind` is mapping control metadata, not a regular source field. Individual AI-assisted value review remains limited to incident dates and incident characteristics.
 
 The backend binds the approval to the researcher and source fingerprint and returns a decision record ID after applying the mapping. A changed dataset or changed mandatory plan requires a new approval. The approval token expires after 30 minutes.
 
@@ -360,8 +368,11 @@ The complete term-by-term inventory, including all HDS declarations and scheme m
 | HDS SKOS schemes / concepts | 3 / 46 |
 | HDS incident characteristic instances | 7 |
 | Upstream SHACL node shapes | 34 |
-| Combined SHACL triples / node shapes | 1,078 / 56 |
-| Mapping schema fields | 24 (18 supported, 1 control, 4 pending ID fields, 1 replaced) |
+| Combined SHACL triples / node shapes | 1,067 / 56 |
+| Mapping schema fields | 39 (33 supported, 1 control, 4 pending ID fields, 1 replaced) |
+| Sensitivity ontology triples | 147 |
+| Effective runtime sensitivity triples | 160 |
+| Effective classification entries | 37 |
 
 The pinned files and their SHA-256 hashes are in [`ontology/hds/manifest.json`](ontology/hds/manifest.json). Both `hds:` and `thinx:` refer to `https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#` in the tested implementation. In this documentation `thinx:` distinguishes local application terms from upstream declarations; it is not a distinct namespace. The namespace alignment is a local design choice pending production governance. Synthetic resource bases are separately configured; the test base `https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/synthetic/resource/` does not imply published resources or approved identifier ownership.
 
@@ -379,7 +390,11 @@ The pinned files and their SHA-256 hashes are in [`ontology/hds/manifest.json`](
 | Ransom | `thinx:Ransom`, `thinx:ransom`, `thinx:amount`, `thinx:currency`, `thinx:paymentMethod` |
 | Optional location categories | `hds:transitLocation`, `hds:birthPlace`, `hds:nationalityCountry`, `hds:associatedWith`, `hds:locationPrecision`, `thinx:interviewPlace`, `thinx:interviewLocation` |
 | Optional actor and case fields | `hds:actorType`, `thinx:caseNumber`, `thinx:communicationTool`; protected raw values where required |
-| Incident characteristics | `hds:incidentCharacteristic`, `thinx:rawIncidentCharacteristic` |
+| Incident characteristics | `hds:incidentCharacteristic`, `hds:IncidentCharacteristic`, `hds:characteristic`, `thinx:rawIncidentCharacteristic` |
+| Reported date | `hds:reportedAt` |
+| Interview source | `hds:InformationSource`, `hds:informationSource`, `hds:sourceType`, `hds:hasInformationSource`, `hds:basisOfKnowledge` |
+| Victim age range | `hds:VictimGroup`, `hds:ageRange` |
+| Information-obtained location | `hds:informationObtainedLocation` |
 | Missing information | `thinx:missingConcept` |
 | Version / metadata | `dcat:Dataset`, `thinx:DatasetVersion`, `thinx:dataOwner`, `thinx:underConsent`, `dpv:Consent`, `dpv:hasPurpose`, `dpv:Purpose` |
 | Restricted graph metadata | `thinx:RestrictedGraph`, `thinx:sensitivityLevel`, `thinx:HighlySensitive`, `dpv:hasPersonalData`, `dpv:hasTechnicalMeasure`, `dpv:hasDataSubject`, `dpv:VulnerableDataSubject` |
@@ -411,6 +426,112 @@ Graph-level authorisation inside AllegroGraph (a role that cannot read the restr
 - [Working with real data](docs/SECURITY_REAL_DATA.md)
 
 ## Verification
+
+### Independent PR #10 regression verification (12 December 2026)
+
+Tested implementation: `36bc74e`.
+
+| Check | Result |
+| --- | --- |
+| Backend regression | 316 passed, 1 skipped |
+| Subtests | 6 passed |
+| Warnings | 153 |
+| Backend test duration | 109.48 seconds |
+| Ontology loader | 11 passed |
+| Ontology loader duration | 4.59 seconds |
+| Supported mapping targets | 33 |
+| Combined SHACL triples | 1078 |
+
+The skipped test is the opt-in live AllegroGraph test.
+These results do not establish live ingestion or full browser
+acceptance at `36bc74e`.
+
+### Final PR #10 integration verification (12 December 2026)
+
+Final tested code candidate: `0ee2a70`.
+
+| Check | Result |
+| --- | --- |
+| Backend regression | 320 passed, 1 skipped |
+| Subtests | 6 passed |
+| Python dependency warnings | 157 |
+| Backend duration | 119.65 seconds |
+| Ontology loader | 11 passed |
+| Loader duration | 4.01 seconds |
+| CDM field tests | 12 passed |
+| Separate live AllegroGraph test | 1 passed |
+| Live duration | 13.60 seconds |
+| Cross-dataset RDF quads | 1164 |
+| Browser RDF quads | 657 |
+| Browser main / restricted quads | 620 / 37 |
+| Combined SHACL triples | 1067 |
+| Combined node shapes | 56 |
+| Supported mapping targets | 33 |
+| Missing-source retry | HTTP 400 |
+| Duplicate version | HTTP 409 |
+
+Final live repository: `thinx_team_e2e_deaec911f7ec`.
+
+Browser repository: `thinx_team_browser_6677a9dd5ee7`.
+
+The browser test used local Ollama llama3.2:3b with
+15 synthetic source columns and two rows. Four mandatory
+column mappings were researcher-controlled and all 11
+optional mapping suggestions matched the intended targets.
+
+Individual value review recorded two approvals, one edit
+and one rejection. An incorrect Detention suggestion was
+corrected to Beating using the synthetic source context.
+
+Read-only revalidation of the same stored browser RDF
+confirmed that the actor vocabulary correction removed
+one unnecessary warning while retaining the date warning.
+The pinned upstream ontology and shapes remained
+semantically identical. The repository size remained 657.
+
+The local actor vocabulary permits the victim value for
+an explicitly typed VictimGroup, excluding Trafficker
+nodes. Existing allowed actor values and warning severity
+remain unchanged.
+
+These results concern synthetic data, not production
+EEPA ingestion or database-enforced graph permissions.
+
+### PR #10 cleanup regression correction (12 December 2026)
+
+The initial live test at `36bc74e` exposed an HTTP 500 response
+when retrying ingestion after successful workspace cleanup.
+The missing-source condition now returns HTTP 400 without
+reaching the upload transport. A valid duplicate-version
+request remains blocked with HTTP 409.
+
+The uploaded workspace spreadsheet is still removed after
+verified ingestion. Failed uploads retain the source for retry.
+
+| Check | Result |
+| --- | --- |
+| Final backend regression | 317 passed, 1 skipped |
+| Subtests | 6 passed |
+| Warnings | 157 |
+| Backend duration | 110.29 seconds |
+| Ontology loader | 11 passed |
+| Loader duration | 3.96 seconds |
+| Separate live AllegroGraph test | 1 passed |
+| Live test duration | 12.43 seconds |
+| Missing-source retry | HTTP 400 |
+| Duplicate version | HTTP 409 |
+| Synthetic dataset versions | 2 |
+| Stored RDF quads | 1164 |
+| Shared actor / location identifiers | 1 / 1 |
+| Distinct interviewee identifiers | 2 |
+| HMAC actor search results | 2 / 2 / 0 |
+
+Repository: `thinx_team_e2e_ba935144d676`.
+
+The live test used synthetic data and mocked AI column
+suggestions. It verified actual AllegroGraph transport,
+cross-dataset queries, stable identifiers and restricted alias
+placement, not real AI inference or production readiness.
 
 ### Final regression and live verification (9 December 2026)
 
@@ -502,7 +623,9 @@ The earlier FDP boolean-return test was replaced by seven assertion-based regres
 
 - The official merged CDM is pinned and tested. Local extension terms and production resource URI ownership require governance review; legacy provisional-namespace graphs have not been migrated or verified.
 - The current ingestion manifest blocks real EEPA ingestion. The final deployment, trusted metadata and production namespace must be agreed and verified by the team.
-- Earlier synthetic browser workflows, including incident detail rendering, were verified; a fresh final-commit browser run remains outstanding. The generator supports 18 targets; four draft ID fields remain unsupported as source mappings, one role field was replaced, and date-range transformation is not implemented.
+- Earlier synthetic browser workflows, including incident detail rendering, were verified; a fresh final-commit browser run remains outstanding. The generator supports 33 targets; four draft ID fields remain unsupported as source mappings, one role field was replaced, and date-range transformation is not implemented.
+- Individual value review covers `TraffickingEvent.date` and `Attribute.type` only. Extending it to the newly supported CDM fields and coercion flag columns remains future work.
+- Starvation and forced labour currently share the Abuse RDF characteristic. Preserving their distinct meanings remains future work.
 - Shared workspace isolation, actual graph-level authorisation and production actor-search integration are pending; the live tests use synthetic data and a local test administrator.
 - A mapping updates the workspace file in place. A separate immutable raw-data archive and atomic concurrent version protection have not been implemented. Upload verification checks graph counts, not full remote content equality.
 - Stable IDs depend on a consistent resource base, key and scope; source-local actor IDs and interviewee numbers are dataset-scoped. Normalised names/aliases and location names are not reliable real-world entity resolution. Row-index incident identifiers are stable only with the same version and row ordering.
@@ -616,6 +739,8 @@ The earlier dataset version's graph counts and sorted SPARQL
 result fingerprints remained unchanged after revision.
 
 This is a limited, synthetic, administrator-only implementation.
+Individual AI-assisted review of the additional PR #10 fields and
+yes/no coercion flags remains future work.
 Comprehensive vocabulary harmonisation, arbitrary date correction,
 automatic version provisioning, production access controls and
 real-data ingestion remain outside the verified scope.

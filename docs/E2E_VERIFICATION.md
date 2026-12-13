@@ -808,3 +808,313 @@ or production security certification.
 Production namespace governance, legacy graph migration,
 EEPA deployment, database-level graph authorisation and final
 FDP publication remain outside this verified scope.
+
+## Independent PR #10 regression verification (12 December 2026)
+
+Tested VODAN team integration commit:
+
+`36bc74e8a14f313a5634a0448d475bd196e3026e`
+
+The commit was fetched from PR #10 into a separate Git worktree
+and archived into the existing isolated Docker regression
+container. The running browser demo and existing AllegroGraph
+repositories were not modified.
+
+### Regression results
+
+| Check | Result |
+| --- | --- |
+| Backend pytest suite | 316 passed, 1 skipped |
+| Subtests | 6 passed |
+| Warnings | 153 |
+| Backend duration | 109.48 seconds |
+| Separate HDS ontology loader suite | 11 passed |
+| Loader duration | 4.59 seconds |
+
+The opt-in live AllegroGraph test was disabled for this run.
+
+### Runtime semantic inventory
+
+| Metric | Observed |
+| --- | ---: |
+| HDS ontology triples | 529 |
+| Loaded HDS shapes triples | 672 |
+| Combined SHACL triples | 1078 |
+| Sensitivity ontology triples | 147 |
+| Effective runtime sensitivity triples | 160 |
+| Effective classification entries | 37 |
+| Sensitivity shapes triples | 57 |
+| Draft classes | 6 |
+| Draft fields | 39 |
+| Supported mapping targets | 33 |
+
+### Scope and remaining work
+
+The independent regression results support the existing
+D-T1-D-T4 implementation and the extended CDM mappings at
+this snapshot.
+
+The pinned upstream CDM remains unchanged. New mapping
+targets and runtime RDF generation are documented separately
+from upstream ontology declarations.
+
+Individual AI-assisted value review remains limited to
+TraffickingEvent.date and Attribute.type. Extension to the
+newly supported fields and coercion flags is future work.
+
+The new fields retain ETL checks and semantic validation.
+Starvation and forced labour currently share the broader
+Abuse characteristic; their distinct RDF representation
+remains future work.
+
+The repository naming requirement is now thinx_team_.
+Previously recorded thinx_doruk_ repositories are historical
+test evidence and have not been renamed or deleted.
+
+A separate live AllegroGraph ingestion and full browser
+acceptance test at this commit remain outstanding.
+Production EEPA ingestion and database-level graph access
+enforcement are not established by this regression run.
+
+## PR #10 cleanup regression correction and live verification
+
+Date: 12 December 2026.
+
+Base implementation: `36bc74e`.
+
+### Observed regression
+
+The first opt-in live test used the dedicated repository
+`thinx_team_e2e_f9cd4d553684`.
+
+The first upload and its SPARQL checks passed, but the
+test stopped at the duplicate-version assertion because
+the API returned HTTP 500 instead of HTTP 409.
+
+Successful ingestion now removes the uploaded workspace
+spreadsheet. The subsequent request encountered a missing
+source before reaching the duplicate-version upload guard.
+
+### Correction
+
+- Convert the missing-source exception to a controlled
+  client error in thinx_ingestion_service.py.
+- Add an offline regression test for retry after cleanup.
+- Extend the live test to verify HTTP 400 with no source.
+- Restore the exact approved synthetic fixture temporarily
+  to verify the existing HTTP 409 duplicate-version guard.
+- Verify unchanged repository size after both rejected
+  requests.
+
+The verified-upload cleanup policy and all existing mapping,
+source fingerprint and semantic validation checks remain
+in place.
+
+### Final regression
+
+| Check | Result |
+| --- | --- |
+| Ingestion API subset | 17 passed, 1 skipped |
+| Full backend suite | 317 passed, 1 skipped |
+| Subtests | 6 passed |
+| Warnings | 157 |
+| Backend duration | 110.29 seconds |
+| Ontology loader | 11 passed |
+| Loader duration | 3.96 seconds |
+| Separate live AllegroGraph test | 1 passed |
+| Live duration | 12.43 seconds |
+| Live test exit code | 0 |
+
+### Live synthetic interoperability evidence
+
+Repository: `thinx_team_e2e_ba935144d676`.
+
+| Metric | Observed |
+| --- | --- |
+| First version graph quads | 581 |
+| First restricted graph quads | 1 |
+| First upload total | 582 |
+| Total after both uploads | 1164 |
+| Dataset versions | 2 |
+| Incidents | 2 |
+| Shared actor identifier | 1 |
+| Shared canonical location identifier | 1 |
+| Distinct interviewees | 2 |
+| Distinct location assertions | 2 |
+| Missing-source retry status | 400 |
+| Duplicate-version status | 409 |
+| Repository size after rejected requests | Unchanged |
+| Encrypted alias restricted placement | Passed |
+| HMAC exact / normalised / nonmatch search | 2 / 2 / 0 |
+
+Independently labelled synthetic datasets were mapped to the
+same semantic targets using separate researcher approval
+records. The live test used mocked AI mapping suggestions.
+
+Stable identifier matching was verified across two dataset
+versions in one repository. This does not establish
+cross-repository federation or real-world entity identity.
+
+The pinned HDS ontology remains unchanged.
+
+### Remaining limitations
+
+Full browser acceptance and actual AI inference at this
+corrected snapshot remain outstanding. Newly supported CDM
+fields and coercion flag columns remain outside individual
+AI-assisted value review.
+
+Production EEPA ingestion, database-level graph access
+enforcement and production namespace governance are not
+established by these tests.
+
+Both dedicated test repositories are retained as historical
+verification evidence.
+
+## Final PR #10 browser and SHACL verification
+
+Date: 12 December 2026.
+
+Browser implementation: `f7c9891`.
+Final tested code candidate: `0ee2a70`.
+
+### Browser ingestion with actual local AI
+
+Repository: `thinx_team_browser_6677a9dd5ee7`.
+Model: llama3.2:3b via local Ollama.
+Synthetic input: 15 columns, two data rows.
+
+| Metric | Observed |
+| --- | --- |
+| Mandatory researcher-confirmed mappings | 4/4 |
+| Correct optional mapping suggestions | 11/11 |
+| Manual column mapping corrections | 0 |
+| Flagged source cells | 4 |
+| Approve decisions | 2 |
+| Edit decisions | 1 |
+| Reject decisions | 1 |
+| SHACL violations at browser upload | 0 |
+| SHACL warnings at browser upload | 2 |
+| Processing source issues | 2 |
+| Stored RDF quads | 657 |
+| Main graph quads | 620 |
+| Restricted graph quads | 37 |
+
+Value decision record:
+
+`534d8652-368a-4f68-bde4-0611ebb094aa`
+
+| Original source | AI suggestion | Researcher decision |
+| --- | --- | --- |
+| 15 April 2024 | 2024-04-15 | Approve |
+| Mobile phone taken away | Phone confiscation | Approve |
+| Spring 2024 | No safe suggestion | Reject |
+| Physical assault | Detention | Edit to Beating |
+
+The Beating correction was supported by an affirmative
+beating flag in the same synthetic source row. The stored
+Beating link therefore also has independent support from
+that flag; it is not isolated evidence of the edit alone.
+
+The original spreadsheet SHA-256 remained unchanged.
+The server workspace data.xlsx copy was removed after
+verified ingestion.
+
+### Independently verified RDF output
+
+- The accepted event date was emitted as 2024-04-15.
+- Spring 2024 remained encrypted without an invented date.
+- Phone confiscation and Beating links were present.
+- The incorrect Detention suggestion was not emitted.
+- Full reported date 2024-04-20 was emitted.
+- Partial reported date 2024-06 was omitted with a warning.
+- Phone conversation and WhatsApp source types were present.
+- Personal experience and Direct observation were present.
+- Participant age 23 generated the 18-24 victim age range.
+- Witness age 42 did not generate a victim age range.
+- Row 1 characteristics: Abuse, Phone confiscation.
+- Row 2 characteristics: Abuse, Beating, Captivity.
+- Nationality and information-obtained location assertions
+  were restricted.
+- Interview place names and actor alias were encrypted.
+- No repository statements were added by verification.
+
+The Data Viewer displayed two interviewees, two incidents,
+two incident locations and 657 stored statements.
+The rejected event date remained empty.
+
+### Context-aware actor vocabulary correction
+
+The browser run generated a valid victim group but exposed
+a mismatch with the earlier local actor vocabulary.
+
+The correction retains the six existing allowed actor
+values and permits victim only in the explicitly typed
+VictimGroup context, excluding Trafficker nodes.
+
+Three additional regression tests were introduced and
+the existing CDM integration test was strengthened to
+check the absence of unnecessary warnings.
+
+Read-only validation of the stored browser RDF produced:
+
+| Metric | Before correction | After correction |
+| --- | ---: | ---: |
+| HDS ontology triples | 529 | 529 |
+| Combined SHACL triples | 1078 | 1067 |
+| Violations | 0 | 0 |
+| Warnings | 2 | 1 |
+| Actor type warnings | 1 | 0 |
+| Stored RDF quads | 657 | 657 |
+
+Pinned upstream ontology and shapes were compared using
+RDF graph isomorphism. The remaining warning was preserved.
+No existing repository data was changed.
+
+### Final regression and live transport
+
+| Check | Result |
+| --- | --- |
+| Full backend suite | 320 passed, 1 skipped |
+| Subtests | 6 passed |
+| Python dependency warnings | 157 |
+| Backend duration | 119.65 seconds |
+| Ontology loader | 11 passed |
+| Loader duration | 4.01 seconds |
+| CDM field subset | 12 passed |
+| Separate live test | 1 passed |
+| Live duration | 13.60 seconds |
+| Live exit code | 0 |
+
+Final live repository: `thinx_team_e2e_deaec911f7ec`.
+
+Two synthetic dataset versions produced 1164 stored quads,
+two incidents, one shared actor, one shared location,
+two interviewees and two location assertions.
+
+Missing-source retry returned HTTP 400. A valid duplicate
+dataset version returned HTTP 409. HMAC search returned
+2, 2 and 0 matches for the tested cases.
+
+This live regression used mocked AI mapping suggestions;
+the separate browser run exercised actual local AI.
+
+### Scope and future work
+
+The browser ingestion occurred before the final
+actor vocabulary correction. The corrected profile was
+verified against the same stored RDF without re-ingestion.
+
+Browser refresh persistence has not yet been independently
+recorded for this snapshot.
+
+Extend individual value review to additional CDM fields,
+support evidence-backed manual date correction and improve
+legacy transformation provenance in future work.
+
+The 11/11 optional mapping result is specific to this
+synthetic fixture and is not a general AI accuracy claim.
+
+Production EEPA ingestion, production namespace governance
+and database-level graph access enforcement remain outside
+the demonstrated evidence.
