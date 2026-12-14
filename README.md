@@ -73,7 +73,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 | --- | --- |
 | `SECRET_KEY` | Unique random application secret; required. |
 | `CONNECTION_ENCRYPTION_KEY` | Unique Fernet-compatible key; required. |
-| `DATA_ENCRYPTION_KEY` | Separate Fernet-compatible key for semantic ingestion. |
+| `DATA_ENCRYPTION_KEY` | Separate Fernet-compatible key for semantic ingestion. Used for connections that have no data key of their own. |
 | `ID_HMAC_KEY` | Stable secret, at least 32 characters, for deterministic identifiers. |
 | `AGRAPH_SUPER_USER` / `AGRAPH_SUPER_PASSWORD` | Local database initial administrator and strong password; password required. |
 | `AGRAPH_HOST` / `AGRAPH_PORT` | `allegrograph` / `10035` within Docker. |

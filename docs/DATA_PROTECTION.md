@@ -65,10 +65,17 @@ places, dates, age ranges, coercion characteristics and ransom amounts that are 
 stored as readable text. The restricted named graph separates part of them, but anyone with an
 AllegroGraph account that can read the repository can read both graphs.
 
-A second THINX installation with the same connection sees the readable values at once. Encrypted
-values appear as `<unreadable>` until it has the same `DATA_ENCRYPTION_KEY`. Send that key over
-another channel than the AllegroGraph password. The same `ID_HMAC_KEY` is needed only when both
-installations upload and the identifiers have to match.
+Every connection has its own data key, made when the connection is created or, for older
+connections, at the first confirmation of the dataset details. It is stored encrypted with
+`CONNECTION_ENCRYPTION_KEY`, like the passwords. `DATA_ENCRYPTION_KEY` in `.env` stays in use for
+connections without a key and for reading older uploads.
+
+To hand a repository over, an administrator opens the connection with **Edit**, clicks **Show data
+key** and sends the key over another channel than the AllegroGraph password. The receiver pastes it
+in the **Data key** field of the same connection in the other installation. Without it, encrypted
+values appear as `<unreadable>`. Earlier keys of a connection are kept for reading, and deleting a
+connection moves its keys, still encrypted, to the archive next to its manifest. The same
+`ID_HMAC_KEY` is needed only when both installations upload and the identifiers have to match.
 
 THINX reads the repository and adds new dataset versions. It does not change or delete stored
 statements; that is done in AllegroGraph itself, with an account that has write permission.
