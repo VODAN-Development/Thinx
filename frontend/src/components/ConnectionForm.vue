@@ -144,11 +144,19 @@
         </div>
       </div>
 
+      <!-- Ali begin: Dataset details: optional here, confirmed at Step 5 -->
+      <details v-if="isAdmin" class="details-section" :open="isEdit">
+        <summary>Dataset details (optional now, confirmed at Step 5)</summary>
+        <p v-if="detailsError" class="help-text">{{ detailsError }}</p>
+        <DatasetDetails v-else v-model="datasetDetails" :disabled="detailsLoading" />
+      </details>
+      <!-- Ali end: Dataset details -->
+
       <div class="form-actions">
         <button type="button" class="secondary" @click="$emit('cancel')">
           <i class="fas fa-times"></i> Cancel
         </button>
-        <button type="submit" class="primary">
+        <button type="submit" class="primary" :disabled="detailsLoading">
           <i class="fas fa-save"></i> {{ isEdit ? 'Update' : 'Save' }} Connection
         </button>
       </div>
@@ -157,8 +165,16 @@
 </template>
 
 <script>
+import api from '../services/api'
+import { authState } from '../services/auth'
+import DatasetDetails, { emptyDetails } from './DatasetDetails.vue'
+
 export default {
   name: 'ConnectionForm',
+
+  components: {
+    DatasetDetails
+  },
 
   props: {
     connection: {
@@ -175,6 +191,9 @@ export default {
 
   data() {
     return {
+      datasetDetails: emptyDetails(),
+      detailsLoading: false,
+      detailsError: '',
       formData: {
         name: '',
         host: '',
@@ -191,12 +210,16 @@ export default {
   computed: {
     isEdit() {
       return this.connection !== null
+    },
+    isAdmin() {
+      return authState.user?.is_admin === true
     }
   },
 
   mounted() {
     if (this.connection) {
       this.formData = { ...this.connection }
+      this.loadDetails()
     } else if (this.catalogMetadata) {
       // Pre-fill connection name from catalog
       this.formData.name = this.catalogMetadata.catalog_title || ''
@@ -204,9 +227,26 @@ export default {
   },
 
   methods: {
+    // Stored details of the edited connection; on a failure they are left out of the save
+    async loadDetails() {
+      if (!this.isAdmin) return
+      this.detailsLoading = true
+      try {
+        const response = await api.getIngestionDetails(this.connection.id)
+        this.datasetDetails = response.details
+      } catch (error) {
+        this.detailsError = 'The dataset details could not be loaded and stay unchanged.'
+      } finally {
+        this.detailsLoading = false
+      }
+    },
+
     handleSubmit() {
       // Merge catalog metadata with form data if available
       const dataToSave = { ...this.formData }
+      if (this.isAdmin && !this.detailsError) {
+        dataToSave.ingestion_details = this.datasetDetails
+      }
       
       if (this.catalogMetadata) {
         dataToSave.catalog_id = this.catalogMetadata.catalog_id
@@ -256,6 +296,16 @@ export default {
   gap: 1rem;
   justify-content: flex-end;
   margin-top: 1.5rem;
+}
+
+.details-section {
+  margin-top: 1rem;
+}
+
+.details-section summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 1rem;
 }
 
 .checkbox-label {
