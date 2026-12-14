@@ -639,7 +639,7 @@
 
       <div v-show="currentStep === 4" class="workflow-section">
         <div class="section-header"><i class="fas fa-check-circle"></i><div><h2>Step 4: Approved mapping</h2><p>Semantic RDF generation and validation run on the server during ingestion. Legacy notebooks are not used.</p></div></div>
-        <div class="alert alert-info">Synthetic data only. The server requires trusted ingestion metadata and a dedicated repository.</div>
+        <div class="alert alert-info">Ingestion requires trusted server-side metadata (manifest) and an approved target repository. Real data must be enabled by the administrator.</div>
         <div class="step-actions"><button class="btn btn-secondary" @click="previousStep">Back</button><button class="btn btn-primary" :disabled="!decisionRecordId" @click="nextStep">Continue to Export</button></div>
       </div>
 

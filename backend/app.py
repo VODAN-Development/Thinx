@@ -1627,13 +1627,25 @@ def push_to_allegrograph():
             "error": "Trusted ingestion metadata is not configured.",
         }), 503
 
+    # Emre begin: report why the trusted manifest or target was rejected
+    # (these messages are fixed texts from thinx_ingestion_metadata, no data values)
     try:
         manifest, metadata = load_ingestion_manifest(
             manifest_path,
             connection_id,
             connection,
         )
+    except (ValueError, KeyError, OSError) as exc:
+        message = str(exc) if isinstance(exc, ValueError) else (
+            "Ingestion manifest or metadata.ttl could not be read."
+        )
+        return jsonify({
+            "success": False,
+            "error": "Ingestion target or manifest rejected: " + message,
+        }), 400
+    # Emre end
 
+    try:
         workspace = app.config.get(
             "DT2_WORKSPACE", "/workspace"
         )
