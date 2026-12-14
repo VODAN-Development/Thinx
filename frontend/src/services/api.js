@@ -78,6 +78,21 @@ export default {
     return response.data
   },
 
+  // Ali begin: User roles: read and changed by an administrator
+  async getUsers() {
+    const response = await apiClient.get('/admin/users')
+    return response.data
+  },
+
+  async setUserRole(id, role) {
+    const response = await apiClient.put(`/admin/users/${id}`, {
+      is_admin: role === 'admin',
+      is_repository_admin: role === 'repository'
+    })
+    return response.data
+  },
+  // Ali end: User roles
+
   // Connection management
   async getConnections() {
     // The backend determines the owner from the authenticated token.

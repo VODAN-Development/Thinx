@@ -145,7 +145,7 @@
       </div>
 
       <!-- Ali begin: Data key: one per connection, shown to be passed on or pasted when received -->
-      <div v-if="isAdmin" class="form-group">
+      <div v-if="canIngest" class="form-group">
         <label for="dataKey">Data key</label>
         <input
           id="dataKey"
@@ -170,7 +170,7 @@
       <!-- Ali end: Data key -->
 
       <!-- Ali begin: Dataset details: optional here, confirmed at Step 5 -->
-      <details v-if="isAdmin" class="details-section" :open="isEdit">
+      <details v-if="canIngest" class="details-section" :open="isEdit">
         <summary>Dataset details (optional now, confirmed at Step 5)</summary>
         <p v-if="detailsError" class="help-text">{{ detailsError }}</p>
         <DatasetDetails v-else v-model="datasetDetails" :disabled="detailsLoading" />
@@ -191,7 +191,7 @@
 
 <script>
 import api from '../services/api'
-import { authState } from '../services/auth'
+import { mayIngest } from '../services/auth'
 import DatasetDetails, { emptyDetails } from './DatasetDetails.vue'
 
 export default {
@@ -239,8 +239,8 @@ export default {
     isEdit() {
       return this.connection !== null
     },
-    isAdmin() {
-      return authState.user?.is_admin === true
+    canIngest() {
+      return mayIngest()
     }
   },
 
@@ -257,7 +257,7 @@ export default {
   methods: {
     // Stored details of the edited connection; on a failure they are left out of the save
     async loadDetails() {
-      if (!this.isAdmin) return
+      if (!this.canIngest) return
       this.detailsLoading = true
       try {
         const response = await api.getIngestionDetails(this.connection.id)
@@ -281,10 +281,10 @@ export default {
     handleSubmit() {
       // Merge catalog metadata with form data if available
       const dataToSave = { ...this.formData }
-      if (this.isAdmin && this.dataKey.trim()) {
+      if (this.canIngest && this.dataKey.trim()) {
         dataToSave.data_key = this.dataKey.trim()
       }
-      if (this.isAdmin && !this.detailsError) {
+      if (this.canIngest && !this.detailsError) {
         dataToSave.ingestion_details = this.datasetDetails
       }
       
