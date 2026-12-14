@@ -38,6 +38,13 @@ def read_manifest(default_path, connection_id):
     return json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
 
 
+# The stored approval, valid only while the connection points to the approved target
+def target_approval(manifest, connection):
+    if manifest.get("target") != connection_target(connection):
+        return None
+    return manifest.get("target_approval")
+
+
 # Checks the entered fields; a draft may be incomplete, a confirmation may not
 def clean_details(data, complete=False):
     if not isinstance(data, dict):
@@ -111,6 +118,9 @@ def save_draft(default_path, connection, details=None):
     manifest = read_manifest(default_path, connection["id"])
     if details is None:
         details = manifest.get("details") or clean_details({})
+    ### An approval belongs to one server and repository and ends with them
+    if manifest.get("target") != connection_target(connection):
+        manifest.pop("target_approval", None)
     manifest.update({
         "status": "draft",
         "connection_id": connection["id"],
@@ -125,7 +135,7 @@ def save_draft(default_path, connection, details=None):
 
 
 # Binds the details to one approved dataset and writes manifest.json and metadata.ttl
-def confirm(default_path, connection, details, source_sha256, user_id):
+def confirm(default_path, connection, details, source_sha256, user_id, approve_target=False):
     details = clean_details(details, complete=True)
     manifest = read_manifest(default_path, connection["id"])
 
@@ -167,6 +177,11 @@ def confirm(default_path, connection, details, source_sha256, user_id):
     folder = manifest_folder(default_path, connection["id"])
     _write(folder / "metadata.ttl", graph.serialize(format="turtle").encode("utf-8"))
 
+    now = datetime.now(timezone.utc).isoformat()
+    approval = target_approval(manifest, connection)
+    if approval is None and approve_target is True:
+        approval = {"by": user_id, "at": now}
+
     manifest = {
         "status": "confirmed",
         "synthetic_only": details["synthetic"],
@@ -174,13 +189,14 @@ def confirm(default_path, connection, details, source_sha256, user_id):
         "source_sha256": source_sha256,
         "connection_id": connection["id"],
         "target": connection_target(connection),
+        "target_approval": approval,
         "dataset_scope": scope,
         "base_uri": base,
         "version_uri": str(version),
         "details": details,
         "versions": versions,
         "confirmed_by": user_id,
-        "confirmed_at": datetime.now(timezone.utc).isoformat(),
+        "confirmed_at": now,
     }
     _write_manifest(default_path, connection["id"], manifest)
     return manifest

@@ -34,6 +34,26 @@ def connection_target(connection):
     }
 
 
+def allowlist_problem(connection):
+    """Say why the server settings do not allow this target, or return None."""
+    host = connection["host"]
+    if "://" not in host:
+        host = "http://" + host
+    hostname = (urlsplit(host).hostname or "").lower()
+    if hostname not in config.INGESTION_ALLOWED_HOSTS:
+        return f"AllegroGraph host '{hostname}' is not in INGESTION_ALLOWED_HOSTS."
+
+    repository = connection["repository"]
+    if repository in config.INGESTION_ALLOWED_REPOSITORIES or any(
+        repository.startswith(p) for p in config.INGESTION_REPO_PREFIXES
+    ):
+        return None
+    return (
+        f"Repository '{repository}' is not allowed for ingestion "
+        "(see INGESTION_REPO_PREFIXES / INGESTION_ALLOWED_REPOSITORIES)."
+    )
+
+
 def is_fictional(uri):
     """Tell whether a URI uses a host name reserved for examples and tests."""
     host = (urlsplit(str(uri)).hostname or "").lower()
@@ -84,24 +104,11 @@ def load_ingestion_manifest(
         )
     # Ali end: Target check
 
-    host = connection["host"]
-    if "://" not in host:
-        host = "http://" + host
-    hostname = (urlsplit(host).hostname or "").lower()
-    if hostname not in config.INGESTION_ALLOWED_HOSTS:
-        raise ValueError(
-            f"AllegroGraph host '{hostname}' is not in INGESTION_ALLOWED_HOSTS."
-        )
-
-    repository = connection["repository"]
-    if not (
-        repository in config.INGESTION_ALLOWED_REPOSITORIES
-        or any(repository.startswith(p) for p in config.INGESTION_REPO_PREFIXES)
-    ):
-        raise ValueError(
-            f"Repository '{repository}' is not allowed for ingestion "
-            "(see INGESTION_REPO_PREFIXES / INGESTION_ALLOWED_REPOSITORIES)."
-        )
+    # Ali begin: Approval in the app: an administrator's approval of this exact target replaces the allowlist
+    problem = allowlist_problem(connection)
+    if problem and not (target and manifest.get("target_approval")):
+        raise ValueError(problem)
+    # Ali end: Approval in the app
     # Emre end
 
     fingerprint = manifest.get("source_sha256")

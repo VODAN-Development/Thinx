@@ -30,7 +30,7 @@ from utils.fair_data_point import FairDataPointClient
 from dt2_mapping_record import save_mapping_decision, apply_with_decision_record
 # Ali begin: Manifest import: the app writes the ingestion manifests of the connections
 import ingestion_manifests
-from thinx_ingestion_metadata import connection_target, manifest_for_connection
+from thinx_ingestion_metadata import allowlist_problem, connection_target, manifest_for_connection
 # Ali end: Manifest import
 
 app = Flask(__name__)
@@ -874,6 +874,12 @@ def delete_connection(connection_id):
 
 
 # Ali begin: Dataset details endpoints: the Step 5 form reads and confirms the details
+def target_approved(manifest, connection):
+    """True when the server settings or an administrator allow this server and repository."""
+    return (allowlist_problem(connection) is None
+            or ingestion_manifests.target_approval(manifest, connection) is not None)
+
+
 @app.route('/api/connections/<connection_id>/ingestion-details', methods=['GET'])
 def get_ingestion_details(connection_id):
     """Return the stored dataset details of a connection (admin only)"""
@@ -885,6 +891,7 @@ def get_ingestion_details(connection_id):
         'success': True,
         'details': manifest.get('details') or ingestion_manifests.clean_details({}),
         'confirmed': manifest.get('status') == 'confirmed',
+        'target_approved': target_approved(manifest, owned_connection(connection_id)),
     }), 200
 
 
@@ -901,6 +908,10 @@ def confirm_ingestion_details(connection_id):
     connection = owned_connection(connection_id)
     path = ingestion_manifest_path()
     try:
+        approve_target = data.get('approve_target') is True
+        stored = ingestion_manifests.read_manifest(path, connection_id)
+        if not approve_target and not target_approved(stored, connection):
+            raise ValueError('Approve this server and repository for the data first.')
         approved = load_approved_pipeline_input(
             app.config.get('DT2_WORKSPACE', '/workspace'),
             data.get('decision_record_id'),
@@ -909,6 +920,7 @@ def confirm_ingestion_details(connection_id):
         manifest = ingestion_manifests.confirm(
             path, connection, data.get('details'),
             approved['source_sha256'], g.current_user['id'],
+            approve_target=approve_target,
         )
         ### The push runs the same checks; running them now shows a refused target early
         load_ingestion_manifest(path, connection_id, connection)
@@ -1601,7 +1613,9 @@ def suggest_value_review():
 
         bundle, _ = load_semantic_profile()
 
-        model = "llama3.2:3b"
+        # Ali begin: Review model: the deployment can name another local model
+        model = os.getenv("VALUE_REVIEW_MODEL", "").strip() or "llama3.2:3b"
+        # Ali end: Review model
 
         issues = suggest_values(
             collect_issues(approved),
