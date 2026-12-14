@@ -639,7 +639,7 @@
 
       <div v-show="currentStep === 4" class="workflow-section">
         <div class="section-header"><i class="fas fa-check-circle"></i><div><h2>Step 4: Approved mapping</h2><p>Semantic RDF generation and validation run on the server during ingestion. Legacy notebooks are not used.</p></div></div>
-        <div class="alert alert-info">Ingestion requires trusted server-side metadata (manifest) and an approved target repository. Real data must be enabled by the administrator.</div>
+        <div class="alert alert-info">At Step 5 the administrator confirms the dataset details (owner, consent and purpose) for an approved target repository. Real data must be enabled on the server.</div>
         <div class="step-actions"><button class="btn btn-secondary" @click="previousStep">Back</button><button class="btn btn-primary" :disabled="!decisionRecordId" @click="nextStep">Continue to Export</button></div>
       </div>
 
@@ -677,7 +677,38 @@
           </small>
         </div>
 
+        <!-- Ali begin: Dataset details: confirmed for this dataset and connection before the review and the push -->
         <div v-if="selectedConnectionId && decisionRecordId" class="card mb-4">
+          <div class="card-body">
+            <h5>Dataset details</h5>
+            <p class="text-muted">
+              Check that these details belong to the uploaded dataset and the selected repository, then confirm them.
+            </p>
+
+            <DatasetDetails
+              :model-value="datasetDetails"
+              required
+              :disabled="detailsLoading || !!processing || ingestionVerified"
+              @update:model-value="changeDatasetDetails"
+            />
+
+            <button
+              class="btn btn-primary mt-3"
+              :disabled="detailsLoading || !!processing || ingestionVerified || !!confirmedVersion"
+              @click="confirmDatasetDetails"
+            >
+              {{ processing === 'details' ? 'Confirming...' : 'Confirm dataset details' }}
+            </button>
+
+            <div v-if="detailsError" class="alert alert-warning mt-3">{{ detailsError }}</div>
+            <div v-if="confirmedVersion" class="alert alert-success mt-3">
+              Confirmed as version {{ confirmedVersion }} of this dataset.
+            </div>
+          </div>
+        </div>
+        <!-- Ali end: Dataset details -->
+
+        <div v-if="confirmedVersion && datasetDetails.value_review_required" class="card mb-4">
           <div class="card-body">
             <h5>Value-Level Researcher Review</h5>
             <p class="text-muted">
@@ -763,7 +794,7 @@
           </div>
         </div>
 
-        <div v-if="selectedConnectionId && !processingResult" class="success-box">
+        <div v-if="readyToPush && !processingResult" class="success-box">
           <i class="fas fa-check-circle"></i>
           <h4>Ready to Export</h4>
           <p>Your processed RDF data will be pushed to the selected repository.</p>
@@ -818,7 +849,7 @@
           <button 
             class="btn btn-success btn-lg" 
             @click="handleExport"
-            :disabled="!selectedConnectionId || !decisionRecordId || !!processing || ingestionVerified || (!!valueReview && !valueDecisionRecordId)"
+            :disabled="!readyToPush || !!processing || ingestionVerified"
           >
             <i class="fas fa-upload me-2"></i> Push to AllegroGraph
           </button>
@@ -829,13 +860,15 @@
 
 <script>
 import ConnectionManager from './ConnectionManager.vue'
+import DatasetDetails, { emptyDetails } from './DatasetDetails.vue'
 import api from '../services/api'
 
 export default {
   name: 'WorkflowManager',
   
   components: {
-    ConnectionManager
+    ConnectionManager,
+    DatasetDetails
   },
 
   props: {
@@ -850,6 +883,10 @@ export default {
       currentStep: 1,
       uploadedFile: null,
       selectedConnectionId: '',
+      datasetDetails: emptyDetails(),
+      detailsLoading: false,
+      detailsError: '',
+      confirmedVersion: null,
       allegroGraphConnections: [],
       schema: null,
       validating: false,
@@ -936,13 +973,19 @@ export default {
   watch: {
     selectedConnectionId() {
       this.clearValueReview()
+      this.loadDatasetDetails()
     },
     decisionRecordId() {
       this.clearValueReview()
+      this.confirmedVersion = null
     }
   },
 
   computed: {
+    readyToPush() {
+      return !!this.selectedConnectionId && !!this.decisionRecordId && !!this.confirmedVersion &&
+        (!this.datasetDetails.value_review_required || !!this.valueDecisionRecordId)
+    },
     canSaveValueDecisions() {
       if (!this.valueReview || this.valueDecisionRecordId) return false
 
@@ -1380,6 +1423,52 @@ export default {
       return labels[category] || category
     },
 
+    // Ali begin: Dataset details methods: load, change and confirm the details of the selected connection
+    async loadDatasetDetails() {
+      const connectionId = this.selectedConnectionId
+      this.datasetDetails = emptyDetails()
+      this.confirmedVersion = null
+      this.detailsError = ''
+      this.detailsLoading = !!connectionId
+      if (!connectionId) return
+
+      try {
+        const response = await api.getIngestionDetails(connectionId)
+        if (connectionId === this.selectedConnectionId) this.datasetDetails = response.details
+      } catch (error) {
+        if (connectionId === this.selectedConnectionId) {
+          this.detailsError = error.response?.data?.error || error.message
+        }
+      } finally {
+        if (connectionId === this.selectedConnectionId) this.detailsLoading = false
+      }
+    },
+
+    changeDatasetDetails(details) {
+      this.datasetDetails = details
+      this.confirmedVersion = null
+      this.clearValueReview()
+    },
+
+    async confirmDatasetDetails() {
+      const connectionId = this.selectedConnectionId
+      const mappingId = this.decisionRecordId
+      this.processing = 'details'
+      this.detailsError = ''
+      this.clearValueReview()
+
+      try {
+        const response = await api.confirmIngestionDetails(connectionId, this.datasetDetails, mappingId)
+        this.datasetDetails = response.details
+        this.confirmedVersion = response.version_number
+      } catch (error) {
+        this.detailsError = error.response?.data?.error || error.message
+      } finally {
+        this.processing = false
+      }
+    },
+    // Ali end: Dataset details methods
+
     clearValueReview() {
       this.valueReview = null
       this.valueDecisions = {}
@@ -1509,6 +1598,11 @@ export default {
         }
       } catch (error) {
         this.semanticReport = error.response?.data?.validation_report || null
+        // An existing version needs a new confirmation, which gives the next version number
+        if (error.response?.status === 409) {
+          this.confirmedVersion = null
+          this.clearValueReview()
+        }
         const errorMsg = error.response?.data?.error || error.message
         this.processingResult = {
           success: false,
