@@ -4,6 +4,7 @@ Run from the backend folder:
     python -m pytest tests/test_data_protection.py -v
 """
 import importlib
+import os
 import sys
 from pathlib import Path
 
