@@ -30,8 +30,10 @@ import hmac
 import os
 import re
 import unicodedata
+from contextlib import contextmanager
+from contextvars import ContextVar
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
 PREFIX = 'enc:v1:'
 RESTRICTED = '<restricted>'
@@ -57,7 +59,44 @@ def _secret(name: str, min_length: int = 0) -> str:
     return value
 
 
-def _cipher() -> Fernet:
+# Ali begin: Key per connection: each repository has its own data key, the key of .env stays a fallback
+_connection_keys = ContextVar('connection_keys', default=())
+
+
+def checked_key(key) -> str:
+    """Return a data key without surrounding spaces, or raise ValueError."""
+    key = key.strip() if isinstance(key, str) else ''
+    try:
+        Fernet(key.encode())
+    except ValueError:
+        raise ValueError('This is not a valid data key.') from None
+    return key
+
+
+@contextmanager
+def use_keys(keys):
+    """Encrypt with the first key and decrypt with any of them inside the with block."""
+    token = _connection_keys.set(tuple(keys or ()))
+    try:
+        yield
+    finally:
+        _connection_keys.reset(token)
+
+
+def _cipher():
+    keys = _connection_keys.get()
+    if not keys:
+        return _default_cipher()
+    ciphers = [Fernet(key.encode()) for key in keys]
+    try:
+        ciphers.append(_default_cipher())
+    except RuntimeError:
+        pass
+    return MultiFernet(ciphers)
+# Ali end: Key per connection
+
+
+def _default_cipher() -> Fernet:
     global _fernet
     if _fernet is None:
         try:
@@ -147,8 +186,9 @@ def _protect_value(value, allowed: bool):
     return value
 
 
-def protect_results(results, user):
+def protect_results(results, user, keys=()):
     """Apply the user's rights to a list of SPARQL result rows (dicts)."""
     allowed = can_view_sensitive(user)
-    return [{name: _protect_value(value, allowed) for name, value in row.items()}
-            for row in results or []]
+    with use_keys(keys):
+        return [{name: _protect_value(value, allowed) for name, value in row.items()}
+                for row in results or []]

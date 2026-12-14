@@ -12,6 +12,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
+from cryptography.fernet import Fernet
 from secret_store import encrypt_secret, decrypt_secret
 from werkzeug.security import (
     generate_password_hash,
@@ -348,12 +349,18 @@ class ConnectionManager:
             return []
         for conn in connections:
             conn['password'] = decrypt_secret(conn.get('password', ''))
+            # Ali begin: Data keys in memory: newest first, split from one encrypted text
+            conn['data_keys'] = (decrypt_secret(conn.get('data_keys', '')) or '').split()
+            # Ali end: Data keys in memory
         return connections
     
     def _save_connections(self, connections: List[Dict]):
         """Save connections to storage; passwords are written encrypted (D-S3)"""
-        stored = [{**conn, 'password': encrypt_secret(conn.get('password', ''))}
+        # Ali begin: Data keys on disk: encrypted like the passwords
+        stored = [{**conn, 'password': encrypt_secret(conn.get('password', '')),
+                   'data_keys': encrypt_secret(' '.join(conn.get('data_keys') or []))}
                   for conn in connections]
+        # Ali end: Data keys on disk
         self.storage_path.write_text(json.dumps(stored, indent=2))
     
     def get_all_connections(self, user_id: str = None) -> List[Dict]:
@@ -405,6 +412,22 @@ class ConnectionManager:
         
         return None
     
+    # Ali begin: Data keys: one key per connection, earlier keys are kept for reading
+    def set_data_key(self, connection_id: str, key: str = None) -> Optional[str]:
+        """Put a key first; without a key, return the current one or make the first one"""
+        connections = self._load_connections()
+        for conn in connections:
+            if conn['id'] == connection_id:
+                keys = conn['data_keys']
+                if key is None and keys:
+                    return keys[0]
+                key = key or Fernet.generate_key().decode()
+                conn['data_keys'] = [key] + [k for k in keys if k != key]
+                self._save_connections(connections)
+                return key
+        return None
+    # Ali end: Data keys
+
     def delete_connection(self, connection_id: str) -> bool:
         """Delete connection"""
         connections = self._load_connections()
