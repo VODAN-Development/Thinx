@@ -101,8 +101,9 @@ def test_viewer_sees_restricted(dp):
 
 
 @pytest.mark.parametrize('user', [RESEARCHER, ADMIN])
-def test_authorised_user_sees_decrypted(dp, user):
-    row = dp.protect_results(_rows(dp), user)[0]
+def test_authorised_user_sees_decrypted_with_the_key(dp, user):
+    assert dp.protect_results(_rows(dp), user)[0]['alias'] == dp.ENCRYPTED
+    row = dp.protect_results(_rows(dp), user, [os.environ['DATA_ENCRYPTION_KEY']])[0]
     assert row['alias'] == 'Example Alias'
     assert row['coercion'].endswith('/coercion/detention>')
 

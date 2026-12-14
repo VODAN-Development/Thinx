@@ -19,7 +19,7 @@ from datetime import datetime
 from werkzeug.exceptions import HTTPException
 from flask import g
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
-from data_protection import checked_key, protect_results, use_keys
+from data_protection import checked_key, entered_keys, protect_results, use_keys
 import config
 import hashlib
 import hmac
@@ -165,6 +165,11 @@ def entered_key(data):
         raise PermissionError('Only an administrator can enter a data key.')
     return checked_key(data['data_key'])
 
+def holds_key(connection):
+    """The data key belongs to the owner of the connection, also towards other administrators."""
+    owner = user_manager.get_user(connection.get('user_id') or '')
+    return not owner or not may_ingest(owner) or owner['id'] == g.current_user['id']
+
 def keep_manifest(action, *args):
     """Run a manifest change; a storage problem must not undo the connection change itself."""
     try:
@@ -224,7 +229,7 @@ def enforce_authentication():
         return jsonify({'success': False, 'error': 'Connection not found'}), 404
     
     # Connection-based data operations require an authorized connection.
-    if request.endpoint in {'execute_query', 'get_data', 'get_statistics'}:
+    if request.endpoint in {'execute_query', 'get_data', 'get_statistics', 'get_encrypted_values'}:
         data = request.get_json(silent=True) if request.method == 'POST' else None
         selected = (data or {}).get('connection_id') or request.args.get('connection_id')
         if selected and not owned_connection(selected):
@@ -854,6 +859,8 @@ def update_connection(connection_id):
         details = entered_details(data)
         data_key = entered_key(data)
         previous = connection_manager.get_connection(connection_id)
+        if data_key and previous and not holds_key(previous):
+            raise PermissionError('Only the owner of this connection can enter its data key.')
         # Ali end: State before the edit
         updated_connection = connection_manager.update_connection(connection_id, data)
         
@@ -929,11 +936,16 @@ def delete_connection(connection_id):
         }), 500
 
 
-# Ali begin: Data key endpoint: an administrator reads the key to hand it to the owner of the repository
+# Ali begin: Data key endpoint: shown once to the owner, since reading encrypted values needs the key itself
 @app.route('/api/connections/<connection_id>/data-key', methods=['POST'])
 def show_data_key(connection_id):
-    """Return the data key of a connection, made now if there is none yet (admin only)"""
-    response = jsonify({'success': True, 'data_key': connection_manager.set_data_key(connection_id)})
+    """Return the data key of a connection one time, made now if there is none yet"""
+    if not holds_key(owned_connection(connection_id)):
+        return jsonify({'success': False, 'error': 'Only the owner of this connection can see its data key.'}), 403
+    key = connection_manager.show_data_key_once(connection_id)
+    if key is None:
+        return jsonify({'success': False, 'error': 'The data key was shown before and is not shown again.'}), 409
+    response = jsonify({'success': True, 'data_key': key})
     response.headers['Cache-Control'] = 'no-store'
     return response, 200
 # Ali end: Data key endpoint
@@ -1065,7 +1077,8 @@ def execute_query():
     Request JSON:
         {
             "query": str (SPARQL query),
-            "connection_id": str (optional, uses active connection if not provided)
+            "connection_id": str (optional, uses active connection if not provided),
+            "data_key": str (optional, needed to read encrypted values)
         }
         
     Returns:
@@ -1090,6 +1103,13 @@ def execute_query():
                 'error': 'Query is required'
             }), 400
         
+        # Ali begin: Key for the query: checked before the database is asked
+        try:
+            keys = entered_keys(data.get('data_key'))
+        except ValueError as e:
+            return jsonify({'success': False, 'error': str(e)}), 400
+        # Ali end: Key for the query
+
         # Get connection (use specified or active)
         connection = chosen_connection(connection_id)
         
@@ -1108,7 +1128,7 @@ def execute_query():
             connection['password']
         )
         
-        results = protect_results(ag_client.execute_query(query), g.current_user, connection.get('data_keys'))
+        results = protect_results(ag_client.execute_query(query), g.current_user, keys)
         
         return jsonify({
             'success': True,
@@ -1191,7 +1211,7 @@ def get_data():
         """
 
         rows = ag_client.execute_query(query)
-        results = protect_results(rows, g.current_user, connection.get('data_keys'))
+        results = protect_results(rows, g.current_user)
 
         # Log counts only, never incident details.
         app.logger.info('[Data] Query returned %s incidents', len(results))
@@ -1205,6 +1225,52 @@ def get_data():
 
     except Exception as e:
         return jsonify(safe_error(e, 'Failed to load incident data')), 500
+
+
+# Ali begin: Encrypted values endpoint: lists them per incident, readable with the entered data key
+@app.route('/api/encrypted-values', methods=['POST'])
+def get_encrypted_values():
+    """Return the encrypted values of the repository with their field and incident"""
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    limit, offset = data.get('limit', 50), data.get('offset', 0)
+    if type(limit) is not int or type(offset) is not int or not 1 <= limit <= 1000 or offset < 0:
+        return jsonify({'success': False, 'error': 'Invalid page.'}), 400
+    try:
+        keys = entered_keys(data.get('data_key'))
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+
+    connection = chosen_connection(data.get('connection_id'))
+    if not connection:
+        return jsonify({'success': False, 'error': 'No connection specified or active'}), 400
+
+    query = f"""
+    PREFIX hds: <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#>
+    SELECT DISTINCT ?incident ?record ?field ?heading ?value WHERE {{
+        GRAPH ?values {{
+            ?record ?field ?value .
+            FILTER (isLiteral(?value) && STRSTARTS(STR(?value), "enc:v1:"))
+        }}
+        OPTIONAL {{ GRAPH ?headings {{ ?record hds:sourceColumn ?heading . }} }}
+        OPTIONAL {{
+            GRAPH ?links {{ ?incident ?link ?record . }}
+            GRAPH ?types {{ ?incident a hds:Incident . }}
+        }}
+    }}
+    ORDER BY STR(COALESCE(?incident, ?record)) STR(?field) STR(?heading) STR(?value)
+    LIMIT {limit} OFFSET {offset}
+    """
+    try:
+        client = AllegroGraphClient(connection['host'], connection['port'], connection['repository'],
+                                    connection['username'], connection['password'])
+        rows = protect_results(client.execute_query(query), g.current_user, keys)
+    except Exception as e:
+        return jsonify(safe_error(e, 'Failed to load the encrypted values')), 500
+    response = jsonify({'success': True, 'values': rows})
+    response.headers['Cache-Control'] = 'no-store'
+    return response, 200
+# Ali end: Encrypted values endpoint
 
 
 @app.route('/api/statistics', methods=['GET'])

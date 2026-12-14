@@ -15,9 +15,11 @@ Three tools for the ETL and the backend:
    name cannot be read from the IRI and cannot be guessed without the key.
 
 3. Result protection. protect_results() runs over SPARQL results before they leave the
-   backend. Encrypted values are decrypted only for users who may see sensitive data
-   (admins, repository admins and users with can_view_sensitive); for everyone else they, and values from
-   restricted value lists such as coercion types, become "<restricted>".
+   backend. Encrypted values are decrypted only with a data key that the user enters, and
+   only for users who may see sensitive data (admins, repository admins and users with
+   can_view_sensitive). No role reads them without the key: they then get "<encrypted>".
+   For everyone else they, and values from restricted value lists such as coercion types,
+   become "<restricted>".
 
 Limitation: /api/query accepts free SPARQL, so filtering results is a safeguard, not a
 full access-control layer. A user could still test for a restricted concept inside a
@@ -38,6 +40,7 @@ from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 PREFIX = 'enc:v1:'
 RESTRICTED = '<restricted>'
 UNREADABLE = '<unreadable>'
+ENCRYPTED = '<encrypted>'
 
 # Fernet tokens are URL-safe base64 and always start with "gAAAA".
 _ENCRYPTED_RE = re.compile(r'enc:v1:[A-Za-z0-9_\-]+=*')
@@ -71,6 +74,13 @@ def checked_key(key) -> str:
     except ValueError:
         raise ValueError('This is not a valid data key.') from None
     return key
+
+
+def entered_keys(text) -> list:
+    """Split and check the key or keys a user typed to read encrypted values."""
+    if text is not None and not isinstance(text, str):
+        raise ValueError('This is not a valid data key.')
+    return [checked_key(part) for part in (text or '').split()]
 
 
 @contextmanager
@@ -176,15 +186,22 @@ def can_view_sensitive(user) -> bool:
     # Ali end: Repository administrators
 
 
-def _protect_value(value, allowed: bool):
+def _protect_value(value, allowed: bool, reader=None):
     if not isinstance(value, str):
         return value
     if PREFIX in value:
         if not allowed:
             return RESTRICTED
+        # Ali begin: Key needed: the entered key decrypts, the keys stored on the server never do
+        if reader is None:
+            return ENCRYPTED
         # Query results arrive as N-Triples text, e.g. '"enc:v1:..."' or with a datatype.
         match = _ENCRYPTED_RE.search(value)
-        return decrypt_value(match.group(0)) if match else UNREADABLE
+        try:
+            return reader.decrypt(match.group(0)[len(PREFIX):].encode('ascii')).decode('utf-8')
+        except (AttributeError, InvalidToken):
+            return UNREADABLE
+        # Ali end: Key needed
     hds_coercion_marker = (
         "https://vodan-development.github.io/"
         "HDS-Centralized-Common-Data-Model/hds-cdm.ttl#coercion"
@@ -199,8 +216,8 @@ def _protect_value(value, allowed: bool):
 
 
 def protect_results(results, user, keys=()):
-    """Apply the user's rights to a list of SPARQL result rows (dicts)."""
+    """Apply the user's rights and the keys they entered to SPARQL result rows (dicts)."""
     allowed = can_view_sensitive(user)
-    with use_keys(keys):
-        return [{name: _protect_value(value, allowed) for name, value in row.items()}
-                for row in results or []]
+    reader = MultiFernet([Fernet(key.encode()) for key in keys]) if keys else None
+    return [{name: _protect_value(value, allowed, reader) for name, value in row.items()}
+            for row in results or []]

@@ -418,15 +418,28 @@ class ConnectionManager:
     
     # Ali begin: Data keys: one key per connection, earlier keys are kept for reading
     def set_data_key(self, connection_id: str, key: str = None) -> Optional[str]:
-        """Put a key first; without a key, return the current one or make the first one"""
+        """Put an entered key first; without a key, return the current one or make the first one"""
         connections = self._load_connections()
         for conn in connections:
             if conn['id'] == connection_id:
                 keys = conn['data_keys']
                 if key is None and keys:
                     return keys[0]
+                ### Whoever entered a key has it already, so only a new key is still to be shown
+                conn['data_key_shown'] = key is not None
                 key = key or Fernet.generate_key().decode()
                 conn['data_keys'] = [key] + [k for k in keys if k != key]
+                self._save_connections(connections)
+                return key
+        return None
+
+    def show_data_key_once(self, connection_id: str) -> Optional[str]:
+        """Return the data key the first time; None after that"""
+        key = self.set_data_key(connection_id)
+        connections = self._load_connections()
+        for conn in connections:
+            if conn['id'] == connection_id and not conn.get('data_key_shown'):
+                conn['data_key_shown'] = True
                 self._save_connections(connections)
                 return key
         return None

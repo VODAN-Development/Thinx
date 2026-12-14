@@ -73,6 +73,7 @@ def test_repository_admin_sees_only_own_connections(team):
     listed = first["client"].get("/api/connections", headers=first["headers"]).get_json()["connections"]
     assert [c["id"] for c in listed] == [first["id"]]
     assert post(first, f"/api/connections/{second['id']}/data-key", {}).status_code == 404
+    assert post(first, "/api/encrypted-values", {"connection_id": second["id"]}).status_code == 404
     assert first["client"].get(f"/api/connections/{second['id']}/ingestion-details",
                                headers=first["headers"]).status_code == 404
     second["ingestion_payload"] = {"connection_id": first["id"], "decision_record_id": "x"}
@@ -86,6 +87,15 @@ def test_app_administration_stays_with_administrators(team):
     assert client.put(f"/api/admin/users/{first['user']}", headers=headers,
                       json={"is_admin": True}).status_code == 403
     assert post(first, "/api/run-notebook", {}).status_code == 403
+
+
+def test_administrator_cannot_take_or_replace_the_key_of_another_owner(team, ingestion):
+    first, _ = team
+    path = f"/api/connections/{first['id']}"
+    assert post(ingestion, path + "/data-key", {}).status_code == 403
+    assert ingestion["client"].put(path, headers=ingestion["headers"],
+                                   json={"data_key": key_of(first, first["id"])}).status_code == 403
+    assert post(first, path + "/data-key", {}).status_code == 200
 
 
 def test_researcher_still_cannot_upload(ingestion):

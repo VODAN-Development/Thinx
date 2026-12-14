@@ -6,7 +6,7 @@ import re
 import pytest
 from cryptography.fernet import Fernet
 
-from data_protection import UNREADABLE, protect_results
+from data_protection import ENCRYPTED, UNREADABLE, protect_results
 from test_connection_authorization import setup_accounts
 from test_dt2_mapping_api import workflow, backend, post
 from test_ingestion_manifests import FORM, confirm, made, put
@@ -15,11 +15,13 @@ from test_thinx_ingestion_api import ingestion, ingest
 ADMIN = {"is_admin": True}
 
 
+# Stored key, read past the app, which shows it only once
 def key_of(w, connection_id):
-    response = post(w, f"/api/connections/{connection_id}/data-key", {})
-    assert response.status_code == 200
-    assert response.headers["Cache-Control"] == "no-store"
-    return response.get_json()["data_key"]
+    return w["module"].connection_manager.get_connection(connection_id)["data_keys"][0]
+
+
+def show(w, connection_id):
+    return post(w, f"/api/connections/{connection_id}/data-key", {})
 
 
 def read(w, keys):
@@ -37,7 +39,61 @@ def test_upload_is_readable_only_with_the_key_of_its_connection(made):
     assert ingest(made).status_code == 200
     assert "MockAlias" in read(made, [own_key])
     assert read(made, [other_key]) == {UNREADABLE}
-    assert read(made, []) == {UNREADABLE}
+    assert read(made, []) == {ENCRYPTED}
+
+
+def test_key_is_shown_once(made):
+    response = show(made, made["id"])
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.get_json()["data_key"] == key_of(made, made["id"])
+    again = show(made, made["id"])
+    assert again.status_code == 409 and "data_key" not in again.get_json()
+
+
+def test_entered_key_is_not_shown(made):
+    received = Fernet.generate_key().decode()
+    put(made, f"/api/connections/{made['id']}", {**FORM, "data_key": received})
+    assert show(made, made["id"]).status_code == 409
+
+
+# The database answers with one encrypted value of the connection
+@pytest.fixture
+def stored(made, monkeypatch):
+    from data_protection import encrypt_value, use_keys
+    with use_keys([key_of(made, made["id"])]):
+        token = encrypt_value("MockAlias")
+    queries = []
+
+    class Database:
+        def __init__(self, *args):
+            pass
+
+        def execute_query(self, query):
+            queries.append(query)
+            return [{"value": f'"{token}"'}]
+
+    monkeypatch.setattr(made["module"], "AllegroGraphClient", Database)
+    made["queries"] = queries
+    return made
+
+
+@pytest.mark.parametrize("path, rows", [("/api/query", "results"), ("/api/encrypted-values", "values")])
+def test_administrator_reads_only_with_the_entered_key(stored, path, rows):
+    def ask(**more):
+        return post(stored, path, {"query": "SELECT", "connection_id": stored["id"], **more})
+
+    assert ask().get_json()[rows] == [{"value": ENCRYPTED}]
+    assert ask(data_key=Fernet.generate_key().decode()).get_json()[rows] == [{"value": UNREADABLE}]
+    assert ask(data_key=key_of(stored, stored["id"])).get_json()[rows] == [{"value": "MockAlias"}]
+    asked = len(stored["queries"])
+    assert ask(data_key="abc").status_code == 400
+    assert len(stored["queries"]) == asked
+
+
+def test_key_of_the_server_settings_does_not_read_for_an_administrator(made):
+    from data_protection import encrypt_value
+    assert protect_results([{"v": encrypt_value("MockAlias")}], ADMIN) == [{"v": ENCRYPTED}]
 
 
 def test_received_key_is_used_and_the_earlier_one_still_reads(made):
