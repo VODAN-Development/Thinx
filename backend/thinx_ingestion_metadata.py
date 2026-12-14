@@ -4,12 +4,34 @@ import json
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import UUID
 
-from rdflib import Graph
+from rdflib import Graph, URIRef
 
 import config
 
 from thinx_rdf_generator import resource_base
+
+
+# Ali begin: Manifest per connection: finds a connection's own manifest and spots demo addresses
+def manifest_for_connection(default_path, connection_id):
+    """Return connections/<id>/manifest.json beside the default manifest, if present."""
+    default_path = Path(default_path)
+    try:
+        folder = str(UUID(connection_id))
+    except ValueError:
+        return default_path
+    own = default_path.parent / "connections" / folder / "manifest.json"
+    return own if own.is_file() else default_path
+
+
+def is_fictional(uri):
+    """Tell whether a URI uses a host name reserved for examples and tests."""
+    host = (urlsplit(str(uri)).hostname or "").lower()
+    return host.endswith((".test", ".example", ".invalid")) or host in (
+        "example.com", "example.org", "example.net"
+    )
+# Ali end: Manifest per connection
 
 
 def load_ingestion_manifest(
@@ -17,7 +39,9 @@ def load_ingestion_manifest(
     connection_id,
     connection,
 ):
-    path = Path(manifest_path)
+    # Ali begin: Manifest per connection: the connection's own manifest goes before the default one
+    path = manifest_for_connection(manifest_path, connection_id)
+    # Ali end: Manifest per connection
 
     manifest = json.loads(
         path.read_text(encoding="utf-8-sig")
@@ -30,7 +54,12 @@ def load_ingestion_manifest(
         )
 
     if manifest.get("connection_id") != connection_id:
-        raise ValueError("Connection does not match ingestion manifest.")
+        # Ali begin: Mismatch hint: names the folder where the manifest of this connection belongs
+        raise ValueError(
+            "Connection does not match ingestion manifest. Its own manifest "
+            f"belongs in connections/{connection_id}/ beside the default one."
+        )
+        # Ali end: Mismatch hint
 
     host = connection["host"]
     if "://" not in host:
@@ -75,5 +104,16 @@ def load_ingestion_manifest(
         data=metadata_file.read_bytes(),
         format="turtle",
     )
+
+    # Ali begin: Fictional metadata check: real data is never stored under demo consent or owner
+    if manifest.get("synthetic_only") is not True:
+        uris = [manifest["base_uri"], manifest["version_uri"]]
+        uris += [term for triple in graph for term in triple if isinstance(term, URIRef)]
+        if any(is_fictional(uri) for uri in uris):
+            raise ValueError(
+                "The real-data manifest or metadata.ttl still contains "
+                "fictional example addresses."
+            )
+    # Ali end: Fictional metadata check
 
     return manifest, graph
