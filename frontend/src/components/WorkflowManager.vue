@@ -694,7 +694,7 @@
 
             <button
               class="btn btn-primary mt-3"
-              :disabled="detailsLoading || !!processing || ingestionVerified || !!confirmedVersion"
+              :disabled="detailsLoading || !!processing || ingestionVerified"
               @click="confirmDatasetDetails"
             >
               {{ processing === 'details' ? 'Confirming...' : 'Confirm dataset details' }}
