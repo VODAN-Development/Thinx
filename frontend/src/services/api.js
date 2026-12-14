@@ -105,6 +105,21 @@ export default {
     return response.data
   },
 
+  // Ali begin: Dataset details: read and confirmed for a connection, the backend writes the files
+  async getIngestionDetails(id) {
+    const response = await apiClient.get(`/connections/${id}/ingestion-details`)
+    return response.data
+  },
+
+  async confirmIngestionDetails(id, details, decisionRecordId) {
+    const response = await apiClient.put(`/connections/${id}/ingestion-details`, {
+      details,
+      decision_record_id: decisionRecordId
+    })
+    return response.data
+  },
+  // Ali end: Dataset details
+
   async activateConnection(id) {
     const response = await apiClient.post(`/connections/${id}/activate`)
     return response.data
