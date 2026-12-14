@@ -146,7 +146,7 @@ The administrator should provision or verify the repository and its permissions 
 
 ### 7. Configure a synthetic ingestion dataset (administrator only)
 
-The current semantic API deliberately permits only synthetic local ingestion. The administrator must create a trusted manifest for the selected connection and original workbook. Use a private local folder available inside the backend container, for example an untracked folder under the repository mounted as `/workspace`. Never add the manifest or private metadata to Git. The connection must refer to a local AllegroGraph host and a repository whose name starts with `thinx_team_`.
+By default the semantic API permits only synthetic local ingestion; real data needs the extra settings at the end of this step. The administrator must create a trusted manifest for the selected connection and original workbook. Use a private local folder available inside the backend container, for example an untracked folder under the repository mounted as `/workspace`. Never add the manifest or private metadata to Git. Unless the allowlist in `.env` says otherwise, the connection must refer to a local AllegroGraph host and a repository whose name starts with `thinx_team_`.
 
 A minimal **synthetic-only** manifest (`manifest.json`) looks like this (replace the two placeholders with the actual connection ID and original workbook SHA-256):
 
@@ -183,6 +183,20 @@ Compute the hash before applying any mapping, using `sha256sum` on Linux or `Get
 ```
 
 These are fictional test metadata, not evidence of real consent. `thinx:` here is an alias for the HDS-aligned namespace; the dataset version and ownership terms are local THINX extensions. Use a configured synthetic resource base (the reserved `example.test` examples are valid); never interpret the vocabulary namespace as a production resource allocation. Set `THINX_INGESTION_MANIFEST` to the actual in-container manifest path, e.g. `/workspace/.thinx-local/manifest.json`, and apply environment changes using `docker compose --profile full up -d backend`. The manifest must match the connection, source and dataset version. Use a distinct version URI for new versions. Do not change the original source fingerprint to bypass approval checks. Missing consent or owner and missing, multiple or inconsistent consent-owner references block upload; missing purpose is a warning under the local profile. See [docs/SEMANTIC_INGESTION_API.md](docs/SEMANTIC_INGESTION_API.md).
+
+<!-- Ali begin: Manifest per connection and real data: where a second manifest goes and what real data needs -->
+**One manifest per connection.** The manifest named by `THINX_INGESTION_MANIFEST` is the default. A connection can have its own `manifest.json` and `metadata.ttl` in `connections/<connection ID>/` beside the default manifest, and these are then used instead. The error message of a rejected push shows the connection ID. Manifests are read at every push, so editing one needs no restart.
+
+**Real data.** Set these in `.env` and recreate the backend:
+
+```ini
+ALLOW_REAL_DATA_INGESTION=true
+INGESTION_ALLOWED_HOSTS=localhost,127.0.0.1,allegrograph,agraph.example.org
+INGESTION_ALLOWED_REPOSITORIES=ExactRepositoryName
+```
+
+The manifest then has `"synthetic_only": false`, and its URIs and `metadata.ttl` describe the real owner, consent and purpose. Reserved demo addresses such as `example.test` are refused for real data. Follow [docs/SECURITY_REAL_DATA.md](docs/SECURITY_REAL_DATA.md) and confirm that the target repository is approved for the data first.
+<!-- Ali end: Manifest per connection and real data -->
 
 ## Researcher workflow
 

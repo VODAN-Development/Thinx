@@ -430,8 +430,19 @@ is a warning. ODRL implementation remains out of scope.
 The configured resource base and version URI are distinct from the
 vocabulary namespace; production URI ownership remains unresolved.
 
-The current manifest implementation permits only local
-synthetic ingestion into a dedicated thinx_team_ repository.
+<!-- Ali begin: Ingestion targets: defaults, allowlist settings and manifests per connection -->
+By default only local synthetic ingestion into a thinx_team_
+repository is permitted. Other targets and real data are enabled with:
+
+- ALLOW_REAL_DATA_INGESTION
+- INGESTION_ALLOWED_HOSTS
+- INGESTION_REPO_PREFIXES
+- INGESTION_ALLOWED_REPOSITORIES
+
+A connection can have its own manifest.json and metadata.ttl in
+connections/<connection ID>/ beside the default manifest. With real
+data, reserved demo addresses such as example.test are refused.
+<!-- Ali end: Ingestion targets -->
 
 Never commit production secrets, real datasets or private
 metadata to Git.
