@@ -33,12 +33,17 @@ A plain-text name then fails validation before the upload.
 
 ## In the backend
 
-`/api/query` and `/api/data` pass results through `protect_results(results, user)`:
+`/api/query`, `/api/data` and `/api/encrypted-values` pass results through
+`protect_results(results, user, keys)`, where `keys` are only the data keys the user typed in
+(field **Data key** under **Encrypted values** in the Data Viewer). The keys stored on the server
+encrypt new uploads but never decrypt for anyone:
 
-| User | Encrypted values | Coercion types (special category) |
-|---|---|---|
-| admin, repository admin (own connections only), or `can_view_sensitive: true` | decrypted | shown |
-| everyone else | `<restricted>` | `<restricted>` |
+| User | Encrypted values, with the right key entered | without it | Coercion types (special category) |
+|---|---|---|---|
+| admin, repository admin (own connections only), or `can_view_sensitive: true` | decrypted | `<encrypted>` | shown |
+| everyone else | `<restricted>` | `<restricted>` | `<restricted>` |
+
+A wrong key gives `<unreadable>`.
 
 An admin sets `can_view_sensitive` with `PUT /api/admin/users/<id>`.
 
@@ -70,10 +75,16 @@ connections, at the first confirmation of the dataset details. It is stored encr
 `CONNECTION_ENCRYPTION_KEY`, like the passwords. `DATA_ENCRYPTION_KEY` in `.env` stays in use for
 connections without a key and for reading older uploads.
 
-To hand a repository over, an administrator opens the connection with **Edit**, clicks **Show data
-key** and sends the key over another channel than the AllegroGraph password. The receiver pastes it
-in the **Data key** field of the same connection in the other installation. Without it, encrypted
-values appear as `<unreadable>`. Earlier keys of a connection are kept for reading, and deleting a
+The key is shown one time, to the owner of the connection: **Edit**, **Show data key once**. Save
+it then; it is not shown again, and other administrators can neither see nor replace it. A key
+that was pasted in is never shown. To hand a repository over, the owner sends the key over another
+channel than the AllegroGraph password. The receiver pastes it
+in the **Data key** field of the same connection in the other installation, and types it in the
+Data Viewer to read. Older uploads that were encrypted with `DATA_ENCRYPTION_KEY` are read by
+typing that key.
+
+Whoever runs the server can still recover the stored keys from `CONNECTION_ENCRYPTION_KEY` and the
+connection store, because uploads need them; the rule above binds the app, not the server operator. Earlier keys of a connection are kept for reading, and deleting a
 connection moves its keys, still encrypted, to the archive next to its manifest.
 
 The data key also makes the identifiers of actors and places. Two installations with the same data

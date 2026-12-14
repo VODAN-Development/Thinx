@@ -448,6 +448,10 @@ administrator calls serve the form at Step 5:
 - GET /api/connections/<id>/ingestion-details
 - PUT /api/connections/<id>/ingestion-details with details and
   decision_record_id; it binds the details to the approved dataset.
+
+POST /api/encrypted-values with connection_id, data_key, limit and
+offset lists the encrypted values per incident; only the data_key
+sent in the request decrypts them.
   approve_target: true approves a server and repository that the
   allowlist does not name
 
