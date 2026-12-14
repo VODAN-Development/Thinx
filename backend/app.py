@@ -19,7 +19,7 @@ from datetime import datetime
 from werkzeug.exceptions import HTTPException
 from flask import g
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
-from data_protection import protect_results
+from data_protection import checked_key, protect_results, use_keys
 import config
 import hashlib
 import hmac
@@ -30,6 +30,7 @@ from utils.fair_data_point import FairDataPointClient
 from dt2_mapping_record import save_mapping_decision, apply_with_decision_record
 # Ali begin: Manifest import: the app writes the ingestion manifests of the connections
 import ingestion_manifests
+from secret_store import encrypt_secret
 from thinx_ingestion_metadata import allowlist_problem, connection_target, manifest_for_connection
 # Ali end: Manifest import
 
@@ -83,7 +84,7 @@ ADMIN_ONLY_ENDPOINTS = {
     'get_file_columns', 'pull_model', 'apply_mapping', 'get_data_preview',
     'transform_column', 'suggest_mapping',
     'suggest_value_review', 'approve_value_review',
-    'get_ingestion_details', 'confirm_ingestion_details',
+    'get_ingestion_details', 'confirm_ingestion_details', 'show_data_key',
 }
 
 def token_version(user):
@@ -97,7 +98,7 @@ def token_version(user):
 def public_connection(connection):
     if connection is None:
         return None
-    return {k: v for k, v in connection.items() if k not in {'password'}}
+    return {k: v for k, v in connection.items() if k not in {'password', 'data_keys'}}
 
 def owned_connection(connection_id):
     connection = connection_manager.get_connection(connection_id)
@@ -130,6 +131,14 @@ def entered_details(data):
     if not g.current_user.get('is_admin'):
         raise PermissionError('Only an administrator can enter dataset details.')
     return ingestion_manifests.clean_details(details)
+
+def entered_key(data):
+    """Data key pasted into a connection form, checked; None when the field is empty."""
+    if not data.get('data_key'):
+        return None
+    if not g.current_user.get('is_admin'):
+        raise PermissionError('Only an administrator can enter a data key.')
+    return checked_key(data['data_key'])
 
 def keep_manifest(action, *args):
     """Run a manifest change; a storage problem must not undo the connection change itself."""
@@ -706,6 +715,7 @@ def create_connection():
         
         # Ali begin: Details on create: checked before anything is saved
         details = entered_details(data)
+        data_key = entered_key(data)
         # Ali end: Details on create
 
         # Create connection object
@@ -753,6 +763,7 @@ def create_connection():
 
         # Ali begin: Manifest on create: a draft that blocks uploads until it is confirmed at Step 5
         if connection_type == 'allegrograph':
+            connection_manager.set_data_key(saved_connection['id'], data_key)
             keep_manifest(ingestion_manifests.save_draft, saved_connection, details)
         # Ali end: Manifest on create
         
@@ -807,6 +818,7 @@ def update_connection(connection_id):
         data = request.get_json()
         # Ali begin: State before the edit: used to see whether the target or the details changed
         details = entered_details(data)
+        data_key = entered_key(data)
         previous = connection_manager.get_connection(connection_id)
         # Ali end: State before the edit
         updated_connection = connection_manager.update_connection(connection_id, data)
@@ -816,6 +828,11 @@ def update_connection(connection_id):
                 'success': False,
                 'error': 'Connection not found'
             }), 404
+
+        # Ali begin: Data key on edit: a pasted key goes first, the earlier ones still decrypt
+        if data_key:
+            connection_manager.set_data_key(connection_id, data_key)
+        # Ali end: Data key on edit
 
         # Ali begin: Manifest on edit: another target or other details need a new confirmation
         if updated_connection.get('type') == 'allegrograph':
@@ -849,6 +866,9 @@ def update_connection(connection_id):
 def delete_connection(connection_id):
     """Delete a connection"""
     try:
+        # Ali begin: Keys before the delete: without them the encrypted values could never be read again
+        deleted = connection_manager.get_connection(connection_id) or {}
+        # Ali end: Keys before the delete
         success = connection_manager.delete_connection(connection_id)
         
         if not success:
@@ -857,7 +877,9 @@ def delete_connection(connection_id):
                 'error': 'Connection not found'
             }), 404
 
-        # Ali begin: Manifest on delete: archived, not deleted
+        # Ali begin: Manifest on delete: archived with the encrypted data keys, not deleted
+        keep_manifest(ingestion_manifests.save_keys, connection_id,
+                      encrypt_secret(' '.join(deleted.get('data_keys') or [])))
         keep_manifest(ingestion_manifests.archive, connection_id)
         # Ali end: Manifest on delete
         
@@ -871,6 +893,16 @@ def delete_connection(connection_id):
             'success': False,
             'error': str(e)
         }), 500
+
+
+# Ali begin: Data key endpoint: an administrator reads the key to hand it to the owner of the repository
+@app.route('/api/connections/<connection_id>/data-key', methods=['POST'])
+def show_data_key(connection_id):
+    """Return the data key of a connection, made now if there is none yet (admin only)"""
+    response = jsonify({'success': True, 'data_key': connection_manager.set_data_key(connection_id)})
+    response.headers['Cache-Control'] = 'no-store'
+    return response, 200
+# Ali end: Data key endpoint
 
 
 # Ali begin: Dataset details endpoints: the Step 5 form reads and confirms the details
@@ -924,6 +956,8 @@ def confirm_ingestion_details(connection_id):
         )
         ### The push runs the same checks; running them now shows a refused target early
         load_ingestion_manifest(path, connection_id, connection)
+        ### Older connections get their own data key before their first upload
+        connection_manager.set_data_key(connection_id)
     except FileNotFoundError:
         return jsonify({'success': False, 'error': 'The approved dataset is no longer available. Upload it again.'}), 400
     except (ValueError, KeyError) as e:
@@ -1040,7 +1074,7 @@ def execute_query():
             connection['password']
         )
         
-        results = protect_results(ag_client.execute_query(query), g.current_user)
+        results = protect_results(ag_client.execute_query(query), g.current_user, connection.get('data_keys'))
         
         return jsonify({
             'success': True,
@@ -1123,7 +1157,7 @@ def get_data():
         """
 
         rows = ag_client.execute_query(query)
-        results = protect_results(rows, g.current_user)
+        results = protect_results(rows, g.current_user, connection.get('data_keys'))
 
         # Log counts only, never incident details.
         app.logger.info('[Data] Query returned %s incidents', len(results))
@@ -1788,25 +1822,28 @@ def push_to_allegrograph():
             "DT2_WORKSPACE", "/workspace"
         )
 
-        result = ingest_approved_dataset(
-            workspace,
-            record_id,
-            g.current_user["id"],
-            metadata,
-            connection,
-            base_uri=manifest["base_uri"],
-            dataset_scope=manifest["dataset_scope"],
-            version_uri=manifest["version_uri"],
-            expected_source_sha256=manifest["source_sha256"],
-            value_review_required=(
-                manifest.get("value_review_required") is True
-            ),
-            value_decision_record_id=data.get(
-                "value_decision_record_id"
-            ),
-            value_review_directory=value_review_directory(),
-            review_connection_id=connection_id,
-        )
+        # Ali begin: Key of the target: sensitive values are encrypted with the key of this connection
+        with use_keys(connection.get("data_keys")):
+            result = ingest_approved_dataset(
+                workspace,
+                record_id,
+                g.current_user["id"],
+                metadata,
+                connection,
+                base_uri=manifest["base_uri"],
+                dataset_scope=manifest["dataset_scope"],
+                version_uri=manifest["version_uri"],
+                expected_source_sha256=manifest["source_sha256"],
+                value_review_required=(
+                    manifest.get("value_review_required") is True
+                ),
+                value_decision_record_id=data.get(
+                    "value_decision_record_id"
+                ),
+                value_review_directory=value_review_directory(),
+                review_connection_id=connection_id,
+            )
+        # Ali end: Key of the target
 
         if result["upload_result"].get("verified") is not True:
             raise AllegroGraphUploadError(

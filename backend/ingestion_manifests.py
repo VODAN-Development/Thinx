@@ -211,6 +211,13 @@ def mark_uploaded(default_path, connection_id, version_uri):
         _write_manifest(default_path, connection_id, manifest)
 
 
+# Keeps the encrypted data keys of a connection that is about to be deleted
+def save_keys(default_path, connection_id, encrypted_keys):
+    if encrypted_keys:
+        path = manifest_folder(default_path, connection_id) / "data_keys.enc"
+        _write(path, encrypted_keys.encode("ascii"))
+
+
 # Moves the files of a deleted connection aside; they record under which consent data was stored
 def archive(default_path, connection_id):
     folder = manifest_folder(default_path, connection_id)
