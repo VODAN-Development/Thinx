@@ -161,3 +161,54 @@ def test_researcher_cannot_enter_or_confirm_details(backend):
     url = f"/api/connections/{made.get_json()['connection']['id']}/ingestion-details"
     assert client.get(url, headers=headers).status_code == 403
     assert client.put(url, headers=headers, json={"details": DETAILS}).status_code == 403
+
+
+# ---------------------------------------------------------------- approval of the target
+
+REMOTE = {**FORM, "host": "https://agraph.example.org", "port": 443, "repository": "Own_Repository"}
+
+
+@pytest.fixture
+def remote(made):
+    assert put(made, f"/api/connections/{made['id']}", REMOTE).status_code == 200
+    return made
+
+
+def approve(w, **changes):
+    return put(w, f"/api/connections/{w['id']}/ingestion-details", {
+        "details": {**DETAILS, **changes}, "approve_target": True,
+        "decision_record_id": w["ingestion_payload"]["decision_record_id"],
+    })
+
+
+def approved(w):
+    return w["client"].get(f"/api/connections/{w['id']}/ingestion-details",
+                           headers=w["headers"]).get_json()["target_approved"]
+
+
+def test_unlisted_target_needs_approval(remote):
+    assert approved(remote) is False
+    response = confirm(remote)
+    assert response.status_code == 400
+    assert "Approve this server" in response.get_json()["error"]
+
+    response = approve(remote)
+    assert response.status_code == 200, response.get_json()
+    assert approved(remote) is True
+    assert confirm(remote).status_code == 200
+    assert ingest(remote).status_code == 200
+
+
+def test_approval_ends_with_the_target(remote):
+    assert approve(remote).status_code == 200
+    put(remote, f"/api/connections/{remote['id']}", {**REMOTE, "repository": "Other"})
+    assert approved(remote) is False
+    assert confirm(remote).status_code == 400
+    put(remote, f"/api/connections/{remote['id']}", REMOTE)
+    assert approved(remote) is False
+
+
+def test_approval_does_not_switch_real_data_on(remote, monkeypatch):
+    monkeypatch.setattr(thinx_ingestion_metadata.config, "ALLOW_REAL_DATA_INGESTION", False)
+    assert approve(remote, synthetic=False).status_code == 400
+    assert ingest(remote).status_code == 400

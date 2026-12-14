@@ -2,6 +2,7 @@
 
 import re
 
+import pytest
 from rdflib import Literal, URIRef
 from rdflib.namespace import RDF, XSD
 
@@ -330,3 +331,17 @@ def test_demo_queries_on_two_dataset_versions(generated_input):
     traffickers = run("demo_traffickers_across_datasets.rq")
     assert len(traffickers) == 1
     assert traffickers[0][1:] == ("2", "2")
+
+
+@pytest.mark.parametrize("text", ["1000-2000 tokens", "about 500 tokens", "-5"])
+def test_unreadable_ransom_is_kept_encrypted_and_flagged(generated_input, tmp_path, text):
+    result = generate(generated_input, [{**FULL_ROW, "Ransom.amount": text}])
+    graph = result["graph"]
+    ransom = next(graph.subjects(RDF.type, THINX.Ransom))
+    assert graph.value(ransom, THINX.amount) is None
+    assert decrypt_value(str(graph.value(ransom, THINX.amountRaw))) == text
+    assert any(w["concept"] == "ransom_amount" for w in result["warnings"])
+    assert (ransom, THINX.amountRaw) in {
+        (s, p) for s, p, _, context in prepare_named_graphs(graph, VERSION).quads()
+        if str(context).endswith("restricted")
+    }
