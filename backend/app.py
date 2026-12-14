@@ -28,6 +28,10 @@ from utils.allegrograph import AllegroGraphClient
 from utils.ai_mapper import SmartMapper
 from utils.fair_data_point import FairDataPointClient
 from dt2_mapping_record import save_mapping_decision, apply_with_decision_record
+# Ali begin: Manifest import: the app writes the ingestion manifests of the connections
+import ingestion_manifests
+from thinx_ingestion_metadata import connection_target, manifest_for_connection
+# Ali end: Manifest import
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = config.SECRET_KEY
@@ -79,6 +83,7 @@ ADMIN_ONLY_ENDPOINTS = {
     'get_file_columns', 'pull_model', 'apply_mapping', 'get_data_preview',
     'transform_column', 'suggest_mapping',
     'suggest_value_review', 'approve_value_review',
+    'get_ingestion_details', 'confirm_ingestion_details',
 }
 
 def token_version(user):
@@ -110,6 +115,30 @@ def chosen_connection(connection_id):
         return next((c for c in connection_manager.get_all_connections(
             user_id=g.current_user['id']) if c.get('is_active')), None)
     return connection_manager.get_active_connection()
+
+# Ali begin: Manifest upkeep: the manifest files follow the connections without manual editing
+def ingestion_manifest_path():
+    """Default manifest; the manifests of the connections are kept beside it."""
+    configured = app.config.get("THINX_INGESTION_MANIFEST") or os.getenv("THINX_INGESTION_MANIFEST")
+    return Path(configured or connection_manager.storage_path.parent / 'ingestion' / 'manifest.json')
+
+def entered_details(data):
+    """Dataset details sent with a connection form, checked; None when there are none."""
+    details = data.get('ingestion_details')
+    if details is None:
+        return None
+    if not g.current_user.get('is_admin'):
+        raise PermissionError('Only an administrator can enter dataset details.')
+    return ingestion_manifests.clean_details(details)
+
+def keep_manifest(action, *args):
+    """Run a manifest change; a storage problem must not undo the connection change itself."""
+    try:
+        return action(ingestion_manifest_path(), *args)
+    except (OSError, ValueError) as e:
+        print(f"[Manifest] {action.__name__} failed: {type(e).__name__}")
+        return None
+# Ali end: Manifest upkeep
 
 # Files written by the processing and RDF steps; they hold victim data in plaintext (S2).
 # Ali begin: Uploaded source in cleanup: the uploaded spreadsheet is removed together with the processing files
@@ -675,6 +704,10 @@ def create_connection():
                 'error': f'Missing required fields: {", ".join(missing_fields)}'
             }), 400
         
+        # Ali begin: Details on create: checked before anything is saved
+        details = entered_details(data)
+        # Ali end: Details on create
+
         # Create connection object
         connection = Connection(
             name=data['name'],
@@ -717,12 +750,24 @@ def create_connection():
         
         # Save connection
         saved_connection = connection_manager.add_connection(connection)
+
+        # Ali begin: Manifest on create: a draft that blocks uploads until it is confirmed at Step 5
+        if connection_type == 'allegrograph':
+            keep_manifest(ingestion_manifests.save_draft, saved_connection, details)
+        # Ali end: Manifest on create
         
         return jsonify({
             'success': True,
             'message': 'Connection created successfully',
             'connection': public_connection(saved_connection)
         }), 201
+
+    # Ali begin: Details errors on create: wrong or forbidden dataset details
+    except PermissionError as e:
+        return jsonify({'success': False, 'error': str(e)}), 403
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    # Ali end: Details errors on create
         
     except Exception as e:
         return jsonify({
@@ -760,6 +805,10 @@ def update_connection(connection_id):
     """Update an existing connection"""
     try:
         data = request.get_json()
+        # Ali begin: State before the edit: used to see whether the target or the details changed
+        details = entered_details(data)
+        previous = connection_manager.get_connection(connection_id)
+        # Ali end: State before the edit
         updated_connection = connection_manager.update_connection(connection_id, data)
         
         if not updated_connection:
@@ -767,12 +816,27 @@ def update_connection(connection_id):
                 'success': False,
                 'error': 'Connection not found'
             }), 404
+
+        # Ali begin: Manifest on edit: another target or other details need a new confirmation
+        if updated_connection.get('type') == 'allegrograph':
+            stored = (keep_manifest(ingestion_manifests.read_manifest, connection_id) or {}).get('details')
+            if (connection_target(previous) != connection_target(updated_connection)
+                    or (details is not None and details != stored)):
+                keep_manifest(ingestion_manifests.save_draft, updated_connection, details)
+        # Ali end: Manifest on edit
         
         return jsonify({
             'success': True,
             'message': 'Connection updated successfully',
             'connection': public_connection(updated_connection)
         }), 200
+
+    # Ali begin: Details errors on edit: wrong or forbidden dataset details
+    except PermissionError as e:
+        return jsonify({'success': False, 'error': str(e)}), 403
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    # Ali end: Details errors on edit
         
     except Exception as e:
         return jsonify({
@@ -792,6 +856,10 @@ def delete_connection(connection_id):
                 'success': False,
                 'error': 'Connection not found'
             }), 404
+
+        # Ali begin: Manifest on delete: archived, not deleted
+        keep_manifest(ingestion_manifests.archive, connection_id)
+        # Ali end: Manifest on delete
         
         return jsonify({
             'success': True,
@@ -803,6 +871,62 @@ def delete_connection(connection_id):
             'success': False,
             'error': str(e)
         }), 500
+
+
+# Ali begin: Dataset details endpoints: the Step 5 form reads and confirms the details
+@app.route('/api/connections/<connection_id>/ingestion-details', methods=['GET'])
+def get_ingestion_details(connection_id):
+    """Return the stored dataset details of a connection (admin only)"""
+    try:
+        manifest = ingestion_manifests.read_manifest(ingestion_manifest_path(), connection_id)
+    except (OSError, ValueError):
+        return jsonify({'success': False, 'error': 'Dataset details could not be read.'}), 500
+    return jsonify({
+        'success': True,
+        'details': manifest.get('details') or ingestion_manifests.clean_details({}),
+        'confirmed': manifest.get('status') == 'confirmed',
+    }), 200
+
+
+@app.route('/api/connections/<connection_id>/ingestion-details', methods=['PUT'])
+def confirm_ingestion_details(connection_id):
+    """Bind confirmed dataset details to the approved dataset in the workspace (admin only)"""
+    from dt2_pipeline_input import load_approved_pipeline_input
+    from thinx_ingestion_metadata import load_ingestion_manifest
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'success': False, 'error': 'Invalid dataset details.'}), 400
+
+    connection = owned_connection(connection_id)
+    path = ingestion_manifest_path()
+    try:
+        approved = load_approved_pipeline_input(
+            app.config.get('DT2_WORKSPACE', '/workspace'),
+            data.get('decision_record_id'),
+            g.current_user['id'],
+        )
+        manifest = ingestion_manifests.confirm(
+            path, connection, data.get('details'),
+            approved['source_sha256'], g.current_user['id'],
+        )
+        ### The push runs the same checks; running them now shows a refused target early
+        load_ingestion_manifest(path, connection_id, connection)
+    except FileNotFoundError:
+        return jsonify({'success': False, 'error': 'The approved dataset is no longer available. Upload it again.'}), 400
+    except (ValueError, KeyError) as e:
+        message = str(e) if isinstance(e, ValueError) else 'Dataset details are incomplete.'
+        return jsonify({'success': False, 'error': message}), 400
+    except OSError:
+        return jsonify({'success': False, 'error': 'Dataset details could not be stored.'}), 500
+
+    return jsonify({
+        'success': True,
+        'details': manifest['details'],
+        'version_uri': manifest['version_uri'],
+        'version_number': manifest['versions'][manifest['dataset_scope']]['number'],
+    }), 200
+# Ali end: Dataset details endpoints
 
 
 @app.route('/api/connections/<connection_id>/activate', methods=['POST'])
@@ -1431,12 +1555,12 @@ def value_review_context(data):
     if not connection:
         raise ValueError("Connection not found.")
 
-    manifest_path = app.config.get(
-        "THINX_INGESTION_MANIFEST"
-    ) or os.getenv("THINX_INGESTION_MANIFEST")
+    # Ali begin: Manifest lookup for the review: the connection's own manifest or the default one
+    manifest_path = ingestion_manifest_path()
 
-    if not manifest_path:
+    if not manifest_for_connection(manifest_path, connection_id).is_file():
         raise ValueError("Trusted ingestion metadata required.")
+    # Ali end: Manifest lookup for the review
 
     manifest, _ = load_ingestion_manifest(
         manifest_path, connection_id, connection
@@ -1617,15 +1741,15 @@ def push_to_allegrograph():
             "error": "Connection not found.",
         }), 404
 
-    manifest_path = app.config.get(
-        "THINX_INGESTION_MANIFEST"
-    ) or os.getenv("THINX_INGESTION_MANIFEST")
+    # Ali begin: Manifest lookup for the push: the connection's own manifest or the default one
+    manifest_path = ingestion_manifest_path()
 
-    if not manifest_path:
+    if not manifest_for_connection(manifest_path, connection_id).is_file():
         return jsonify({
             "success": False,
-            "error": "Trusted ingestion metadata is not configured.",
+            "error": "The dataset details of this connection are missing. Confirm them at Step 5.",
         }), 503
+    # Ali end: Manifest lookup for the push
 
     # Emre begin: report why the trusted manifest or target was rejected
     # (these messages are fixed texts from thinx_ingestion_metadata, no data values)
@@ -1679,6 +1803,10 @@ def push_to_allegrograph():
             result["validation_report"]
         )
 
+        # Ali begin: Version bookkeeping: the next confirmation gets a new version number
+        keep_manifest(ingestion_manifests.mark_uploaded, connection_id, manifest["version_uri"])
+        # Ali end: Version bookkeeping
+
         # Ali begin: Cleanup after push: plaintext workspace files are removed once the upload is verified
         result["removed_files"] = remove_intermediate_files(workspace)
         # Ali end: Cleanup after push
@@ -1700,10 +1828,16 @@ def push_to_allegrograph():
         }), 422
 
     except VersionAlreadyExists:
+        # Ali begin: Existing version: marked as used, so a new confirmation moves on to the next number
+        keep_manifest(ingestion_manifests.mark_uploaded, connection_id, manifest["version_uri"])
         return jsonify({
             "success": False,
-            "error": "Dataset version already exists.",
+            "error": (
+                "Dataset version already exists. Check whether this data was uploaded before. "
+                "If it must be stored again, confirm the dataset details once more for a new version."
+            ),
         }), 409
+        # Ali end: Existing version
 
     except AllegroGraphUploadError as exc:
         return jsonify({
