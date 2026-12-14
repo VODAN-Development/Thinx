@@ -169,6 +169,18 @@ export default {
     return response.data
   },
 
+  // Ali begin: Encrypted values: the entered data key goes in the request body, never in the address
+  async getEncryptedValues(connectionId, dataKey, limit = 50, offset = 0) {
+    const response = await apiClient.post('/encrypted-values', {
+      connection_id: connectionId,
+      data_key: dataKey.trim() || null,
+      limit,
+      offset
+    })
+    return response.data
+  },
+  // Ali end: Encrypted values
+
   async getStatistics(connectionId = null) {
     const params = connectionId ? { connection_id: connectionId } : {}
     const response = await apiClient.get('/statistics', { params })

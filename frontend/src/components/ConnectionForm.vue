@@ -156,13 +156,16 @@
           :placeholder="isEdit ? 'Paste another key to replace the current one' : 'Leave empty to create a new key'"
         />
         <small class="help-text">
-          Encrypts the sensitive values in this repository. If someone else uploaded the data, paste the key you received from them.
+          Encrypts the sensitive values in this repository, and nobody reads them without it, administrators
+          included. If someone else uploaded the data, paste the key you received from them.
         </small>
-        <button v-if="isEdit && !shownKey" type="button" class="secondary key-button" @click="showKey">Show data key</button>
+        <button v-if="isEdit && !shownKey && !connection.data_key_shown" type="button" class="secondary key-button" @click="showKey">Show data key once</button>
+        <small v-else-if="isEdit && !shownKey" class="help-text">The data key was shown before and is not shown again.</small>
         <div v-if="shownKey" class="shown-key">
           <code>{{ shownKey }}</code>
           <small class="help-text">
-            Pass it only to the owner of this repository, and not together with the AllegroGraph password.
+            Save it now, in a password manager for example: it is not shown again. Pass it on only to whoever may
+            read this data, and not together with the AllegroGraph password.
           </small>
         </div>
         <small v-if="keyError" class="help-text">{{ keyError }}</small>
@@ -271,10 +274,11 @@ export default {
 
     async showKey() {
       this.keyError = ''
+      if (!confirm('The data key is shown only this one time. Show it now?')) return
       try {
         this.shownKey = (await api.showDataKey(this.connection.id)).data_key
       } catch (error) {
-        this.keyError = 'The data key could not be loaded.'
+        this.keyError = error.response?.data?.error || 'The data key could not be loaded.'
       }
     },
 
