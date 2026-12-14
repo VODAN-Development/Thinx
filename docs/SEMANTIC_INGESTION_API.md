@@ -407,7 +407,7 @@ Required semantic configuration:
 
 - DATA_ENCRYPTION_KEY
 - ID_HMAC_KEY
-- THINX_INGESTION_MANIFEST
+- THINX_INGESTION_MANIFEST (optional; default manifest for hand-written setups)
 
 The trusted manifest contains:
 
@@ -439,9 +439,17 @@ repository is permitted. Other targets and real data are enabled with:
 - INGESTION_REPO_PREFIXES
 - INGESTION_ALLOWED_REPOSITORIES
 
-A connection can have its own manifest.json and metadata.ttl in
-connections/<connection ID>/ beside the default manifest. With real
-data, reserved demo addresses such as example.test are refused.
+The app writes manifest.json and metadata.ttl for each connection in
+connections/<connection ID>/ beside the default manifest. Two
+administrator-only calls serve the form at Step 5:
+
+- GET /api/connections/<id>/ingestion-details
+- PUT /api/connections/<id>/ingestion-details with details and
+  decision_record_id; it binds the details to the approved dataset
+
+A draft, or a connection that now points to another server or
+repository, blocks the upload until the details are confirmed. With
+real data, reserved demo addresses such as example.test are refused.
 <!-- Ali end: Ingestion targets -->
 
 Never commit production secrets, real datasets or private

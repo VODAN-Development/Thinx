@@ -184,10 +184,20 @@ Compute the hash before applying any mapping, using `sha256sum` on Linux or `Get
 
 These are fictional test metadata, not evidence of real consent. `thinx:` here is an alias for the HDS-aligned namespace; the dataset version and ownership terms are local THINX extensions. Use a configured synthetic resource base (the reserved `example.test` examples are valid); never interpret the vocabulary namespace as a production resource allocation. Set `THINX_INGESTION_MANIFEST` to the actual in-container manifest path, e.g. `/workspace/.thinx-local/manifest.json`, and apply environment changes using `docker compose --profile full up -d backend`. The manifest must match the connection, source and dataset version. Use a distinct version URI for new versions. Do not change the original source fingerprint to bypass approval checks. Missing consent or owner and missing, multiple or inconsistent consent-owner references block upload; missing purpose is a warning under the local profile. See [docs/SEMANTIC_INGESTION_API.md](docs/SEMANTIC_INGESTION_API.md).
 
-<!-- Ali begin: Manifest per connection and real data: where a second manifest goes and what real data needs -->
-**One manifest per connection.** The manifest named by `THINX_INGESTION_MANIFEST` is the default. A connection can have its own `manifest.json` and `metadata.ttl` in `connections/<connection ID>/` beside the default manifest, and these are then used instead. The error message of a rejected push shows the connection ID. Manifests are read at every push, so editing one needs no restart.
+<!-- Ali begin: Manifest per connection and real data: the app writes the files, what real data needs -->
+**Normal way: the web interface.** No file needs to be written by hand. The app keeps `manifest.json` and `metadata.ttl` for every AllegroGraph connection in `connections/<connection ID>/` beside the default manifest (in the backend data volume when `THINX_INGESTION_MANIFEST` is not set):
 
-**Real data.** Set these in `.env` and recreate the backend:
+| Event | What the app does |
+| --- | --- |
+| Connection created | Writes a draft, which blocks uploads |
+| Dataset details confirmed at Step 5 | Fills in the fingerprint of the approved dataset, the addresses and the version number |
+| Server, port, repository or details changed | Turns the manifest back into a draft; it must be confirmed again |
+| Connection renamed or password changed | Nothing |
+| Connection deleted | Moves the files to `connections/_archive/` |
+
+An administrator enters the dataset name, the kind of data, the data owner, the consent reference and the purpose in the connection form or at Step 5. These texts are stored unencrypted, so they must not contain names or numbers of interviewees. The generated addresses start with the address of the target repository. The hand-written default manifest above is still used for a connection that has no manifest of its own.
+
+**Real data.** The server must allow it once, in `.env`; recreate the backend afterwards:
 
 ```ini
 ALLOW_REAL_DATA_INGESTION=true
@@ -195,7 +205,7 @@ INGESTION_ALLOWED_HOSTS=localhost,127.0.0.1,allegrograph,agraph.example.org
 INGESTION_ALLOWED_REPOSITORIES=ExactRepositoryName
 ```
 
-The manifest then has `"synthetic_only": false`, and its URIs and `metadata.ttl` describe the real owner, consent and purpose. Reserved demo addresses such as `example.test` are refused for real data. Follow [docs/SECURITY_REAL_DATA.md](docs/SECURITY_REAL_DATA.md) and confirm that the target repository is approved for the data first.
+All details are then required, and reserved demo addresses such as `example.test` are refused. Follow [docs/SECURITY_REAL_DATA.md](docs/SECURITY_REAL_DATA.md) and confirm that the target repository is approved for the data first.
 <!-- Ali end: Manifest per connection and real data -->
 
 ## Researcher workflow
@@ -268,7 +278,7 @@ for supported fields and verification evidence.
 
 ### 5. Validate and ingest
 
-In the browser, confirm the mapping, select **Apply Mapping to File**, then **Continue to Processing**, **Continue to Export**, and select the target connection. Complete the required value review before clicking **Push to AllegroGraph**. The frontend submits the approved mapping record and selected connection to the semantic ingestion API. The backend checks trusted metadata, verifies the pinned ontology, generates RDF, applies the combined SHACL profile and uploads the validated named-graph snapshot. A blocking violation prevents upload; warnings require review. The browser reports validation status and verified upload status separately; successful validation alone is not a database upload.
+In the browser, confirm the mapping, select **Apply Mapping to File**, then **Continue to Processing**, **Continue to Export**, and select the target connection. Check the dataset details and click **Confirm dataset details**. Complete the required value review before clicking **Push to AllegroGraph**. The frontend submits the approved mapping record and selected connection to the semantic ingestion API. The backend checks trusted metadata, verifies the pinned ontology, generates RDF, applies the combined SHACL profile and uploads the validated named-graph snapshot. A blocking violation prevents upload; warnings require review. The browser reports validation status and verified upload status separately; successful validation alone is not a database upload.
 
 | API step | Endpoint |
 | --- | --- |
