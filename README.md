@@ -197,15 +197,9 @@ These are fictional test metadata, not evidence of real consent. `thinx:` here i
 
 An administrator enters the dataset name, the kind of data, the data owner, the consent reference and the purpose in the connection form or at Step 5. These texts are stored unencrypted, so they must not contain names or numbers of interviewees. The generated addresses start with the address of the target repository. The hand-written default manifest above is still used for a connection that has no manifest of its own.
 
-**Real data.** The server must allow it once, in `.env`; recreate the backend afterwards:
+**Target repository.** Local `thinx_team_` repositories are allowed by default. For any other server or repository, an administrator ticks the approval at Step 5 once. It is stored with the administrator's ID and the time, and ends when the connection points elsewhere. `INGESTION_ALLOWED_HOSTS` and `INGESTION_ALLOWED_REPOSITORIES` in `.env` can still approve targets for the whole server.
 
-```ini
-ALLOW_REAL_DATA_INGESTION=true
-INGESTION_ALLOWED_HOSTS=localhost,127.0.0.1,allegrograph,agraph.example.org
-INGESTION_ALLOWED_REPOSITORIES=ExactRepositoryName
-```
-
-All details are then required, and reserved demo addresses such as `example.test` are refused. Follow [docs/SECURITY_REAL_DATA.md](docs/SECURITY_REAL_DATA.md) and confirm that the target repository is approved for the data first.
+**Real data.** The server must allow it once, with `ALLOW_REAL_DATA_INGESTION=true` in `.env`; recreate the backend afterwards. An approval at Step 5 does not replace this switch. All details are then required, and reserved demo addresses such as `example.test` are refused. Follow [docs/SECURITY_REAL_DATA.md](docs/SECURITY_REAL_DATA.md) and confirm that the target repository is approved for the data first.
 <!-- Ali end: Manifest per connection and real data -->
 
 ## Researcher workflow
@@ -267,6 +261,16 @@ For review-enabled manifests:
 2. Inspect each flagged date or incident characteristic and its local AI suggestion.
 3. Approve a supported suggestion, edit it using an allowed alternative, or reject it.
 4. Click **Save individual decisions** before publication.
+
+<!-- Ali begin: Review model: the bundled Ollama by default, another address only by explicit setting -->
+The suggestions come from the bundled Ollama container. A deployment
+that runs Ollama elsewhere names that one host in
+`VALUE_REVIEW_OLLAMA_HOST` and the model in `VALUE_REVIEW_MODEL`
+(default `llama3.2:3b`), for example in a local
+`docker-compose.override.yml`. Flagged values then travel to that host
+over plain HTTP, so use it on a private network only. Cloud models are
+refused. The first 20 issues get a suggestion.
+<!-- Ali end: Review model -->
 
 Missing information cannot be inferred. Dates cannot be assigned
 unsupported precision. Original source cells remain unchanged.

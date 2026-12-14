@@ -56,3 +56,20 @@ Encrypted values stay safe in any case, because the key never leaves the backend
 
 Both belong in `.env` only, never in git, and are shared only with the people who run the
 deployment.
+
+<!-- Ali begin: Another deployment: what a second THINX installation needs to read the same repository -->
+## Reading a repository from another deployment
+
+Only the values listed above are encrypted inside AllegroGraph. Event places, nationalities, birth
+places, dates, age ranges, coercion characteristics and ransom amounts that are a single number are
+stored as readable text. The restricted named graph separates part of them, but anyone with an
+AllegroGraph account that can read the repository can read both graphs.
+
+A second THINX installation with the same connection sees the readable values at once. Encrypted
+values appear as `<unreadable>` until it has the same `DATA_ENCRYPTION_KEY`. Send that key over
+another channel than the AllegroGraph password. The same `ID_HMAC_KEY` is needed only when both
+installations upload and the identifiers have to match.
+
+THINX reads the repository and adds new dataset versions. It does not change or delete stored
+statements; that is done in AllegroGraph itself, with an account that has write permission.
+<!-- Ali end: Another deployment -->

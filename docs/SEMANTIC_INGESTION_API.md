@@ -445,7 +445,9 @@ administrator-only calls serve the form at Step 5:
 
 - GET /api/connections/<id>/ingestion-details
 - PUT /api/connections/<id>/ingestion-details with details and
-  decision_record_id; it binds the details to the approved dataset
+  decision_record_id; it binds the details to the approved dataset.
+  approve_target: true approves a server and repository that the
+  allowlist does not name
 
 A draft, or a connection that now points to another server or
 repository, blocks the upload until the details are confirmed. With
