@@ -25,6 +25,15 @@ def manifest_for_connection(default_path, connection_id):
     return own if own.is_file() else default_path
 
 
+def connection_target(connection):
+    """Return the part of a connection that a confirmation is bound to."""
+    return {
+        "host": str(connection.get("host", "")).strip().lower(),
+        "port": str(connection.get("port", "")).strip(),
+        "repository": str(connection.get("repository", "")).strip(),
+    }
+
+
 def is_fictional(uri):
     """Tell whether a URI uses a host name reserved for examples and tests."""
     host = (urlsplit(str(uri)).hostname or "").lower()
@@ -54,12 +63,24 @@ def load_ingestion_manifest(
         )
 
     if manifest.get("connection_id") != connection_id:
-        # Ali begin: Mismatch hint: names the folder where the manifest of this connection belongs
+        # Ali begin: Mismatch hint: says where the details of this connection are entered
         raise ValueError(
-            "Connection does not match ingestion manifest. Its own manifest "
-            f"belongs in connections/{connection_id}/ beside the default one."
+            "Connection does not match ingestion manifest. "
+            "Confirm the dataset details of this connection at Step 5."
         )
         # Ali end: Mismatch hint
+
+    # Ali begin: Confirmation check: drafts and confirmations for another target are refused
+    if manifest.get("status") == "draft":
+        raise ValueError("The dataset details are not confirmed yet. Confirm them at Step 5.")
+
+    target = manifest.get("target")
+    if target is not None and target != connection_target(connection):
+        raise ValueError(
+            "The connection now points to another server or repository. "
+            "Confirm the dataset details again at Step 5."
+        )
+    # Ali end: Confirmation check
 
     host = connection["host"]
     if "://" not in host:
