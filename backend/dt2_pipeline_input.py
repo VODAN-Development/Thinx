@@ -90,6 +90,13 @@ def load_approved_pipeline_input(
     else:
         rows = document
 
+    # Ali begin: Empty rows at the end: formatted but empty spreadsheet rows are no records
+    from thinx_rdf_generator import missing
+
+    last = max((i for i, row in enumerate(rows, start=1) if not all(map(missing, row.values()))), default=0)
+    rows = rows[:last]
+    # Ali end: Empty rows at the end
+
     if not rows:
         raise ValueError("Dataset contains no records.")
 
