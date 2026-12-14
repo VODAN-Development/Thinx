@@ -37,7 +37,7 @@ A plain-text name then fails validation before the upload.
 
 | User | Encrypted values | Coercion types (special category) |
 |---|---|---|
-| admin, or `can_view_sensitive: true` | decrypted | shown |
+| admin, repository admin (own connections only), or `can_view_sensitive: true` | decrypted | shown |
 | everyone else | `<restricted>` | `<restricted>` |
 
 An admin sets `can_view_sensitive` with `PUT /api/admin/users/<id>`.
@@ -52,7 +52,7 @@ Encrypted values stay safe in any case, because the key never leaves the backend
 | Variable | What | If lost |
 |---|---|---|
 | `DATA_ENCRYPTION_KEY` | Fernet key for sensitive literals; not the connection key | encrypted values cannot be read |
-| `ID_HMAC_KEY` | ≥ 32 characters, for `stable_id` | IRIs change on the next upload |
+| `ID_HMAC_KEY` | ≥ 32 characters, for `stable_id` on connections without a data key | IRIs change on the next upload |
 
 Both belong in `.env` only, never in git, and are shared only with the people who run the
 deployment.
@@ -74,8 +74,26 @@ To hand a repository over, an administrator opens the connection with **Edit**, 
 key** and sends the key over another channel than the AllegroGraph password. The receiver pastes it
 in the **Data key** field of the same connection in the other installation. Without it, encrypted
 values appear as `<unreadable>`. Earlier keys of a connection are kept for reading, and deleting a
-connection moves its keys, still encrypted, to the archive next to its manifest. The same
-`ID_HMAC_KEY` is needed only when both installations upload and the identifiers have to match.
+connection moves its keys, still encrypted, to the archive next to its manifest.
+
+The data key also makes the identifiers of actors and places. Two installations with the same data
+key therefore give the same actor the same identifier, whatever their `ID_HMAC_KEY` is. After a
+change of the data key, new uploads get other identifiers than the earlier ones, so paste a received
+key before the first upload.
+
+### Two ways to work together
+
+| | Each person has an own installation | Everybody uses one installation |
+|---|---|---|
+| Account | The first account registered there is its administrator | Each person registers; an administrator opens **Users and roles** below the connections and sets **Repository administrator** |
+| Connection | Each person adds the connection with the AllegroGraph credentials and pastes the data key | The same |
+| What the person sees | Everything in that installation | Own connections only; administrators of the installation see all connections |
+| Uploaded files | In that installation | In a folder per repository administrator; administrators share one folder |
+| Settings | `ALLOW_REAL_DATA_INGESTION=true` in the `.env` of each installation that uploads real data | Once |
+
+Each installation numbers the dataset versions itself. If a version is already in the repository,
+the upload is refused with "Dataset version already exists" and nothing is overwritten; confirming
+the details once more at Step 5 gives the next number.
 
 THINX reads the repository and adds new dataset versions. It does not change or delete stored
 statements; that is done in AllegroGraph itself, with an account that has write permission.

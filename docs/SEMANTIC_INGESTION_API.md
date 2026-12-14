@@ -10,7 +10,9 @@ Production EEPA ingestion is intentionally disabled.
 
 All ingestion-related requests must use the existing
 authenticated API client. Shared workspace operations
-remain restricted to administrators.
+remain restricted to administrators. A repository administrator
+(is_repository_admin) may call the ingestion endpoints for their
+own connections and works in an upload folder of their own.
 
 ## 2. Workflow
 
@@ -441,7 +443,7 @@ repository is permitted. Other targets and real data are enabled with:
 
 The app writes manifest.json and metadata.ttl for each connection in
 connections/<connection ID>/ beside the default manifest. Two
-administrator-only calls serve the form at Step 5:
+administrator calls serve the form at Step 5:
 
 - GET /api/connections/<id>/ingestion-details
 - PUT /api/connections/<id>/ingestion-details with details and
@@ -563,8 +565,8 @@ connection and dataset version before applying accepted values.
 Successful ingestion also returns accepted_value_count
 and value_decision_record_id.
 
-Review and approval endpoints are administrator-only under
-the current shared workspace policy. Decision records are
+Review and approval endpoints are open to administrators, and
+to repository administrators for their own connections. Decision records are
 encrypted and stored in the application data directory
 under value_reviews by default.
 

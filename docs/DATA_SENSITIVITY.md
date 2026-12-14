@@ -17,7 +17,7 @@ The local classification assigns properties and selected location categories the
 |---|---|---|---|
 | `thinx:NotPersonal` (0) | Cannot point to a person on its own | – | every signed-in user |
 | `thinx:Personal` (1) | Personal data or a quasi-identifier | `dpv:PersonalData` | every signed-in user of the dataset |
-| `thinx:HighlySensitive` (2) | Identifies a person, or special-category data about victims | `dpv:SensitivePersonalData`, `dpv:SpecialCategoryPersonalData` | admins and users with `can_view_sensitive` |
+| `thinx:HighlySensitive` (2) | Identifies a person, or special-category data about victims | `dpv:SensitivePersonalData`, `dpv:SpecialCategoryPersonalData` | admins, repository admins and users with `can_view_sensitive` |
 
 | Field | Property | DPV category | Level | Protection |
 |---|---|---|---|---|
