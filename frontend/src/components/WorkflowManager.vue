@@ -692,9 +692,21 @@
               @update:model-value="changeDatasetDetails"
             />
 
+            <label v-if="!targetApproved && !detailsLoading && selectedConnection" class="target-approval mt-3">
+              <input
+                v-model="approveTarget"
+                type="checkbox"
+                :disabled="!!processing || ingestionVerified"
+              />
+              <span>
+                I approve {{ selectedConnection.host }}, repository {{ selectedConnection.repository }},
+                as the destination of this data. *
+              </span>
+            </label>
+
             <button
               class="btn btn-primary mt-3"
-              :disabled="detailsLoading || !!processing || ingestionVerified"
+              :disabled="detailsLoading || !!processing || ingestionVerified || (!targetApproved && !approveTarget)"
               @click="confirmDatasetDetails"
             >
               {{ processing === 'details' ? 'Confirming...' : 'Confirm dataset details' }}
@@ -887,6 +899,8 @@ export default {
       detailsLoading: false,
       detailsError: '',
       confirmedVersion: null,
+      targetApproved: false,
+      approveTarget: false,
       allegroGraphConnections: [],
       schema: null,
       validating: false,
@@ -982,6 +996,9 @@ export default {
   },
 
   computed: {
+    selectedConnection() {
+      return this.allegroGraphConnections.find(conn => conn.id === this.selectedConnectionId)
+    },
     readyToPush() {
       return !!this.selectedConnectionId && !!this.decisionRecordId && !!this.confirmedVersion &&
         (!this.datasetDetails.value_review_required || !!this.valueDecisionRecordId)
@@ -1428,13 +1445,18 @@ export default {
       const connectionId = this.selectedConnectionId
       this.datasetDetails = emptyDetails()
       this.confirmedVersion = null
+      this.targetApproved = false
+      this.approveTarget = false
       this.detailsError = ''
       this.detailsLoading = !!connectionId
       if (!connectionId) return
 
       try {
         const response = await api.getIngestionDetails(connectionId)
-        if (connectionId === this.selectedConnectionId) this.datasetDetails = response.details
+        if (connectionId === this.selectedConnectionId) {
+          this.datasetDetails = response.details
+          this.targetApproved = response.target_approved === true
+        }
       } catch (error) {
         if (connectionId === this.selectedConnectionId) {
           this.detailsError = error.response?.data?.error || error.message
@@ -1458,9 +1480,12 @@ export default {
       this.clearValueReview()
 
       try {
-        const response = await api.confirmIngestionDetails(connectionId, this.datasetDetails, mappingId)
+        const response = await api.confirmIngestionDetails(
+          connectionId, this.datasetDetails, mappingId, this.approveTarget
+        )
         this.datasetDetails = response.details
         this.confirmedVersion = response.version_number
+        this.targetApproved = true
       } catch (error) {
         this.detailsError = error.response?.data?.error || error.message
       } finally {
@@ -1618,6 +1643,18 @@ export default {
 </script>
 
 <style scoped>
+.target-approval {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-weight: normal;
+}
+
+.target-approval input {
+  width: auto;
+  margin: 0.25rem 0 0;
+}
+
 .workflow-manager {
   background: linear-gradient(to bottom, #f8fafc, #e2e8f0);
   padding: 2rem 0;

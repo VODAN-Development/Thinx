@@ -111,10 +111,11 @@ export default {
     return response.data
   },
 
-  async confirmIngestionDetails(id, details, decisionRecordId) {
+  async confirmIngestionDetails(id, details, decisionRecordId, approveTarget = false) {
     const response = await apiClient.put(`/connections/${id}/ingestion-details`, {
       details,
-      decision_record_id: decisionRecordId
+      decision_record_id: decisionRecordId,
+      approve_target: approveTarget
     })
     return response.data
   },
