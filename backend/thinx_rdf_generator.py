@@ -1087,9 +1087,9 @@ def generate_rdf(
                 if not number.is_finite() or number < 0:
                     raise ValueError()
             except (InvalidOperation, ValueError):
-                raise ValueError(
-                    f"Row {index}: invalid ransom amount."
-                )
+                # Ali begin: Unreadable ransom: ranges and text are kept encrypted instead of blocking the upload
+                number = None
+                # Ali end: Unreadable ransom
 
             ransom = URIRef(
                 base + "ransom/"
@@ -1097,7 +1097,17 @@ def generate_rdf(
             )
 
             graph.add((ransom, RDF.type, THINX.Ransom))
-            graph.add((ransom, THINX.amount, Literal(number)))
+            # Ali begin: Raw ransom: the source text stays encrypted and is flagged for review
+            if number is None:
+                graph.add((ransom, THINX.amountRaw, protected_literal(amount)))
+                warnings.append({
+                    "row": index,
+                    "concept": "ransom_amount",
+                    "message": "Amount is not a single number; kept encrypted and requires review.",
+                })
+            else:
+                graph.add((ransom, THINX.amount, Literal(number)))
+            # Ali end: Raw ransom
             graph.add((event, THINX.ransom, ransom))
 
 # Ali begin: Optional ETL call: adds the optional targets of this row

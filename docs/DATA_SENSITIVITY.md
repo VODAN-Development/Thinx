@@ -30,7 +30,7 @@ The local classification assigns properties and selected location categories the
 | Birth-place assertion | `hds:locationType` = `hds:birthPlace` | `pd:BirthPlace` | highly sensitive | restricted graph; label encryption not required |
 | Nationality assertion | `hds:locationType` = `hds:nationalityCountry` | `pd:Nationality` | highly sensitive | restricted graph; label encryption not required |
 | Source case code | `thinx:caseNumber` | `pd:Identifying` | highly sensitive | `dpv:Encryption` |
-| Unmatched optional values | `thinx:actorRoleRaw`, `thinx:communicationToolRaw`, `thinx:currencyRaw`, `thinx:paymentMethodRaw` | `pd:Identifying` | highly sensitive | `dpv:Encryption` |
+| Unmatched optional values | `thinx:actorRoleRaw`, `thinx:communicationToolRaw`, `thinx:amountRaw`, `thinx:currencyRaw`, `thinx:paymentMethodRaw` | `pd:Identifying` | highly sensitive | `dpv:Encryption` |
 | Event date and location, country, ransom | `schema:startDate`, `schema:location`, … | – | not personal | – |
 
 Raw twins explicitly marked by the local classification are tested. Unmatched optional-field raw values are classified as highly sensitive even when their recognised codes are not personal. See the effective classification table in [ontology inventory](ONTOLOGY_INVENTORY.md).

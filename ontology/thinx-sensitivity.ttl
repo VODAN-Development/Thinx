@@ -197,6 +197,11 @@ thinx:paymentMethodRaw
     thinx:sensitivityLevel thinx:HighlySensitive ;
     thinx:protection dpv:Encryption .
 
+thinx:amountRaw
+    rdfs:comment "Source value of thinx:amount that is not a single number, such as a range, kept encrypted."@en ;
+    thinx:personalDataCategory pd:Identifying ;
+    thinx:sensitivityLevel thinx:HighlySensitive ;
+    thinx:protection dpv:Encryption .
 thinx:currencyRaw
     rdfs:comment "Unmatched source value of thinx:currency, kept encrypted and stricter than its coded value."@en ;
     thinx:personalDataCategory pd:Identifying ;
