@@ -85,3 +85,16 @@ def test_researcher_cannot_read_or_enter_a_key(backend):
     assert client.post(f"/api/connections/{own}/data-key", headers=headers).status_code == 403
     assert client.put(f"/api/connections/{own}", headers=headers,
                       json={"data_key": Fernet.generate_key().decode()}).status_code == 403
+
+
+def test_two_installations_with_the_same_key_make_the_same_identifiers(monkeypatch):
+    from data_protection import stable_id, use_keys
+    key, other, earlier = (Fernet.generate_key().decode() for _ in range(3))
+    with use_keys([key]):
+        first = stable_id("actor", "MockAlias")
+    monkeypatch.setenv("ID_HMAC_KEY", "another-installation-with-its-own-secret-0123456789")
+    with use_keys([key, earlier]):
+        assert stable_id("actor", "MockAlias") == first
+    with use_keys([other]):
+        assert stable_id("actor", "MockAlias") != first
+    assert stable_id("actor", "MockAlias") != first

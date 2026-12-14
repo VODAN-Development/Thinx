@@ -141,16 +141,25 @@ def normalise(value: str) -> str:
     return ' '.join(text.split())
 
 
+# Ali begin: Identifier key: installations that share a data key give an actor or place the same ID
+def _id_key() -> bytes:
+    keys = _connection_keys.get()
+    if not keys:
+        return _secret('ID_HMAC_KEY', min_length=32).encode()
+    return hmac.new(keys[0].encode(), b'thinx stable id', hashlib.sha256).digest()
+# Ali end: Identifier key
+
+
 def stable_id(kind: str, value: str, length: int = 32) -> str:
     """Return e.g. 'actor-3f9c...' for use in an IRI such as :actor/{id}.
 
     kind keeps the ID spaces apart, so the same text as an actor and as a place gives
-    different IDs. The result depends on ID_HMAC_KEY: keep that key stable for a
-    deployment, or the same actor gets a new IRI after a re-upload.
+    different IDs. The result depends on the data key of the connection, or without one
+    on ID_HMAC_KEY: with another key the same actor gets a new IRI after a re-upload.
     """
     if value is None or not str(value).strip():
         raise ValueError('stable_id needs a non-empty value')
-    key = _secret('ID_HMAC_KEY', min_length=32).encode()
+    key = _id_key()
     message = f'{kind}\x1f{normalise(value)}'.encode('utf-8')
     digest = hmac.new(key, message, hashlib.sha256).hexdigest()
     return f'{kind}-{digest[:length]}'
