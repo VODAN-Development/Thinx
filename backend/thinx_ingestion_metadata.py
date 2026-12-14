@@ -7,6 +7,8 @@ from urllib.parse import urlsplit
 
 from rdflib import Graph
 
+import config
+
 from thinx_rdf_generator import resource_base
 
 
@@ -21,38 +23,34 @@ def load_ingestion_manifest(
         path.read_text(encoding="utf-8-sig")
     )
 
-    if manifest.get("synthetic_only") is not True:
+    # Emre begin: configurable ingestion targets (real data opt-in via .env)
+    if manifest.get("synthetic_only") is not True and not config.ALLOW_REAL_DATA_INGESTION:
         raise ValueError(
-            "Only synthetic ingestion is currently enabled."
+            "Real-data ingestion is disabled. Set ALLOW_REAL_DATA_INGESTION=true."
         )
 
     if manifest.get("connection_id") != connection_id:
-        raise ValueError(
-            "Connection does not match ingestion manifest."
-        )
+        raise ValueError("Connection does not match ingestion manifest.")
 
     host = connection["host"]
-
     if "://" not in host:
         host = "http://" + host
-
-    hostname = urlsplit(host).hostname
-
-    if hostname not in (
-        "localhost", "127.0.0.1", "allegrograph"
-    ):
+    hostname = (urlsplit(host).hostname or "").lower()
+    if hostname not in config.INGESTION_ALLOWED_HOSTS:
         raise ValueError(
-            "Synthetic ingestion requires local AllegroGraph."
+            f"AllegroGraph host '{hostname}' is not in INGESTION_ALLOWED_HOSTS."
         )
 
-    # Ali begin: Team repository prefix: only repositories named thinx_team_* accept synthetic ingestion
-    if not connection["repository"].startswith(
-        "thinx_team_"
+    repository = connection["repository"]
+    if not (
+        repository in config.INGESTION_ALLOWED_REPOSITORIES
+        or any(repository.startswith(p) for p in config.INGESTION_REPO_PREFIXES)
     ):
         raise ValueError(
-            "Dedicated synthetic test repository required."
+            f"Repository '{repository}' is not allowed for ingestion "
+            "(see INGESTION_REPO_PREFIXES / INGESTION_ALLOWED_REPOSITORIES)."
         )
-    # Ali end: Team repository prefix
+    # Emre end
 
     fingerprint = manifest.get("source_sha256")
 
