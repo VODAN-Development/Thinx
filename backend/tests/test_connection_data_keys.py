@@ -1,0 +1,87 @@
+"""Each connection encrypts with its own data key; the key is handed over through the app."""
+
+import json
+import re
+
+import pytest
+from cryptography.fernet import Fernet
+
+from data_protection import UNREADABLE, protect_results
+from test_connection_authorization import setup_accounts
+from test_dt2_mapping_api import workflow, backend, post
+from test_ingestion_manifests import FORM, confirm, made, put
+from test_thinx_ingestion_api import ingestion, ingest
+
+ADMIN = {"is_admin": True}
+
+
+def key_of(w, connection_id):
+    response = post(w, f"/api/connections/{connection_id}/data-key", {})
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    return response.get_json()["data_key"]
+
+
+def read(w, keys):
+    tokens = re.findall(rb"enc:v1:[A-Za-z0-9_\-]+=*", w["upload_calls"][-1])
+    rows = [{"v": t.decode()} for t in tokens]
+    return {row["v"] for row in protect_results(rows, ADMIN, keys)}
+
+
+def test_upload_is_readable_only_with_the_key_of_its_connection(made):
+    other = post(made, "/api/connections", {**FORM, "name": "Other"}).get_json()["connection"]["id"]
+    own_key, other_key = key_of(made, made["id"]), key_of(made, other)
+    assert own_key != other_key
+
+    assert confirm(made).status_code == 200
+    assert ingest(made).status_code == 200
+    assert "MockAlias" in read(made, [own_key])
+    assert read(made, [other_key]) == {UNREADABLE}
+    assert read(made, []) == {UNREADABLE}
+
+
+def test_received_key_is_used_and_the_earlier_one_still_reads(made):
+    first = key_of(made, made["id"])
+    received = Fernet.generate_key().decode()
+    response = put(made, f"/api/connections/{made['id']}", {**FORM, "data_key": f" {received} "})
+    assert response.status_code == 200
+    assert key_of(made, made["id"]) == received
+    stored = made["module"].connection_manager.get_connection(made["id"])["data_keys"]
+    assert stored == [received, first]
+
+
+def test_wrong_key_is_refused(made):
+    assert put(made, f"/api/connections/{made['id']}", {**FORM, "data_key": "abc"}).status_code == 400
+
+
+def test_keys_never_leave_with_the_connection_and_are_encrypted_on_disk(made):
+    key = key_of(made, made["id"])
+    listing = made["client"].get("/api/connections", headers=made["headers"]).get_data(as_text=True)
+    assert key not in listing and "data_keys" not in listing
+    assert key not in made["module"].connection_manager.storage_path.read_text()
+
+
+def test_older_connection_gets_a_key_at_confirmation(made):
+    manager = made["module"].connection_manager
+    connections = manager._load_connections()
+    for connection in connections:
+        connection["data_keys"] = []
+    manager._save_connections(connections)
+    assert confirm(made).status_code == 200
+    assert len(manager.get_connection(made["id"])["data_keys"]) == 1
+
+
+def test_keys_are_archived_encrypted_on_delete(made):
+    from secret_store import decrypt_secret
+    key = key_of(made, made["id"])
+    made["client"].delete(f"/api/connections/{made['id']}", headers=made["headers"])
+    kept = next((made["folder"].parent / "_archive").glob("*/data_keys.enc")).read_text()
+    assert key not in kept and decrypt_secret(kept) == key
+
+
+def test_researcher_cannot_read_or_enter_a_key(backend):
+    _, client, _, headers, _, _ = setup_accounts(backend)
+    own = client.post("/api/connections", headers=headers, json=FORM).get_json()["connection"]["id"]
+    assert client.post(f"/api/connections/{own}/data-key", headers=headers).status_code == 403
+    assert client.put(f"/api/connections/{own}", headers=headers,
+                      json={"data_key": Fernet.generate_key().decode()}).status_code == 403
