@@ -16,7 +16,7 @@ Three tools for the ETL and the backend:
 
 3. Result protection. protect_results() runs over SPARQL results before they leave the
    backend. Encrypted values are decrypted only for users who may see sensitive data
-   (admins and users with can_view_sensitive); for everyone else they, and values from
+   (admins, repository admins and users with can_view_sensitive); for everyone else they, and values from
    restricted value lists such as coercion types, become "<restricted>".
 
 Limitation: /api/query accepts free SPARQL, so filtering results is a safeguard, not a
@@ -170,7 +170,10 @@ def stable_id(kind: str, value: str, length: int = 32) -> str:
 # ---------------------------------------------------------------------------
 
 def can_view_sensitive(user) -> bool:
-    return bool(user) and bool(user.get('is_admin') or user.get('can_view_sensitive'))
+    # Ali begin: Repository administrators: they hold the data key of their own connections
+    return bool(user) and bool(user.get('is_admin') or user.get('is_repository_admin')
+                               or user.get('can_view_sensitive'))
+    # Ali end: Repository administrators
 
 
 def _protect_value(value, allowed: bool):

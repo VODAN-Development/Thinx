@@ -287,6 +287,10 @@ class UserManager:
                     user['full_name'] = updates['full_name']
                 if 'is_admin' in updates:
                     user['is_admin'] = updates['is_admin']
+                # Ali begin: Repository administrator: uploads data, but only through the user's own connections
+                if 'is_repository_admin' in updates:
+                    user['is_repository_admin'] = updates['is_repository_admin'] is True
+                # Ali end: Repository administrator
                 if 'can_view_sensitive' in updates:
                     # May see decrypted names and restricted values (D-S9).
                     user['can_view_sensitive'] = bool(updates['can_view_sensitive'])
@@ -441,30 +445,26 @@ class ConnectionManager:
         
         return False
     
-    def set_active_connection(self, connection_id: str) -> bool:
-        """Set a connection as active (deactivate others)"""
+    # Ali begin: Active connection per user: one user's choice leaves the choice of the others alone
+    def set_active_connection(self, connection_id: str, user_id: str) -> bool:
+        """Set a connection as active for one user"""
         connections = self._load_connections()
-        found = False
-        
+        if not any(conn['id'] == connection_id for conn in connections):
+            return False
         for conn in connections:
-            if conn['id'] == connection_id:
-                conn['is_active'] = True
-                found = True
-            else:
-                conn['is_active'] = False
-        
-        if found:
-            self._save_connections(connections)
-        
-        return found
-    
-    def get_active_connection(self) -> Optional[Dict]:
-        """Get the currently active connection"""
-        connections = self._load_connections()
-        for conn in connections:
-            if conn.get('is_active', False):
-                return conn
-        return None
+            users = [u for u in conn.get('active_for') or [] if u != user_id]
+            conn['active_for'] = users + [user_id] if conn['id'] == connection_id else users
+        self._save_connections(connections)
+        return True
+
+    def get_active_connection(self, user: Dict) -> Optional[Dict]:
+        """Get the active connection of a user; researchers only have their own"""
+        connections = self.get_all_connections(None if user.get('is_admin') else user['id'])
+        chosen = [conn for conn in connections if user['id'] in (conn.get('active_for') or [])]
+        ### Connections from before this change carry one flag for everybody
+        older = [conn for conn in connections if conn.get('is_active')]
+        return next(iter(chosen + older), None)
+    # Ali end: Active connection per user
 
 
 # Common Data Model (CDM) Schema Definitions

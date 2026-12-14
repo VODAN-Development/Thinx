@@ -31,6 +31,8 @@ from dt2_mapping_record import save_mapping_decision, apply_with_decision_record
 # Ali begin: Manifest import: the app writes the ingestion manifests of the connections
 import ingestion_manifests
 from secret_store import encrypt_secret
+import shutil
+from uuid import UUID
 from thinx_ingestion_metadata import allowlist_problem, connection_target, manifest_for_connection
 # Ali end: Manifest import
 
@@ -86,6 +88,28 @@ ADMIN_ONLY_ENDPOINTS = {
     'suggest_value_review', 'approve_value_review',
     'get_ingestion_details', 'confirm_ingestion_details', 'show_data_key',
 }
+# Ali begin: Repository administrators: ingestion through their own connections and upload folder
+REPOSITORY_ADMIN_ENDPOINTS = {
+    'upload_file', 'validate_data', 'push_to_allegrograph', 'get_file_columns',
+    'apply_mapping', 'get_data_preview', 'transform_column', 'suggest_mapping',
+    'suggest_value_review', 'approve_value_review',
+    'get_ingestion_details', 'confirm_ingestion_details', 'show_data_key',
+}
+
+def may_ingest(user):
+    return bool(user.get('is_admin') or user.get('is_repository_admin'))
+
+def own_workspace(user_id):
+    return connection_manager.storage_path.parent / 'workspaces' / str(UUID(user_id))
+
+def workspace_dir():
+    """Upload folder of the current user; administrators share the project folder."""
+    if g.current_user.get('is_admin'):
+        return Path(app.config.get('DT2_WORKSPACE', '/workspace'))
+    folder = own_workspace(g.current_user['id'])
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+# Ali end: Repository administrators
 
 def token_version(user):
     # Keyed fingerprint: don't expose password hashes in plaintext token payloads.
@@ -98,7 +122,11 @@ def token_version(user):
 def public_connection(connection):
     if connection is None:
         return None
-    return {k: v for k, v in connection.items() if k not in {'password', 'data_keys'}}
+    # Ali begin: Active flag: shown as chosen by the current user
+    active = connection_manager.get_active_connection(g.current_user)
+    return {**{k: v for k, v in connection.items() if k not in {'password', 'data_keys', 'active_for'}},
+            'is_active': active is not None and active['id'] == connection['id']}
+    # Ali end: Active flag
 
 def owned_connection(connection_id):
     connection = connection_manager.get_connection(connection_id)
@@ -112,10 +140,7 @@ def chosen_connection(connection_id):
         return owned_connection(connection_id)
     # Global active connection is unsafe for multitenant researcher access.
     # Researchers use an active connection owned by their own account only.
-    if not g.current_user.get('is_admin'):
-        return next((c for c in connection_manager.get_all_connections(
-            user_id=g.current_user['id']) if c.get('is_active')), None)
-    return connection_manager.get_active_connection()
+    return connection_manager.get_active_connection(g.current_user)
 
 # Ali begin: Manifest upkeep: the manifest files follow the connections without manual editing
 def ingestion_manifest_path():
@@ -128,7 +153,7 @@ def entered_details(data):
     details = data.get('ingestion_details')
     if details is None:
         return None
-    if not g.current_user.get('is_admin'):
+    if not may_ingest(g.current_user):
         raise PermissionError('Only an administrator can enter dataset details.')
     return ingestion_manifests.clean_details(details)
 
@@ -136,7 +161,7 @@ def entered_key(data):
     """Data key pasted into a connection form, checked; None when the field is empty."""
     if not data.get('data_key'):
         return None
-    if not g.current_user.get('is_admin'):
+    if not may_ingest(g.current_user):
         raise PermissionError('Only an administrator can enter a data key.')
     return checked_key(data['data_key'])
 
@@ -189,7 +214,8 @@ def enforce_authentication():
     if not user or not hmac.compare_digest(str(payload.get('v', '')), token_version(user)):
         return jsonify({'success': False, 'error': 'Invalid session'}), 401
     g.current_user = user
-    if request.endpoint in ADMIN_ONLY_ENDPOINTS and not user.get('is_admin'):
+    if request.endpoint in ADMIN_ONLY_ENDPOINTS and not user.get('is_admin') and not (
+            user.get('is_repository_admin') and request.endpoint in REPOSITORY_ADMIN_ENDPOINTS):
         return jsonify({'success': False, 'error': 'Admin privileges required'}), 403
     
     # Connection objects must only be addressed by their owner.
@@ -532,6 +558,9 @@ def delete_user(user_id):
     """Delete user (admin only)"""
     try:
         if user_manager.delete_user(user_id):
+            # Ali begin: Upload folder of a deleted user: it may still hold unencrypted data
+            shutil.rmtree(own_workspace(user_id), ignore_errors=True)
+            # Ali end: Upload folder of a deleted user
             return jsonify({
                 'success': True,
                 'message': 'User deleted successfully'
@@ -766,6 +795,11 @@ def create_connection():
             connection_manager.set_data_key(saved_connection['id'], data_key)
             keep_manifest(ingestion_manifests.save_draft, saved_connection, details)
         # Ali end: Manifest on create
+
+        # Ali begin: First connection of a user: active at once
+        if connection_manager.get_active_connection(g.current_user) is None:
+            connection_manager.set_active_connection(saved_connection['id'], user_id)
+        # Ali end: First connection of a user
         
         return jsonify({
             'success': True,
@@ -945,7 +979,7 @@ def confirm_ingestion_details(connection_id):
         if not approve_target and not target_approved(stored, connection):
             raise ValueError('Approve this server and repository for the data first.')
         approved = load_approved_pipeline_input(
-            app.config.get('DT2_WORKSPACE', '/workspace'),
+            workspace_dir(),
             data.get('decision_record_id'),
             g.current_user['id'],
         )
@@ -979,7 +1013,7 @@ def confirm_ingestion_details(connection_id):
 def activate_connection(connection_id):
     """Set a connection as active"""
     try:
-        success = connection_manager.set_active_connection(connection_id)
+        success = connection_manager.set_active_connection(connection_id, g.current_user['id'])
         
         if not success:
             return jsonify({
@@ -1340,8 +1374,7 @@ def upload_file():
         return jsonify({'success': False, 'error': error}), 400
     
     try:
-        # Use /workspace which is mounted from root directory in docker-compose
-        base_dir = Path('/workspace')
+        base_dir = workspace_dir()
         
         if file.filename.endswith(('.xlsx', '.xls', '.csv')):
             # Save Excel/CSV file
@@ -1413,8 +1446,7 @@ def validate_data():
     try:
         import pandas as pd
         
-        # Use /workspace which is mounted from root directory in docker-compose
-        base_dir = Path('/workspace')
+        base_dir = workspace_dir()
         data_file = base_dir / 'data.xlsx'
         
         if not data_file.exists():
@@ -1616,7 +1648,7 @@ def value_review_context(data):
         raise ValueError("Value review is not enabled for this version.")
 
     approved = load_approved_pipeline_input(
-        app.config.get("DT2_WORKSPACE", "/workspace"),
+        workspace_dir(),
         record_id,
         g.current_user["id"],
     )
@@ -1818,9 +1850,7 @@ def push_to_allegrograph():
     # Emre end
 
     try:
-        workspace = app.config.get(
-            "DT2_WORKSPACE", "/workspace"
-        )
+        workspace = workspace_dir()
 
         # Ali begin: Key of the target: sensitive values are encrypted with the key of this connection
         with use_keys(connection.get("data_keys")):
@@ -1945,7 +1975,7 @@ def get_file_columns():
     """Get columns from the uploaded file"""
     import pandas as pd
     try:
-        base_dir = Path('/workspace')
+        base_dir = workspace_dir()
         excel_path = base_dir / 'data.xlsx'
         
         if excel_path.exists():
@@ -2107,7 +2137,7 @@ def apply_mapping():
         plan = validate_reviewed_mapping(data)
 
         snapshot = read_source_snapshot(
-            app.config.get("DT2_WORKSPACE", "/workspace")
+            workspace_dir()
         )
 
         validate_source_columns(plan, snapshot["columns"])
@@ -2205,7 +2235,7 @@ def get_data_preview():
     """Get preview of uploaded data (first 10 rows with column info)"""
     import pandas as pd
     try:
-        base_dir = Path('/workspace')
+        base_dir = workspace_dir()
         excel_path = base_dir / 'data.xlsx'
         
         if excel_path.exists():
@@ -2258,7 +2288,7 @@ def transform_column():
         if not column_name or not transform_type:
             return jsonify({'success': False, 'error': 'Column name and transform type required'}), 400
         
-        base_dir = Path('/workspace')
+        base_dir = workspace_dir()
         excel_path = base_dir / 'data.xlsx'
         
         if excel_path.exists():
@@ -2385,7 +2415,7 @@ def suggest_mapping():
     try:
         plan = build_mapping_plan(data)
         snapshot = read_source_snapshot(
-            app.config.get("DT2_WORKSPACE", "/workspace")
+            workspace_dir()
         )
         validate_source_columns(plan, snapshot["columns"])
 
