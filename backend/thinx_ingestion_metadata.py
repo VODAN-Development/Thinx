@@ -56,6 +56,11 @@ def load_ingestion_manifest(
         path.read_text(encoding="utf-8-sig")
     )
 
+    # Ali begin: Draft check: goes first, because an empty draft has no kind of data yet
+    if manifest.get("status") == "draft":
+        raise ValueError("The dataset details are not confirmed yet. Confirm them at Step 5.")
+    # Ali end: Draft check
+
     # Emre begin: configurable ingestion targets (real data opt-in via .env)
     if manifest.get("synthetic_only") is not True and not config.ALLOW_REAL_DATA_INGESTION:
         raise ValueError(
@@ -70,17 +75,14 @@ def load_ingestion_manifest(
         )
         # Ali end: Mismatch hint
 
-    # Ali begin: Confirmation check: drafts and confirmations for another target are refused
-    if manifest.get("status") == "draft":
-        raise ValueError("The dataset details are not confirmed yet. Confirm them at Step 5.")
-
+    # Ali begin: Target check: a confirmation for another server or repository is refused
     target = manifest.get("target")
     if target is not None and target != connection_target(connection):
         raise ValueError(
             "The connection now points to another server or repository. "
             "Confirm the dataset details again at Step 5."
         )
-    # Ali end: Confirmation check
+    # Ali end: Target check
 
     host = connection["host"]
     if "://" not in host:
