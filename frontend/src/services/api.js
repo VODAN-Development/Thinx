@@ -111,6 +111,11 @@ export default {
     return response.data
   },
 
+  async showDataKey(id) {
+    const response = await apiClient.post(`/connections/${id}/data-key`)
+    return response.data
+  },
+
   async confirmIngestionDetails(id, details, decisionRecordId, approveTarget = false) {
     const response = await apiClient.put(`/connections/${id}/ingestion-details`, {
       details,

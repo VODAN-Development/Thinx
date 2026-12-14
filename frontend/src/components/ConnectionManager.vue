@@ -166,7 +166,7 @@ export default {
     },
 
     async handleDelete(connection) {
-      if (!confirm(`Delete connection "${connection.name}"?`)) {
+      if (!confirm(`Delete connection "${connection.name}"?\n\nIts data key is needed to read the encrypted values in the repository. Save the key first (Edit, Show data key) if nobody else has it.`)) {
         return
       }
 

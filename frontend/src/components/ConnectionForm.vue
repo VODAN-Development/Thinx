@@ -144,6 +144,31 @@
         </div>
       </div>
 
+      <!-- Ali begin: Data key: one per connection, shown to be passed on or pasted when received -->
+      <div v-if="isAdmin" class="form-group">
+        <label for="dataKey">Data key</label>
+        <input
+          id="dataKey"
+          v-model="dataKey"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          :placeholder="isEdit ? 'Paste another key to replace the current one' : 'Leave empty to create a new key'"
+        />
+        <small class="help-text">
+          Encrypts the sensitive values in this repository. If someone else uploaded the data, paste the key you received from them.
+        </small>
+        <button v-if="isEdit && !shownKey" type="button" class="secondary key-button" @click="showKey">Show data key</button>
+        <div v-if="shownKey" class="shown-key">
+          <code>{{ shownKey }}</code>
+          <small class="help-text">
+            Pass it only to the owner of this repository, and not together with the AllegroGraph password.
+          </small>
+        </div>
+        <small v-if="keyError" class="help-text">{{ keyError }}</small>
+      </div>
+      <!-- Ali end: Data key -->
+
       <!-- Ali begin: Dataset details: optional here, confirmed at Step 5 -->
       <details v-if="isAdmin" class="details-section" :open="isEdit">
         <summary>Dataset details (optional now, confirmed at Step 5)</summary>
@@ -191,6 +216,9 @@ export default {
 
   data() {
     return {
+      dataKey: '',
+      shownKey: '',
+      keyError: '',
       datasetDetails: emptyDetails(),
       detailsLoading: false,
       detailsError: '',
@@ -241,9 +269,21 @@ export default {
       }
     },
 
+    async showKey() {
+      this.keyError = ''
+      try {
+        this.shownKey = (await api.showDataKey(this.connection.id)).data_key
+      } catch (error) {
+        this.keyError = 'The data key could not be loaded.'
+      }
+    },
+
     handleSubmit() {
       // Merge catalog metadata with form data if available
       const dataToSave = { ...this.formData }
+      if (this.isAdmin && this.dataKey.trim()) {
+        dataToSave.data_key = this.dataKey.trim()
+      }
       if (this.isAdmin && !this.detailsError) {
         dataToSave.ingestion_details = this.datasetDetails
       }
@@ -296,6 +336,17 @@ export default {
   gap: 1rem;
   justify-content: flex-end;
   margin-top: 1.5rem;
+}
+
+.key-button {
+  margin-top: 0.5rem;
+}
+
+.shown-key code {
+  display: block;
+  margin-top: 0.5rem;
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 
 .details-section {
