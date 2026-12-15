@@ -1120,6 +1120,28 @@ def test_known_characteristic_uses_cdm_concept(generated_input):
     ) == HDS.coercionDetention
 
 
+# Ali begin: Unresolved marker test: only a raw characteristic without a CDM class is marked
+@pytest.mark.parametrize("value, marked", [
+    ("Unknown source code", True),
+    ("Detention", False),
+])
+def test_unresolved_characteristic_is_marked(generated_input, value, marked):
+    approved, _, _, _ = generated_input
+
+    approved["rows"][0]["Attribute.type"] = value
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    event = next(graph.subjects(RDF.type, HDS.Incident))
+    marker = (
+        event, THINX.unresolvedConcept,
+        Literal("incident_characteristic"),
+    )
+
+    assert (marker in graph) == marked
+# Ali end: Unresolved marker test
+
+
 def test_missing_characteristic_is_not_inferred(generated_input):
     approved, _, _, _ = generated_input
 
