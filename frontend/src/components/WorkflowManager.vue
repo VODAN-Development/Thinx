@@ -804,6 +804,35 @@
                 <div>Decision record: {{ valueDecisionRecordId }}</div>
                 Only accepted corrections and semantic links will be applied.
               </div>
+
+              <!-- Ali begin: Bulk value decision: one choice that fills in every decision above -->
+              <fieldset
+                class="mt-3"
+                :disabled="!!processing || ingestionVerified || !!valueDecisionRecordId"
+              >
+                <div class="alert alert-warning mb-2" role="alert">
+                  <strong>Warning:</strong> this replaces the decision of every flagged cell above,
+                  including the ones already chosen. Check them, then press
+                  <em>Save individual decisions</em>.
+                </div>
+
+                <label class="form-label">Decision for all flagged cells</label>
+                <select
+                  class="form-select"
+                  v-model="bulkValueDecision"
+                  @change="applyBulkValueDecision"
+                >
+                  <option value="">Choose a decision for all cells</option>
+                  <option value="approve-ai">Approve columns found by AI and reject the rest</option>
+                  <option value="reject-all">Reject every column</option>
+                </select>
+                <small v-if="bulkValueApplied" class="text-muted">
+                  Last applied: {{ bulkValueApplied === 'approve-ai'
+                    ? 'Approve columns found by AI and reject the rest'
+                    : 'Reject every column' }}
+                </small>
+              </fieldset>
+              <!-- Ali end: Bulk value decision -->
             </div>
           </div>
         </div>
@@ -932,6 +961,7 @@ export default {
       valueReviewError: '',
       // Ali begin: Bulk value decision state: choice of the drop-down under the value review
       bulkValueDecision: '',
+      bulkValueApplied: '',
       // Ali end: Bulk value decision state
       supportedTargets: ['TraffickingEvent.date', 'Location.name', 'Agent.name', 'Agent.alias', 'Agent.id', 'Interviewee.id', 'Ransom.amount', 'Attribute.type',
         // Ali begin: Optional ETL targets: now transformed by backend/thinx_rdf_generator.py
@@ -1506,6 +1536,7 @@ export default {
       this.valueReviewError = ''
       // Ali begin: Bulk value decision reset: a new review starts without a bulk choice
       this.bulkValueDecision = ''
+      this.bulkValueApplied = ''
       // Ali end: Bulk value decision reset
     },
 
@@ -1524,6 +1555,10 @@ export default {
           value: ''
         }
       }
+
+      // Back to the placeholder, so the same choice can be applied again after single edits
+      this.bulkValueApplied = mode
+      this.bulkValueDecision = ''
     },
     // Ali end: Bulk value decision
 
