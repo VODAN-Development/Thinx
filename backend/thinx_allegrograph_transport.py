@@ -134,10 +134,14 @@ def upload_nquads(payload, connection, *, version_uri):
                 allow_redirects=False,
                 **kwargs,
             )
-        except requests.RequestException:
+        # Ali begin: Failure detail: the step and the kind of error are named, never the data or the address
+        except requests.RequestException as exc:
+            step = "upload" if path == "/statements" else "size check"
             raise AllegroGraphUploadError(
-                "AllegroGraph request failed."
+                f"AllegroGraph request failed during the {step} "
+                f"({type(exc).__name__})."
             ) from None
+        # Ali end: Failure detail
 
         if not 200 <= response.status_code < 300:
             raise AllegroGraphUploadError(
