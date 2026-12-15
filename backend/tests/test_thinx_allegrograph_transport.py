@@ -113,14 +113,19 @@ def test_http_upload_error_is_not_success(monkeypatch):
         (200, "0"),
         (200, "0"),
         (500, "Synthetic server failure"),
+        # Ali begin: Stored-state check: two read-only size requests follow the failed upload
+        (200, "0"),
+        (200, "0"),
     ])
 
-    with pytest.raises(AllegroGraphUploadError):
+    with pytest.raises(AllegroGraphUploadError, match="Nothing of this version is stored"):
         upload_nquads(
             PAYLOAD, CONNECTION, version_uri=VERSION
         )
 
-    assert len(calls) == 3
+    assert [c[0] for c in calls] == ["GET", "GET", "POST", "GET", "GET"]
+    assert all(c[1].endswith("/size") for c in calls[3:])
+        # Ali end: Stored-state check
 
 
 def test_missing_repository_blocks_upload(monkeypatch):
