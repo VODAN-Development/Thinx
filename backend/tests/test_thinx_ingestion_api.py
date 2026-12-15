@@ -983,10 +983,12 @@ def test_api_returns_safe_consent_feedback(ingestion):
         w["metadata_path"], format="turtle"
     )
 
-    # Ali begin: Optional consent: a consent of another owner is the invalid case now
+    # Ali begin: Optional consent: a second consent is the invalid case now
     consent = graph.value(URIRef(VERSION), THINX.underConsent)
-    graph.set((consent, THINX.dataOwner, URIRef("https://example.test/owner/other")))
-    graph.add((URIRef("https://example.test/owner/other"), RDF.type, PROV.Agent))
+    other = URIRef(str(consent) + "-other")
+    for p, o in list(graph.predicate_objects(consent)):
+        graph.add((other, p, o))
+    graph.add((URIRef(VERSION), THINX.underConsent, other))
     # Ali end: Optional consent
 
     graph.serialize(
