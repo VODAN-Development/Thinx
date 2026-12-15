@@ -109,12 +109,27 @@ def test_delete_archives_the_manifest(made):
     assert len(kept) == 1
 
 
-@pytest.mark.parametrize("field", ["dataset_name", "owner", "consent", "purpose"])
-def test_real_data_needs_every_detail(made, field):
+@pytest.mark.parametrize("field", ["dataset_name", "owner"])
+def test_real_data_needs_name_and_owner(made, field):
     response = confirm(made, synthetic=False, **{field: " "})
     assert response.status_code == 400
     assert "is required" in response.get_json()["error"]
     assert manifest(made)["status"] == "draft"
+
+
+def test_real_data_goes_up_without_consent_and_purpose(made, monkeypatch):
+    from thinx_semantic_profile import DPV, THINX
+    monkeypatch.setattr(thinx_ingestion_metadata.config, "ALLOW_REAL_DATA_INGESTION", True)
+    response = confirm(made, synthetic=False, consent=" ", purpose="")
+    assert response.status_code == 200, response.get_json()
+    graph = Graph().parse(made["folder"] / "metadata.ttl")
+    assert not list(graph.objects(None, THINX.underConsent))
+    assert not list(graph.objects(None, DPV.hasPurpose))
+
+    response = ingest(made)
+    assert response.status_code == 200, response.get_json()
+    codes = {i["code"] for i in response.get_json()["result"]["validation_report"]["issues"]}
+    assert {"CONSENT_INVALID", "PURPOSE_REVIEW"} <= codes
 
 
 def test_kind_of_data_must_be_chosen(made):

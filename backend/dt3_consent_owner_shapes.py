@@ -10,7 +10,7 @@ def build_consent_owner_link_shape(
     under_consent_property,
     data_owner_property,
 ):
-    """Require the consent owner to match the dataset version owner."""
+    """Require the consent owner, where a consent is given, to match the dataset version owner."""
 
     graph = Graph()
     graph.bind("sh", SH)
@@ -21,11 +21,13 @@ def build_consent_owner_link_shape(
 
     graph.add((shape, RDF.type, SH.NodeShape))
 
+    # Ali begin: Optional consent: only dataset versions that name a consent are checked
     graph.add((
         shape,
-        SH.targetClass,
-        URIRef(dataset_version_class),
+        SH.targetSubjectsOf,
+        URIRef(under_consent_property),
     ))
+    # Ali end: Optional consent
 
     graph.add((shape, SH.property, rule))
 

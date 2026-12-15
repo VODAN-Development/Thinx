@@ -15,8 +15,10 @@ FIELD_RULES = {
     THINX + "underConsent": (
         "CONSENT_INVALID",
         "Dataset consent",
-        "Exactly one valid consent reference is required.",
-        "Contact the dataset administrator.",
+        # Ali begin: Optional consent: the texts cover a missing consent, which now only warns
+        "The consent reference is missing, repeated or invalid.",
+        "Enter the consent reference in the dataset details if there is one.",
+        # Ali end: Optional consent
     ),
     THINX + "dataOwner": (
         "DATA_OWNER_INVALID",

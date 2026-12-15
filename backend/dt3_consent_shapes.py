@@ -1,7 +1,7 @@
 ﻿"""D-T3 consent validation for dataset versions.
 
 Requirements supplied by Emre:
-- Exactly one Consent node per dataset version.
+- At most one Consent node per dataset version; a missing one gives a Warning.
 - Exactly one data owner (prov:Agent).
 - Missing purpose gives a Warning, not a Violation.
 - Restriction is optional and refers to a DUO term.
@@ -93,16 +93,24 @@ def build_dataset_consent_shapes(
                 URIRef(value_class),
             ))
 
+    # Ali begin: Optional consent: a missing reference warns, a wrong or second one still blocks
     add_rule(
         under_consent_iri,
-        min_count=1,
         max_count=1,
         value_class=consent_class_iri,
         message=(
-            "Dataset version must have exactly "
+            "Dataset version must have at most "
             "one Consent node."
         ),
     )
+
+    add_rule(
+        under_consent_iri,
+        min_count=1,
+        severity=SH.Warning,
+        message="Dataset version has no consent reference.",
+    )
+    # Ali end: Optional consent
 
     add_rule(
         data_owner_iri,

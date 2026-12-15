@@ -110,10 +110,12 @@ class TestDT3Consent(unittest.TestCase):
         self.assertNotIn(SH.Violation, severities)
         self.assertNotIn(SH.Warning, severities)
 
-    def test_missing_consent_blocked(self):
+    # Ali begin: Optional consent: a missing consent warns without blocking
+    def test_missing_consent_warning(self):
         self.check(
-            {"consents": 0}, False, SH.Violation
+            {"consents": 0}, True, SH.Warning
         )
+    # Ali end: Optional consent
 
     def test_multiple_consents_blocked(self):
         self.check(

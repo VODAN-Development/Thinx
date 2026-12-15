@@ -25,6 +25,7 @@ TEXT_FIELDS = {
     "purpose": "Purpose",
 }
 SYNTHETIC_TEXT = "Synthetic test data"
+OPTIONAL_FIELDS = ("consent", "purpose")
 MAX_TEXT = 200
 
 
@@ -69,7 +70,11 @@ def clean_details(data, complete=False):
             raise ValueError("Choose whether the data is real or synthetic.")
         for field, label in TEXT_FIELDS.items():
             if not details[field]:
-                ### Only test data may go without an owner, consent or purpose
+                # Ali begin: Optional consent and purpose: real data may be stored without them
+                if field in OPTIONAL_FIELDS and not synthetic:
+                    continue
+                # Ali end: Optional consent and purpose
+                ### Only test data may go without an owner
                 if not synthetic or field == "dataset_name":
                     raise ValueError(f"{label} is required.")
                 details[field] = SYNTHETIC_TEXT
@@ -155,6 +160,8 @@ def confirm(default_path, connection, details, source_sha256, user_id, approve_t
     graph = Graph()
     resources = {}
     for field in ("owner", "consent", "purpose"):
+        if not details[field]:
+            continue
         resources[field], label = _resource(base, field, details[field])
         if label:
             graph.add((resources[field], RDFS.label, Literal(label)))
@@ -167,12 +174,14 @@ def confirm(default_path, connection, details, source_sha256, user_id, approve_t
     graph.add((version, RDF.type, DCAT.Dataset))
     graph.add((version, RDF.type, THINX.DatasetVersion))
     graph.add((version, THINX.dataOwner, resources["owner"]))
-    graph.add((version, THINX.underConsent, resources["consent"]))
-    graph.add((version, DPV.hasPurpose, resources["purpose"]))
     graph.add((resources["owner"], RDF.type, PROV.Agent))
-    graph.add((resources["consent"], RDF.type, DPV.Consent))
-    graph.add((resources["consent"], THINX.dataOwner, resources["owner"]))
-    graph.add((resources["purpose"], RDF.type, DPV.Purpose))
+    if "consent" in resources:
+        graph.add((version, THINX.underConsent, resources["consent"]))
+        graph.add((resources["consent"], RDF.type, DPV.Consent))
+        graph.add((resources["consent"], THINX.dataOwner, resources["owner"]))
+    if "purpose" in resources:
+        graph.add((version, DPV.hasPurpose, resources["purpose"]))
+        graph.add((resources["purpose"], RDF.type, DPV.Purpose))
 
     folder = manifest_folder(default_path, connection["id"])
     _write(folder / "metadata.ttl", graph.serialize(format="turtle").encode("utf-8"))

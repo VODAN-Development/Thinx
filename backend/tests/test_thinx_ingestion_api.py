@@ -237,7 +237,8 @@ def test_wrong_dataset_manifest_blocks_upload(ingestion):
     assert not w["upload_calls"]
 
 
-def test_missing_consent_blocks_api_upload(ingestion):
+# Ali begin: Optional consent: the API uploads without consent and reports a warning
+def test_missing_consent_warns_on_api_upload(ingestion):
     w = ingestion
 
     graph = Graph().parse(
@@ -257,8 +258,12 @@ def test_missing_consent_blocks_api_upload(ingestion):
 
     response = ingest(w)
 
-    assert response.status_code == 422
-    assert not w["upload_calls"]
+    assert response.status_code == 200, response.get_json()
+    assert len(w["upload_calls"]) == 1
+    report = response.get_json()["result"]["validation_report"]
+    assert report["status"] == "passed_with_warnings"
+    assert any(issue["code"] == "CONSENT_INVALID" for issue in report["issues"])
+# Ali end: Optional consent
 
 
 def test_transport_failure_is_not_api_success(
@@ -978,11 +983,11 @@ def test_api_returns_safe_consent_feedback(ingestion):
         w["metadata_path"], format="turtle"
     )
 
-    graph.remove((
-        URIRef(VERSION),
-        THINX.underConsent,
-        None,
-    ))
+    # Ali begin: Optional consent: a consent of another owner is the invalid case now
+    consent = graph.value(URIRef(VERSION), THINX.underConsent)
+    graph.set((consent, THINX.dataOwner, URIRef("https://example.test/owner/other")))
+    graph.add((URIRef("https://example.test/owner/other"), RDF.type, PROV.Agent))
+    # Ali end: Optional consent
 
     graph.serialize(
         destination=w["metadata_path"],
