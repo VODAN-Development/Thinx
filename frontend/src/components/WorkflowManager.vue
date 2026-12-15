@@ -807,6 +807,7 @@
 
               <!-- Ali begin: Bulk value decision: one choice that fills in every decision above -->
               <fieldset
+                v-if="valueReview.issues.length"
                 class="mt-3"
                 :disabled="!!processing || ingestionVerified || !!valueDecisionRecordId"
               >
