@@ -294,7 +294,9 @@ export default {
       connection_id: connectionId,
       decision_record_id: decisionRecordId,
       value_decision_record_id: valueDecisionRecordId
-    })
+    // Ali begin: Push wait: room for the server's checks and uploads, each allowed up to 5 minutes
+    }, { timeout: 30 * 60 * 1000 })
+    // Ali end: Push wait
     return response.data
   },
 

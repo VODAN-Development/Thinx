@@ -1628,7 +1628,14 @@ export default {
           this.confirmedVersion = null
           this.clearValueReview()
         }
-        const errorMsg = error.response?.data?.error || error.message
+        // Ali begin: Push failure without an answer: what a browser timeout or a lost connection means
+        let errorMsg = error.response?.data?.error || error.message
+        if (!error.response) {
+          errorMsg = error.code === 'ECONNABORTED'
+            ? 'The browser stopped waiting for Thinx after 30 minutes. The upload may still be running on the server: wait a few minutes, then push again. If the version has arrived by then, Thinx reports that it exists instead of storing it twice.'
+            : 'The browser lost the connection to Thinx (' + error.message + '). The Thinx server may have restarted. Reload the page and push again; if the version has arrived by then, Thinx reports that it exists instead of storing it twice.'
+        }
+        // Ali end: Push failure without an answer
         this.processingResult = {
           success: false,
           message: 'Failed to push data: ' + errorMsg
