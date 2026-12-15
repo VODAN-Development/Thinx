@@ -930,6 +930,9 @@ export default {
       valueDecisions: {},
       valueDecisionRecordId: null,
       valueReviewError: '',
+      // Ali begin: Bulk value decision state: choice of the drop-down under the value review
+      bulkValueDecision: '',
+      // Ali end: Bulk value decision state
       supportedTargets: ['TraffickingEvent.date', 'Location.name', 'Agent.name', 'Agent.alias', 'Agent.id', 'Interviewee.id', 'Ransom.amount', 'Attribute.type',
         // Ali begin: Optional ETL targets: now transformed by backend/thinx_rdf_generator.py
         'TraffickingEvent.case_id', 'Location.level', 'Location.transit_point', 'Location.interview_place',
@@ -1501,7 +1504,28 @@ export default {
       this.valueDecisions = {}
       this.valueDecisionRecordId = null
       this.valueReviewError = ''
+      // Ali begin: Bulk value decision reset: a new review starts without a bulk choice
+      this.bulkValueDecision = ''
+      // Ali end: Bulk value decision reset
     },
+
+    // Ali begin: Bulk value decision: sets every flagged cell's decision at once, saved later as usual
+    applyBulkValueDecision() {
+      const mode = this.bulkValueDecision
+
+      if (!this.valueReview || this.valueDecisionRecordId || !mode) return
+
+      for (const issue of this.valueReview.issues) {
+        // Only a cell with an AI suggestion can be approved, all others are rejected
+        const approve = mode === 'approve-ai' && issue.suggestion !== null
+
+        this.valueDecisions[issue.issue_id] = {
+          action: approve ? 'approve' : 'reject',
+          value: ''
+        }
+      }
+    },
+    // Ali end: Bulk value decision
 
     async loadValueReview() {
       if (!this.selectedConnectionId || !this.decisionRecordId || this.processing || this.ingestionVerified) return
