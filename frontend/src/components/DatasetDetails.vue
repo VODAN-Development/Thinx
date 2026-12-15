@@ -65,7 +65,7 @@ export default {
       fields: [
         { name: 'dataset_name', label: 'Dataset name', placeholder: 'e.g., Interviews 2026', help: 'Keep the same name for later versions of the same dataset.' },
         { name: 'owner', label: 'Data owner', placeholder: 'Person or organisation responsible for the data', help: 'A name or a web address.' },
-        { name: 'consent', label: 'Consent reference', placeholder: 'e.g., number or title of the consent form', help: 'Optional. Refer to the consent document, if there is one. Never enter names or numbers of interviewees; this text is stored unencrypted.' },
+        { name: 'consent', label: 'Consent reference', placeholder: 'e.g., number or title of the consent form', help: 'Optional. Refer to the consent document (the document under which the interviewees agreed to the use of their data), if there is one. Never enter names or numbers of interviewees; this text is stored unencrypted.' },
         { name: 'purpose', label: 'Purpose', placeholder: 'What the data may be used for', help: 'Optional. As agreed in the consent.' }
       ]
     }
