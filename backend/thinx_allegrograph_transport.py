@@ -263,7 +263,7 @@ def upload_nquads(payload, connection, *, version_uri):
                 graph_size(context, "checking what was stored")
                 for context in (version, restricted)
             )
-        except AllegroGraphUploadError:
+        except Exception:  ### this check only adds detail, so it never replaces the original error
             return (
                 "Whether any of this version was stored could not be checked. Pushing again is safe: "
                 "if the version has arrived by then, Thinx reports that it exists instead of storing it twice."
