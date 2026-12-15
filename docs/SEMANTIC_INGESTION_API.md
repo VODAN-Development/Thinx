@@ -364,7 +364,7 @@ Example issue:
   "severity": "Violation",
   "code": "CONSENT_INVALID",
   "field": "Dataset consent",
-  "message": "Exactly one valid consent reference is required.",
+  "message": "The consent reference is missing, repeated or invalid.",
   "recommended_action": "Contact the dataset administrator."
 }
 ```
@@ -423,10 +423,12 @@ The trusted manifest contains:
 A metadata.ttl file must exist beside the manifest.
 
 The metadata must describe the dataset version and its
-required ownership and consent references. The local THINX terms
+required ownership reference and, if there is one, its consent reference. The local THINX terms
 use `https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#` in the tested implementation.
-Missing consent or data owner blocks upload. The consent must reference
-exactly the same owner as the dataset version; missing, multiple or
+A missing data owner blocks upload. A missing consent is a warning,
+because a dataset may have no separate consent document. A consent that
+is given must be a dpv:Consent, there may be only one, and it must
+reference exactly the same owner as the dataset version; multiple or
 inconsistent consent-owner references block upload. Missing purpose
 is a warning. ODRL implementation remains out of scope.
 The configured resource base and version URI are distinct from the

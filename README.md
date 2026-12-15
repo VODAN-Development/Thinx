@@ -195,11 +195,11 @@ These are fictional test metadata, not evidence of real consent. `thinx:` here i
 | Connection renamed or password changed | Nothing |
 | Connection deleted | Moves the files to `connections/_archive/` |
 
-An administrator enters the dataset name, the kind of data, the data owner, the consent reference and the purpose in the connection form or at Step 5. These texts are stored unencrypted, so they must not contain names or numbers of interviewees. The generated addresses start with the address of the target repository. The hand-written default manifest above is still used for a connection that has no manifest of its own.
+An administrator enters the dataset name, the kind of data, the data owner and, if there are any, the consent reference and the purpose in the connection form or at Step 5. These texts are stored unencrypted, so they must not contain names or numbers of interviewees. The generated addresses start with the address of the target repository. The hand-written default manifest above is still used for a connection that has no manifest of its own.
 
 **Target repository.** Local `thinx_team_` repositories are allowed by default. For any other server or repository, an administrator ticks the approval at Step 5 once. It is stored with the administrator's ID and the time, and ends when the connection points elsewhere. `INGESTION_ALLOWED_HOSTS` and `INGESTION_ALLOWED_REPOSITORIES` in `.env` can still approve targets for the whole server.
 
-**Real data.** The server must allow it once, with `ALLOW_REAL_DATA_INGESTION=true` in `.env`; recreate the backend afterwards. An approval at Step 5 does not replace this switch. All details are then required, and reserved demo addresses such as `example.test` are refused. Follow [docs/SECURITY_REAL_DATA.md](docs/SECURITY_REAL_DATA.md) and confirm that the target repository is approved for the data first.
+**Real data.** The server must allow it once, with `ALLOW_REAL_DATA_INGESTION=true` in `.env`; recreate the backend afterwards. An approval at Step 5 does not replace this switch. The dataset name and the data owner are then required; the consent reference and the purpose are optional, and a missing one shows as a warning in the validation report. Reserved demo addresses such as `example.test` are refused. Follow [docs/SECURITY_REAL_DATA.md](docs/SECURITY_REAL_DATA.md) and confirm that the target repository is approved for the data first.
 <!-- Ali end: Manifest per connection and real data -->
 
 ## Researcher workflow
