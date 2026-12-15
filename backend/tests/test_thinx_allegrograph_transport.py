@@ -216,3 +216,51 @@ def test_unexpected_named_graph_is_rejected(monkeypatch):
         )
 
     assert not calls
+
+
+# Ali begin: Readable failures: the message names the server, the step, the cause and what was stored
+def test_upload_timeout_is_explained_and_reports_nothing_stored(monkeypatch):
+    answers = iter([(200, "0"), (200, "0"), None, (200, "0"), (200, "0")])
+    calls = []
+
+    def request(method, url, **kwargs):
+        calls.append((method, kwargs["timeout"]))
+        answer = next(answers)
+        if answer is None:
+            raise requests.exceptions.ReadTimeout("synthetic")
+        return SimpleNamespace(status_code=answer[0], text=answer[1])
+
+    monkeypatch.setattr(requests, "request", request)
+
+    with pytest.raises(AllegroGraphUploadError) as caught:
+        upload_nquads(PAYLOAD, CONNECTION, version_uri=VERSION)
+
+    message = str(caught.value)
+    assert "agraph.example.test, repository synthetic" in message
+    assert "while sending the data" in message
+    assert "did not answer within 5 minutes" in message
+    assert "Nothing of this version is stored" in message
+    assert "ReadTimeout" in message
+    assert all(timeout == (10, 300) for _, timeout in calls)
+
+
+def test_refused_permission_is_explained(monkeypatch):
+    fake_http(monkeypatch, [(200, "0"), (200, "0"), (403, ""), (200, "0"), (200, "0")])
+
+    with pytest.raises(AllegroGraphUploadError) as caught:
+        upload_nquads(PAYLOAD, CONNECTION, version_uri=VERSION)
+
+    message = str(caught.value)
+    assert "answered HTTP 403 while sending the data" in message
+    assert "write access" in message
+    assert "pushing again is safe" in message
+
+
+def test_wrong_login_is_explained_before_any_upload(monkeypatch):
+    calls = fake_http(monkeypatch, [(401, "")])
+
+    with pytest.raises(AllegroGraphUploadError, match="username and password"):
+        upload_nquads(PAYLOAD, CONNECTION, version_uri=VERSION)
+
+    assert [c[0] for c in calls] == ["GET"]
+# Ali end: Readable failures
