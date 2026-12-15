@@ -1070,6 +1070,12 @@ def generate_rdf(
                         "concept": "incident_characteristic",
                         "message": "Unknown vocabulary value requires review.",
                     })
+# Ali begin: Unresolved marker: incidents whose kept raw characteristic has no CDM class yet
+                    graph.add((
+                        event, THINX.unresolvedConcept,
+                        Literal("incident_characteristic"),
+                    ))
+# Ali end: Unresolved marker
                 else:
                     graph.add((
                         event,
