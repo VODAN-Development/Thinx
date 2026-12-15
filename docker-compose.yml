@@ -48,7 +48,9 @@ services:
       - AGRAPH_SUPER_PASSWORD=${AGRAPH_SUPER_PASSWORD:?Set AGRAPH_SUPER_PASSWORD in .env}
     volumes:
       # Save database files so they survive container restarts
-      - agraph_data:/data
+      # Ali begin: AllegroGraph data path: the image keeps its stores in /agraph/data, so the volume goes there
+      - agraph_data:/agraph/data
+      # Ali end: AllegroGraph data path
     shm_size: 8gb                    # Shared memory for database performance (8GB for multiple repos)
     networks:
       - app_network                  # Connect to other containers
