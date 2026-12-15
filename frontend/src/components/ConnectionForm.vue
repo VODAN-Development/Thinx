@@ -162,7 +162,14 @@
         <button v-if="isEdit && !shownKey && !connection.data_key_shown" type="button" class="secondary key-button" @click="showKey">Show data key once</button>
         <small v-else-if="isEdit && !shownKey" class="help-text">The data key was shown before and is not shown again.</small>
         <div v-if="shownKey" class="shown-key">
-          <code>{{ shownKey }}</code>
+          <!-- Ali begin: Copy button: puts the shown key on the clipboard -->
+          <div class="key-line">
+            <code ref="keyText">{{ shownKey }}</code>
+            <button type="button" class="secondary copy-button" @click="copyKey">
+              <i :class="copied ? 'fas fa-check' : 'fas fa-copy'"></i> {{ copied ? 'Copied' : 'Copy' }}
+            </button>
+          </div>
+          <!-- Ali end: Copy button -->
           <small class="help-text">
             Save it now, in a password manager for example: it is not shown again. Pass it on only to whoever may
             read this data, and not together with the AllegroGraph password.
@@ -221,6 +228,7 @@ export default {
     return {
       dataKey: '',
       shownKey: '',
+      copied: false,
       keyError: '',
       datasetDetails: emptyDetails(),
       detailsLoading: false,
@@ -270,6 +278,27 @@ export default {
       } finally {
         this.detailsLoading = false
       }
+    },
+
+    // Clipboard API on HTTPS; the selection is copied where the browser refuses it
+    async copyKey() {
+      this.keyError = ''
+      try {
+        await navigator.clipboard.writeText(this.shownKey)
+      } catch (error) {
+        const range = document.createRange()
+        range.selectNodeContents(this.$refs.keyText)
+        const selection = window.getSelection()
+        selection.removeAllRanges()
+        selection.addRange(range)
+        if (!document.execCommand('copy')) {
+          this.keyError = 'Copying failed. The key is selected: press Ctrl+C.'
+          return
+        }
+        selection.removeAllRanges()
+      }
+      this.copied = true
+      setTimeout(() => { this.copied = false }, 3000)
     },
 
     async showKey() {
@@ -346,9 +375,20 @@ export default {
   margin-top: 0.5rem;
 }
 
+.key-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.copy-button {
+  flex-shrink: 0;
+}
+
 .shown-key code {
   display: block;
-  margin-top: 0.5rem;
+  flex: 1;
   overflow-wrap: anywhere;
   user-select: all;
 }
