@@ -767,9 +767,11 @@
                     <option value="edit" :disabled="!issue.options.length">
                       Edit / choose alternative
                     </option>
+                    <!-- Ali begin: Reject label: says what Reject keeps, so it is not read as an extra field -->
                     <option value="reject">
-                      Reject / leave unmapped
+                      {{ issue.kind === 'missing' ? 'Reject / leave empty' : 'Reject / keep raw value only' }}
                     </option>
+                    <!-- Ali end: Reject label -->
                   </select>
 
                   <select
