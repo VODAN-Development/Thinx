@@ -175,6 +175,7 @@ Source: `backend/thinx_rdf_generator.py`, `backend/thinx_ingestion_metadata.py`,
 | Unparsed date | `thinx:rawDate` | Encrypted source text, retained after approved normalisation or with a review warning. |
 | Incident characteristic | `hds:incidentCharacteristic` | Known or researcher-accepted HDS concept, stored in the restricted graph. |
 | Raw incident characteristic | `thinx:rawIncidentCharacteristic` | Encrypted original source value. |
+| Unresolved characteristic | `thinx:unresolvedConcept` | Marks an incident whose raw characteristic has no known or accepted HDS concept yet. |
 | Missing concept | `thinx:missingConcept` | Explicit marker under applicable missing-data policy. |
 | Actor | `hds:Actor`, `hds:Person`, `prov:Agent`, `thinx:Trafficker`, `hds:actorType`, `hds:involves` | Reported role, not a finding of responsibility. |
 | Actor identity | `foaf:name`, `hds:alias`, `thinx:traffickerRaw` | One selected identity field per row; encrypted. |
@@ -241,7 +242,7 @@ The prefixes `thinx:` and `hds:` expand to the same namespace in this snapshot. 
 | Status | Terms |
 | --- | --- |
 | Runtime classes | `thinx:Trafficker`, `thinx:Interviewee`, `thinx:Ransom`, `thinx:DatasetVersion`, `thinx:RestrictedGraph` |
-| Runtime row predicates | `thinx:rawIncidentCharacteristic`, `thinx:dateKind`, `thinx:datePrecision`, `thinx:interviewDate`, `thinx:rawDate`, `thinx:missingConcept`, `thinx:traffickerRaw`, `thinx:interviewee`, `thinx:ransom`, `thinx:amount`, `thinx:caseNumber`, `thinx:interviewPlace`, `thinx:interviewLocation`, `thinx:communicationTool`, `thinx:currency`, `thinx:paymentMethod`, `thinx:actorRoleRaw`, `thinx:communicationToolRaw`, `thinx:currencyRaw`, `thinx:paymentMethodRaw` |
+| Runtime row predicates | `thinx:rawIncidentCharacteristic`, `thinx:unresolvedConcept`, `thinx:dateKind`, `thinx:datePrecision`, `thinx:interviewDate`, `thinx:rawDate`, `thinx:missingConcept`, `thinx:traffickerRaw`, `thinx:interviewee`, `thinx:ransom`, `thinx:amount`, `thinx:caseNumber`, `thinx:interviewPlace`, `thinx:interviewLocation`, `thinx:communicationTool`, `thinx:currency`, `thinx:paymentMethod`, `thinx:actorRoleRaw`, `thinx:communicationToolRaw`, `thinx:currencyRaw`, `thinx:paymentMethodRaw` |
 | Metadata / graph description | `thinx:dataOwner`, `thinx:underConsent`, `thinx:sensitivityLevel` |
 | Validation / proposed fields not emitted by current row generator | `thinx:earliestDate`, `thinx:latestDate`, `thinx:restriction`, `thinx:locationLevel`, `thinx:coercionExperienced`, `thinx:coercionWitnessed`, `thinx:interviewLocationRaw` |
 | Draft / reference-only vocabulary | `thinx:TraffickingEvent` (mapping vocabulary reference, not the emitted event class) |
