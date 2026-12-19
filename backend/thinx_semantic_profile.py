@@ -6,7 +6,9 @@ Thinx-specific terms are local integration mappings.
 
 from pathlib import Path
 
-from rdflib import Graph, Namespace
+from rdflib import BNode, Graph, Literal, Namespace
+from rdflib.collection import Collection
+from rdflib.namespace import SH
 from rdflib.namespace import DCTERMS, FOAF
 
 from hds_cdm_loader import load_hds_cdm, DEFAULT_BUNDLE
@@ -61,6 +63,63 @@ PROFILE_CONFIG = {
 }
 
 
+def apply_actor_type_context(profile):
+    """Preserve the local actor vocabulary with a VictimGroup exception."""
+
+    rules = [
+        rule
+        for shape in profile.subjects(
+            SH.targetSubjectsOf, HDS.actorType
+        )
+        for rule in profile.objects(shape, SH.property)
+        if profile.value(rule, SH.path) == HDS.actorType
+        and profile.value(rule, SH["in"]) is not None
+    ]
+
+    if len(rules) != 1:
+        raise ValueError("Expected one local actor vocabulary rule.")
+
+    rule = rules[0]
+    head = profile.value(rule, SH["in"])
+    allowed = list(Collection(profile, head))
+
+    if not allowed or profile.value(rule, SH.severity) != SH.Warning:
+        raise ValueError("Invalid actor vocabulary rule.")
+
+    # Preserve every existing allowed RDF value.
+    existing = " || ".join(
+        "sameTerm(?value, " + value.n3() + ")"
+        for value in allowed
+    )
+
+    # Only an explicitly typed VictimGroup may use "victim".
+    # A trafficker cannot bypass the rule by acquiring that type.
+    exception = (
+        'sameTerm(?value, "victim")'
+        + " && EXISTS { $this a " + HDS.VictimGroup.n3() + " . }"
+        + " && NOT EXISTS { $this a " + THINX.Trafficker.n3() + " . }"
+    )
+
+    query = (
+        "SELECT $this ?value ?path WHERE { "
+        "$this $PATH ?value . "
+        "BIND(" + HDS.actorType.n3() + " AS ?path) "
+        "FILTER(!(" + existing + " || (" + exception + "))) "
+        "}"
+    )
+
+    # Replace only the local property constraint.
+    # Retain its target, warning severity and feedback message.
+    profile.remove((rule, SH["in"], head))
+    Collection(profile, head).clear()
+
+    constraint = BNode()
+    profile.add((rule, SH.sparql, constraint))
+    profile.add((constraint, SH.select, Literal(query)))
+
+    return profile
+
+
 def load_semantic_profile(bundle_dir=None):
     """Load verified ontology and all validation profiles."""
 
@@ -69,7 +128,7 @@ def load_semantic_profile(bundle_dir=None):
     combined = Graph()
     combined += bundle.shapes
 
-    combined += build_full_dt3_profile(
+    local_profile = build_full_dt3_profile(
         PROFILE_CONFIG,
         ROOT / "backend" / "dt3_on_top_vocab_reference.json",
         thinx_namespace=str(THINX),
@@ -77,6 +136,8 @@ def load_semantic_profile(bundle_dir=None):
         hds_namespace=str(HDS),
         hdsdom_namespace=str(HDS),
     )
+
+    combined += apply_actor_type_context(local_profile)
 
     combined.parse(
         ROOT / "ontology" / "thinx-sensitivity-shapes.ttl",

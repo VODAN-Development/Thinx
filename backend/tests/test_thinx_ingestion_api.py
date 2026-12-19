@@ -237,7 +237,8 @@ def test_wrong_dataset_manifest_blocks_upload(ingestion):
     assert not w["upload_calls"]
 
 
-def test_missing_consent_blocks_api_upload(ingestion):
+# Ali begin: Optional consent: the API uploads without consent and reports a warning
+def test_missing_consent_warns_on_api_upload(ingestion):
     w = ingestion
 
     graph = Graph().parse(
@@ -257,8 +258,12 @@ def test_missing_consent_blocks_api_upload(ingestion):
 
     response = ingest(w)
 
-    assert response.status_code == 422
-    assert not w["upload_calls"]
+    assert response.status_code == 200, response.get_json()
+    assert len(w["upload_calls"]) == 1
+    report = response.get_json()["result"]["validation_report"]
+    assert report["status"] == "passed_with_warnings"
+    assert any(issue["code"] == "CONSENT_INVALID" for issue in report["issues"])
+# Ali end: Optional consent
 
 
 def test_transport_failure_is_not_api_success(
@@ -283,6 +288,49 @@ def test_transport_failure_is_not_api_success(
 
     assert response.status_code == 502
     assert response.get_json()["success"] is False
+
+
+# Ali begin: Cleanup after push tests: the uploaded spreadsheet goes after a verified push and stays after a failed one
+def test_verified_push_removes_uploaded_source(ingestion):
+    w = ingestion
+
+    response = ingest(w)
+
+    assert response.status_code == 200, response.get_json()
+    assert "data.xlsx" in response.get_json()["result"]["removed_files"]
+    assert not w["path"].exists()
+
+
+def test_retry_after_verified_cleanup_returns_client_error(ingestion):
+    w = ingestion
+
+    first = ingest(w)
+
+    assert first.status_code == 200
+    assert not w["path"].exists()
+    assert len(w["upload_calls"]) == 1
+
+    retry = ingest(w)
+
+    assert retry.status_code == 400
+    assert retry.get_json()["success"] is False
+    assert len(w["upload_calls"]) == 1
+    assert not w["path"].exists()
+
+
+def test_failed_push_keeps_uploaded_source(ingestion, monkeypatch):
+    from thinx_allegrograph_transport import AllegroGraphUploadError
+
+    w = ingestion
+
+    def fail(*args, **kwargs):
+        raise AllegroGraphUploadError("Synthetic network failure.")
+
+    monkeypatch.setattr(thinx_ingestion_service, "upload_nquads", fail)
+
+    assert ingest(w).status_code == 502
+    assert w["path"].exists()
+# Ali end: Cleanup after push tests
 
 
 def test_unauthenticated_ingestion_rejected(ingestion):
@@ -364,6 +412,9 @@ def test_live_allegrograph_ingestion(
         upload_nquads,
     )
 
+    # Keep only the synthetic test fixture in memory.
+    mapped_source = w["path"].read_bytes()
+
     response = ingest(w)
 
     assert response.status_code == 200, response.get_json()
@@ -421,10 +472,30 @@ def test_live_allegrograph_ingestion(
     assert "MockAlias" not in rows[0]["actor"]["value"]
     assert rows[0]["actor"]["value"].startswith(w["manifest"]["base_uri"] + "actor/actor-")
 
-    # Re-uploading the same version must be blocked.
-    duplicate = ingest(w)
+    # Verified ingestion removes the workspace spreadsheet.
+    assert not w["path"].exists()
 
-    assert duplicate.status_code == 409
+    # Retrying without a source must fail safely.
+    missing_source = ingest(w)
+    assert missing_source.status_code == 400
+    assert not w["path"].exists()
+
+    response = request("GET", "/size")
+    assert response.status_code == 200
+    assert int(response.text.strip()) == total
+
+    # Restore the exact approved synthetic fixture only
+    # to exercise the actual duplicate-version upload guard.
+    w["path"].write_bytes(mapped_source)
+
+    try:
+        duplicate = ingest(w)
+        assert duplicate.status_code == 409
+    finally:
+        w["path"].unlink(missing_ok=True)
+
+    print("PASS: Missing-source retry rejected with HTTP 400")
+    print("PASS: Duplicate version rejected with HTTP 409")
 
     response = request("GET", "/size")
 
@@ -912,11 +983,13 @@ def test_api_returns_safe_consent_feedback(ingestion):
         w["metadata_path"], format="turtle"
     )
 
-    graph.remove((
-        URIRef(VERSION),
-        THINX.underConsent,
-        None,
-    ))
+    # Ali begin: Optional consent: a second consent is the invalid case now
+    consent = graph.value(URIRef(VERSION), THINX.underConsent)
+    other = URIRef(str(consent) + "-other")
+    for p, o in list(graph.predicate_objects(consent)):
+        graph.add((other, p, o))
+    graph.add((URIRef(VERSION), THINX.underConsent, other))
+    # Ali end: Optional consent
 
     graph.serialize(
         destination=w["metadata_path"],

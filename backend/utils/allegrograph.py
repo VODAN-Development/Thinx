@@ -7,6 +7,9 @@ from franz.openrdf.sail.allegrographserver import AllegroGraphServer
 from franz.openrdf.query.query import QueryLanguage
 import traceback
 import os
+# Ali begin: Webview path import: regular expressions for the host clean-up
+import re
+# Ali end: Webview path import
 
 
 class AllegroGraphClient:
@@ -16,6 +19,16 @@ class AllegroGraphClient:
     
     def __init__(self, host: str, port: int, repository: str,
                  username: str, password: str):
+        # Ali begin: Host trailing slash: a copied address such as https://host/ would give //repositories
+        host = host.strip().rstrip('/')
+        # Ali end: Host trailing slash
+        # Ali begin: Webview path: a host copied from the browser as https://host/webview is cut back to the server root
+        host = re.sub(r'(?<!/)/webview(?:[/?#].*)?$', '', host, flags=re.IGNORECASE).rstrip('/')
+        # Ali end: Webview path
+        # Ali begin: HTTPS on port 443: a host without a scheme on port 443 is reached over https
+        if '://' not in host and str(port).strip() == '443':
+            host = 'https://' + host
+        # Ali end: HTTPS on port 443
         # If user enters 'localhost', convert to 'allegrograph' for Docker networking
         # The backend is inside Docker and needs to use container names
         if host == 'localhost' or host == '127.0.0.1':

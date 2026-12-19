@@ -200,7 +200,8 @@ def test_plaintext_actor_name_blocks_upload(
     assert not calls
 
 
-def test_missing_consent_blocks_upload(
+# Ali begin: Optional consent: a missing consent warns, a second one still blocks
+def test_missing_consent_warns_without_blocking(
     valid_graph, semantic_profile, tmp_path
 ):
     _, profile = semantic_profile
@@ -210,10 +211,32 @@ def test_missing_consent_blocks_upload(
         VERSION, THINX.underConsent, CONSENT
     ))
 
+    result = assess(valid_graph, profile, tmp_path, calls)
+
+    assert result["validation_report"]["can_upload"] is True
+    assert len(calls) == 1
+
+
+def second_consent(graph):
+    other = URIRef(BASE + "consent/other")
+    graph.add((other, RDF.type, DPV.Consent))
+    graph.add((other, THINX.dataOwner, OWNER))
+    graph.add((VERSION, THINX.underConsent, other))
+
+
+def test_second_consent_blocks_upload(
+    valid_graph, semantic_profile, tmp_path
+):
+    _, profile = semantic_profile
+    calls = []
+
+    second_consent(valid_graph)
+
     with pytest.raises(DT3UploadBlocked):
         assess(valid_graph, profile, tmp_path, calls)
 
     assert not calls
+# Ali end: Optional consent
 
 
 def test_missing_purpose_warns_without_blocking(
@@ -623,9 +646,9 @@ def test_invalid_consent_blocks_named_graph_upload(
 
     _, _, profile, _ = generated_input
 
-    graph.remove((
-        VERSION, THINX.underConsent, CONSENT
-    ))
+    # Ali begin: Optional consent: a second consent is the invalid case now
+    second_consent(graph)
+    # Ali end: Optional consent
 
     calls = []
 
@@ -1095,6 +1118,28 @@ def test_known_characteristic_uses_cdm_concept(generated_input):
     assert graph.value(
         event, HDS.incidentCharacteristic
     ) == HDS.coercionDetention
+
+
+# Ali begin: Unresolved marker test: only a raw characteristic without a CDM class is marked
+@pytest.mark.parametrize("value, marked", [
+    ("Unknown source code", True),
+    ("Detention", False),
+])
+def test_unresolved_characteristic_is_marked(generated_input, value, marked):
+    approved, _, _, _ = generated_input
+
+    approved["rows"][0]["Attribute.type"] = value
+
+    graph = generate_for_test(generated_input)["graph"]
+
+    event = next(graph.subjects(RDF.type, HDS.Incident))
+    marker = (
+        event, THINX.unresolvedConcept,
+        Literal("incident_characteristic"),
+    )
+
+    assert (marker in graph) == marked
+# Ali end: Unresolved marker test
 
 
 def test_missing_characteristic_is_not_inferred(generated_input):

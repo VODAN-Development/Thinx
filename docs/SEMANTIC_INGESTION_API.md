@@ -10,7 +10,9 @@ Production EEPA ingestion is intentionally disabled.
 
 All ingestion-related requests must use the existing
 authenticated API client. Shared workspace operations
-remain restricted to administrators.
+remain restricted to administrators. A repository administrator
+(is_repository_admin) may call the ingestion endpoints for their
+own connections and works in an upload folder of their own.
 
 ## 2. Workflow
 
@@ -171,6 +173,11 @@ suggestion and approval request.
 
 Optional mappings may be reviewed or removed.
 Use null for an intentionally unmapped optional column.
+<!-- Ali begin: Extra columns note: what happens to unmapped columns -->
+An unmapped column is not dropped: each filled cell is kept as an
+encrypted **thinx:ExtraField** on its incident, and the processing
+warnings name the kept columns once per run (**"row": "all"**).
+<!-- Ali end: Extra columns note -->
 
 Successful response:
 
@@ -233,13 +240,28 @@ Currently supported RDF generation targets:
 | Agent.contact_tool | Yes |
 | Ransom.currency | Yes |
 | Ransom.payment_method | Yes |
+| TraffickingEvent.reported_at | Yes, full dates only |
+| TraffickingEvent.interview_mode | Yes |
+| TraffickingEvent.informant_type | Yes, supported knowledge basis |
+| TraffickingEvent.victim_age | Yes, conditional age binning |
+| Agent.nationality | Yes |
+| Attribute.detention | Yes, affirmative flag |
+| Attribute.beating | Yes, affirmative flag |
+| Attribute.torture | Yes, affirmative flag |
+| Attribute.killing | Yes, affirmative flag |
+| Attribute.phone_confiscation | Yes, affirmative flag |
+| Attribute.sexual_violence | Yes, affirmative flag |
+| Attribute.extortion | Yes, affirmative flag |
+| Attribute.starvation | Yes, Abuse characteristic |
+| Attribute.forced_labour | Yes, Abuse characteristic |
+| Attribute.tying | Yes, Captivity characteristic |
 
 Only one trafficker identity field is accepted per row.
 
 Other non-empty approved targets are rejected by the
 current RDF generator rather than silently discarded.
 
-The frontend should clearly indicate the 18 supported
+The frontend should clearly indicate the 33 supported
 ingestion targets. Four draft ID fields remain unsupported
 as source mappings, one role field has been replaced,
 and date_kind is mapping control metadata.
@@ -247,6 +269,38 @@ and date_kind is mapping control metadata.
 The integrated optional-field ETL preserves the approved
 mapping contract and passes its RDF output through the
 semantic validation and protected upload gate.
+
+### Additional CDM-aligned mapping behaviour
+
+- Coercion flag fields support affirmative and negative answers.
+  Unknown does not generate a positive assertion.
+  Unsupported values are omitted with a warning.
+- Starvation and forced labour have separate mapping targets
+  but currently generate the same Abuse characteristic.
+- Reported dates require full dates. Partial or unreadable
+  reported dates are omitted with a warning.
+- Interview mode maps to the supported CDM source types.
+- Participant and victim map to Personal experience;
+  witness maps to Direct observation.
+- Victim age is binned only for participant or victim
+  interviewees. Missing interviewee type prevents age-range
+  generation and produces a warning.
+- Trafficker nationality and information-obtained location
+  assertions are subject to restricted graph placement.
+  Interview place names remain encrypted.
+- After a verified upload, the server removes intermediate
+  workspace files, including its uploaded data.xlsx copy.
+  Failed uploads retain these files for retry.
+- A retry after successful cleanup without an available
+  approved source returns HTTP 400. A valid request with
+  an approved source and an already existing dataset
+  version returns HTTP 409. Neither request modifies the
+  existing stored version.
+
+Column mapping approval and individual value review are
+different operations. The newly supported fields have ETL
+checks and semantic validation but do not participate in the
+individual AI-assisted approve/edit/reject workflow.
 
 Do not create a second direct upload path.
 
@@ -310,7 +364,7 @@ Example issue:
   "severity": "Violation",
   "code": "CONSENT_INVALID",
   "field": "Dataset consent",
-  "message": "Exactly one valid consent reference is required.",
+  "message": "The consent reference is missing, repeated or invalid.",
   "recommended_action": "Contact the dataset administrator."
 }
 ```
@@ -355,7 +409,7 @@ Required semantic configuration:
 
 - DATA_ENCRYPTION_KEY
 - ID_HMAC_KEY
-- THINX_INGESTION_MANIFEST
+- THINX_INGESTION_MANIFEST (optional; default manifest for hand-written setups)
 
 The trusted manifest contains:
 
@@ -369,17 +423,44 @@ The trusted manifest contains:
 A metadata.ttl file must exist beside the manifest.
 
 The metadata must describe the dataset version and its
-required ownership and consent references. The local THINX terms
+required ownership reference and, if there is one, its consent reference. The local THINX terms
 use `https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#` in the tested implementation.
-Missing consent or data owner blocks upload. The consent must reference
-exactly the same owner as the dataset version; missing, multiple or
+A missing data owner blocks upload. A missing consent is a warning,
+because a dataset may have no separate consent document. A consent that
+is given must be a dpv:Consent, there may be only one, and it must
+reference exactly the same owner as the dataset version; multiple or
 inconsistent consent-owner references block upload. Missing purpose
 is a warning. ODRL implementation remains out of scope.
 The configured resource base and version URI are distinct from the
 vocabulary namespace; production URI ownership remains unresolved.
 
-The current manifest implementation permits only local
-synthetic ingestion into a dedicated thinx_team_ repository.
+<!-- Ali begin: Ingestion targets: defaults, allowlist settings and manifests per connection -->
+By default only local synthetic ingestion into a thinx_team_
+repository is permitted. Other targets and real data are enabled with:
+
+- ALLOW_REAL_DATA_INGESTION
+- INGESTION_ALLOWED_HOSTS
+- INGESTION_REPO_PREFIXES
+- INGESTION_ALLOWED_REPOSITORIES
+
+The app writes manifest.json and metadata.ttl for each connection in
+connections/<connection ID>/ beside the default manifest. Two
+administrator calls serve the form at Step 5:
+
+- GET /api/connections/<id>/ingestion-details
+- PUT /api/connections/<id>/ingestion-details with details and
+  decision_record_id; it binds the details to the approved dataset.
+
+POST /api/encrypted-values with connection_id, data_key, limit and
+offset lists the encrypted values per incident; only the data_key
+sent in the request decrypts them.
+  approve_target: true approves a server and repository that the
+  allowlist does not name
+
+A draft, or a connection that now points to another server or
+repository, blocks the upload until the details are confirmed. With
+real data, reserved demo addresses such as example.test are refused.
+<!-- Ali end: Ingestion targets -->
 
 Never commit production secrets, real datasets or private
 metadata to Git.
@@ -405,11 +486,33 @@ Security and deployment:
 - Verify graph-level authorisation.
 - Confirm real dataset metadata and server configuration.
 
+### Actor vocabulary compatibility
+
+The combined local SHACL profile accepts victim as an
+actor type for explicitly typed VictimGroup resources
+that are not Trafficker resources.
+
+Invalid actor vocabulary values continue to produce
+non-blocking warnings. Upstream HDS shapes, consent
+requirements and privacy validation remain unchanged.
+
 ## 13. Known limitations
+
+Additional future work:
+
+- Extend individual AI-assisted value review to the
+  newly supported CDM fields and coercion flag columns.
+- Support evidence-backed manual date corrections with
+  recorded researcher provenance.
+- Support season expressions and source-supported
+  reduced-precision date normalization.
+- Integrate legacy pre-mapping data transformation tools
+  with source fingerprint and provenance controls.
+
 
 - Synthetic browser integration is verified; production deployment remains pending.
 - AI mapping accuracy is not established by mocked AI tests.
-- The generator supports 18 mapping targets, including ten additional optional fields. Four draft ID fields are not generated from source mappings, `Location.role` is replaced, and date-range transformation is not implemented. Individual value review remains limited to two fields.
+- The generator supports 33 mapping targets across 39 draft fields. Four draft ID fields are not generated from source mappings, `Location.role` is replaced, and date-range transformation is not implemented. Individual value review remains limited to two fields.
 - Restricted named graphs do not establish access control.
 - Concurrent version protection is not atomic.
 - Shared workspace isolation requires further review.
@@ -468,10 +571,15 @@ connection and dataset version before applying accepted values.
 Successful ingestion also returns accepted_value_count
 and value_decision_record_id.
 
-Review and approval endpoints are administrator-only under
-the current shared workspace policy. Decision records are
+Review and approval endpoints are open to administrators, and
+to repository administrators for their own connections. Decision records are
 encrypted and stored in the application data directory
 under value_reviews by default.
 
 The supported review fields are TraffickingEvent.date and
-Attribute.type. Broader field support remains future work.
+Attribute.type.
+
+Extending individual AI-assisted value review to the newly
+supported CDM fields and coercion flag columns remains future
+work. ETL warnings for these fields are not equivalent to
+individual researcher value approval.

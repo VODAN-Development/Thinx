@@ -126,17 +126,23 @@
         <p>{{ offset > 0 ? "No more trafficking events found." : "No trafficking events returned by the data endpoint." }}</p>
         <button v-if="offset > 0" class="btn btn-secondary" @click="previousPage">Previous</button>
       </div>
+
+      <!-- Ali begin: Encrypted values: readable with the data key the user enters -->
+      <EncryptedValues v-if="activeConnection" :connection-id="activeConnection.id" />
+      <!-- Ali end: Encrypted values -->
     </div>
   </div>
 </template>
 
 <script>
 import api from '../services/api'
+import EncryptedValues from './EncryptedValues.vue'
 
 export default {
   name: 'DataViewer',
 
   components: {
+    EncryptedValues
   },
 
   props: {

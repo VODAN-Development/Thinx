@@ -150,6 +150,12 @@ services:
       - DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY:-}
       - ID_HMAC_KEY=${ID_HMAC_KEY:-}
       - THINX_INGESTION_MANIFEST=${THINX_INGESTION_MANIFEST:-}
+      # Ali begin: Ingestion targets: the allowlist and real-data switch of .env reach the backend
+      - ALLOW_REAL_DATA_INGESTION=${ALLOW_REAL_DATA_INGESTION:-false}
+      - INGESTION_ALLOWED_HOSTS=${INGESTION_ALLOWED_HOSTS:-localhost,127.0.0.1,allegrograph}
+      - INGESTION_REPO_PREFIXES=${INGESTION_REPO_PREFIXES:-thinx_team_}
+      - INGESTION_ALLOWED_REPOSITORIES=${INGESTION_ALLOWED_REPOSITORIES:-}
+      # Ali end: Ingestion targets
       - DT2_MANDATORY_MODE=${DT2_MANDATORY_MODE:-strict}
       - DT2_REQUIRE_INTERVIEWEE=${DT2_REQUIRE_INTERVIEWEE:-0}
 

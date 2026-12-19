@@ -639,7 +639,7 @@
 
       <div v-show="currentStep === 4" class="workflow-section">
         <div class="section-header"><i class="fas fa-check-circle"></i><div><h2>Step 4: Approved mapping</h2><p>Semantic RDF generation and validation run on the server during ingestion. Legacy notebooks are not used.</p></div></div>
-        <div class="alert alert-info">Synthetic data only. The server requires trusted ingestion metadata and a dedicated repository.</div>
+        <div class="alert alert-info">At Step 5 the administrator confirms the dataset details (owner, consent and purpose) for an approved target repository. Real data must be enabled on the server.</div>
         <div class="step-actions"><button class="btn btn-secondary" @click="previousStep">Back</button><button class="btn btn-primary" :disabled="!decisionRecordId" @click="nextStep">Continue to Export</button></div>
       </div>
 
@@ -677,7 +677,50 @@
           </small>
         </div>
 
+        <!-- Ali begin: Dataset details: confirmed for this dataset and connection before the review and the push -->
         <div v-if="selectedConnectionId && decisionRecordId" class="card mb-4">
+          <div class="card-body">
+            <h5>Dataset details</h5>
+            <p class="text-muted">
+              Check that these details belong to the uploaded dataset and the selected repository, then confirm them.
+            </p>
+
+            <DatasetDetails
+              :model-value="datasetDetails"
+              required
+              :disabled="detailsLoading || !!processing || ingestionVerified"
+              @update:model-value="changeDatasetDetails"
+            />
+
+            <label v-if="!targetApproved && !detailsLoading && selectedConnection" class="target-approval mt-3">
+              <input
+                v-model="approveTarget"
+                type="checkbox"
+                :disabled="!!processing || ingestionVerified"
+              />
+              <span>
+                I approve {{ selectedConnection.host }}, repository {{ selectedConnection.repository }},
+                as the destination of this data. *
+              </span>
+            </label>
+
+            <button
+              class="btn btn-primary mt-3"
+              :disabled="detailsLoading || !!processing || ingestionVerified || (!targetApproved && !approveTarget)"
+              @click="confirmDatasetDetails"
+            >
+              {{ processing === 'details' ? 'Confirming...' : 'Confirm dataset details' }}
+            </button>
+
+            <div v-if="detailsError" class="alert alert-warning mt-3">{{ detailsError }}</div>
+            <div v-if="confirmedVersion" class="alert alert-success mt-3">
+              Confirmed as version {{ confirmedVersion }} of this dataset.
+            </div>
+          </div>
+        </div>
+        <!-- Ali end: Dataset details -->
+
+        <div v-if="confirmedVersion && datasetDetails.value_review_required" class="card mb-4">
           <div class="card-body">
             <h5>Value-Level Researcher Review</h5>
             <p class="text-muted">
@@ -724,9 +767,11 @@
                     <option value="edit" :disabled="!issue.options.length">
                       Edit / choose alternative
                     </option>
+                    <!-- Ali begin: Reject label: says what Reject keeps, so it is not read as an extra field -->
                     <option value="reject">
-                      Reject / leave unmapped
+                      {{ issue.kind === 'missing' ? 'Reject / leave empty' : 'Reject / keep raw value only' }}
                     </option>
+                    <!-- Ali end: Reject label -->
                   </select>
 
                   <select
@@ -759,11 +804,41 @@
                 <div>Decision record: {{ valueDecisionRecordId }}</div>
                 Only accepted corrections and semantic links will be applied.
               </div>
+
+              <!-- Ali begin: Bulk value decision: one choice that fills in every decision above -->
+              <fieldset
+                v-if="valueReview.issues.length"
+                class="mt-3"
+                :disabled="!!processing || ingestionVerified || !!valueDecisionRecordId"
+              >
+                <div class="alert alert-warning mb-2" role="alert">
+                  <strong>Warning:</strong> this replaces the decision of every flagged cell above,
+                  including the ones already chosen. Check them, then press
+                  <em>Save individual decisions</em>.
+                </div>
+
+                <label class="form-label">Decision for all flagged cells</label>
+                <select
+                  class="form-select"
+                  v-model="bulkValueDecision"
+                  @change="applyBulkValueDecision"
+                >
+                  <option value="">Choose a decision for all cells</option>
+                  <option value="approve-ai">Approve columns found by AI and reject the rest</option>
+                  <option value="reject-all">Reject every column</option>
+                </select>
+                <small v-if="bulkValueApplied" class="text-muted">
+                  Last applied: {{ bulkValueApplied === 'approve-ai'
+                    ? 'Approve columns found by AI and reject the rest'
+                    : 'Reject every column' }}
+                </small>
+              </fieldset>
+              <!-- Ali end: Bulk value decision -->
             </div>
           </div>
         </div>
 
-        <div v-if="selectedConnectionId && !processingResult" class="success-box">
+        <div v-if="readyToPush && !processingResult" class="success-box">
           <i class="fas fa-check-circle"></i>
           <h4>Ready to Export</h4>
           <p>Your processed RDF data will be pushed to the selected repository.</p>
@@ -818,7 +893,7 @@
           <button 
             class="btn btn-success btn-lg" 
             @click="handleExport"
-            :disabled="!selectedConnectionId || !decisionRecordId || !!processing || ingestionVerified || (!!valueReview && !valueDecisionRecordId)"
+            :disabled="!readyToPush || !!processing || ingestionVerified"
           >
             <i class="fas fa-upload me-2"></i> Push to AllegroGraph
           </button>
@@ -829,13 +904,15 @@
 
 <script>
 import ConnectionManager from './ConnectionManager.vue'
+import DatasetDetails, { emptyDetails } from './DatasetDetails.vue'
 import api from '../services/api'
 
 export default {
   name: 'WorkflowManager',
   
   components: {
-    ConnectionManager
+    ConnectionManager,
+    DatasetDetails
   },
 
   props: {
@@ -850,6 +927,12 @@ export default {
       currentStep: 1,
       uploadedFile: null,
       selectedConnectionId: '',
+      datasetDetails: emptyDetails(),
+      detailsLoading: false,
+      detailsError: '',
+      confirmedVersion: null,
+      targetApproved: false,
+      approveTarget: false,
       allegroGraphConnections: [],
       schema: null,
       validating: false,
@@ -877,12 +960,25 @@ export default {
       valueDecisions: {},
       valueDecisionRecordId: null,
       valueReviewError: '',
+      // Ali begin: Bulk value decision state: choice of the drop-down under the value review
+      bulkValueDecision: '',
+      bulkValueApplied: '',
+      // Ali end: Bulk value decision state
       supportedTargets: ['TraffickingEvent.date', 'Location.name', 'Agent.name', 'Agent.alias', 'Agent.id', 'Interviewee.id', 'Ransom.amount', 'Attribute.type',
         // Ali begin: Optional ETL targets: now transformed by backend/thinx_rdf_generator.py
         'TraffickingEvent.case_id', 'Location.level', 'Location.transit_point', 'Location.interview_place',
         'Location.birth_place', 'Location.nationality', 'Agent.role', 'Agent.contact_tool',
-        'Ransom.currency', 'Ransom.payment_method'],
+        'Ransom.currency', 'Ransom.payment_method',
         // Ali end: Optional ETL targets
+        // Ali begin: Coercion flag targets: yes/no columns, one per CDM incident characteristic
+        'Attribute.detention', 'Attribute.beating', 'Attribute.torture', 'Attribute.killing',
+        'Attribute.phone_confiscation', 'Attribute.sexual_violence', 'Attribute.extortion',
+        'Attribute.starvation', 'Attribute.forced_labour', 'Attribute.tying',
+        // Ali end: Coercion flag targets
+        // Ali begin: CDM field targets: coding-sheet headings that map onto HDS CDM fields
+        'TraffickingEvent.reported_at', 'Agent.nationality',
+        'TraffickingEvent.interview_mode', 'TraffickingEvent.informant_type', 'TraffickingEvent.victim_age'],
+        // Ali end: CDM field targets
       mappingLoading: false,
       applyingMapping: false,
       suggestedMapping: null,
@@ -927,13 +1023,22 @@ export default {
   watch: {
     selectedConnectionId() {
       this.clearValueReview()
+      this.loadDatasetDetails()
     },
     decisionRecordId() {
       this.clearValueReview()
+      this.confirmedVersion = null
     }
   },
 
   computed: {
+    selectedConnection() {
+      return this.allegroGraphConnections.find(conn => conn.id === this.selectedConnectionId)
+    },
+    readyToPush() {
+      return !!this.selectedConnectionId && !!this.decisionRecordId && !!this.confirmedVersion &&
+        (!this.datasetDetails.value_review_required || !!this.valueDecisionRecordId)
+    },
     canSaveValueDecisions() {
       if (!this.valueReview || this.valueDecisionRecordId) return false
 
@@ -1371,12 +1476,92 @@ export default {
       return labels[category] || category
     },
 
+    // Ali begin: Dataset details methods: load, change and confirm the details of the selected connection
+    async loadDatasetDetails() {
+      const connectionId = this.selectedConnectionId
+      this.datasetDetails = emptyDetails()
+      this.confirmedVersion = null
+      this.targetApproved = false
+      this.approveTarget = false
+      this.detailsError = ''
+      this.detailsLoading = !!connectionId
+      if (!connectionId) return
+
+      try {
+        const response = await api.getIngestionDetails(connectionId)
+        if (connectionId === this.selectedConnectionId) {
+          this.datasetDetails = response.details
+          this.targetApproved = response.target_approved === true
+        }
+      } catch (error) {
+        if (connectionId === this.selectedConnectionId) {
+          this.detailsError = error.response?.data?.error || error.message
+        }
+      } finally {
+        if (connectionId === this.selectedConnectionId) this.detailsLoading = false
+      }
+    },
+
+    changeDatasetDetails(details) {
+      this.datasetDetails = details
+      this.confirmedVersion = null
+      this.clearValueReview()
+    },
+
+    async confirmDatasetDetails() {
+      const connectionId = this.selectedConnectionId
+      const mappingId = this.decisionRecordId
+      this.processing = 'details'
+      this.detailsError = ''
+      this.clearValueReview()
+
+      try {
+        const response = await api.confirmIngestionDetails(
+          connectionId, this.datasetDetails, mappingId, this.approveTarget
+        )
+        this.datasetDetails = response.details
+        this.confirmedVersion = response.version_number
+        this.targetApproved = true
+      } catch (error) {
+        this.detailsError = error.response?.data?.error || error.message
+      } finally {
+        this.processing = false
+      }
+    },
+    // Ali end: Dataset details methods
+
     clearValueReview() {
       this.valueReview = null
       this.valueDecisions = {}
       this.valueDecisionRecordId = null
       this.valueReviewError = ''
+      // Ali begin: Bulk value decision reset: a new review starts without a bulk choice
+      this.bulkValueDecision = ''
+      this.bulkValueApplied = ''
+      // Ali end: Bulk value decision reset
     },
+
+    // Ali begin: Bulk value decision: sets every flagged cell's decision at once, saved later as usual
+    applyBulkValueDecision() {
+      const mode = this.bulkValueDecision
+
+      if (!this.valueReview || this.valueDecisionRecordId || !mode) return
+
+      for (const issue of this.valueReview.issues) {
+        // Only a cell with an AI suggestion can be approved, all others are rejected
+        const approve = mode === 'approve-ai' && issue.suggestion !== null
+
+        this.valueDecisions[issue.issue_id] = {
+          action: approve ? 'approve' : 'reject',
+          value: ''
+        }
+      }
+
+      // Back to the placeholder, so the same choice can be applied again after single edits
+      this.bulkValueApplied = mode
+      this.bulkValueDecision = ''
+    },
+    // Ali end: Bulk value decision
 
     async loadValueReview() {
       if (!this.selectedConnectionId || !this.decisionRecordId || this.processing || this.ingestionVerified) return
@@ -1500,7 +1685,19 @@ export default {
         }
       } catch (error) {
         this.semanticReport = error.response?.data?.validation_report || null
-        const errorMsg = error.response?.data?.error || error.message
+        // An existing version needs a new confirmation, which gives the next version number
+        if (error.response?.status === 409) {
+          this.confirmedVersion = null
+          this.clearValueReview()
+        }
+        // Ali begin: Push failure without an answer: what a browser timeout or a lost connection means
+        let errorMsg = error.response?.data?.error || error.message
+        if (!error.response) {
+          errorMsg = error.code === 'ECONNABORTED'
+            ? 'The browser stopped waiting for Thinx after 30 minutes. The upload may still be running on the server: wait a few minutes, then push again. If the version has arrived by then, Thinx reports that it exists instead of storing it twice.'
+            : 'The browser lost the connection to Thinx (' + error.message + '). The Thinx server may have restarted. Reload the page and push again; if the version has arrived by then, Thinx reports that it exists instead of storing it twice.'
+        }
+        // Ali end: Push failure without an answer
         this.processingResult = {
           success: false,
           message: 'Failed to push data: ' + errorMsg
@@ -1515,6 +1712,18 @@ export default {
 </script>
 
 <style scoped>
+.target-approval {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-weight: normal;
+}
+
+.target-approval input {
+  width: auto;
+  margin: 0.25rem 0 0;
+}
+
 .workflow-manager {
   background: linear-gradient(to bottom, #f8fafc, #e2e8f0);
   padding: 2rem 0;

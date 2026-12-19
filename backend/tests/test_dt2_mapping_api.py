@@ -535,3 +535,21 @@ def test_pipeline_requires_valid_record_id(workflow):
         load_approved_pipeline_input(
             w["workspace"], "../invalid", w["researcher_id"]
         )
+
+
+# Ali begin: Empty rows test: formatted rows below the table are no records, a blank row inside is kept
+def test_empty_rows_at_the_end_are_left_out(workflow):
+    from dt2_pipeline_input import load_approved_pipeline_input
+
+    w = workflow
+    book = load_workbook(w["path"])
+    sheet = book.active
+    sheet.append([None] * len(COLUMNS))
+    sheet.append(["2025", "MockTown", "MockAlias", "P002", 700])
+    for _ in range(30):
+        sheet.append([" "] + [""] * (len(COLUMNS) - 1))
+    book.save(w["path"])
+
+    result = load_approved_pipeline_input(w["workspace"], applied_record_id(w), w["researcher_id"])
+    assert len(result["rows"]) == 3
+# Ali end: Empty rows test

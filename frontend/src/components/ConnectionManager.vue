@@ -51,6 +51,10 @@
         @view-data="viewData"
       />
     </div>
+
+    <!-- Ali begin: User roles: administrators choose who may upload -->
+    <UserRoles v-if="isAdmin" />
+    <!-- Ali end: User roles -->
   </div>
 </template>
 
@@ -59,6 +63,8 @@ import api from '../services/api'
 import ConnectionForm from './ConnectionForm.vue'
 import ConnectionList from './ConnectionList.vue'
 import CatalogBrowser from './CatalogBrowser.vue'
+import UserRoles from './UserRoles.vue'
+import { authState } from '../services/auth'
 
 export default {
   name: 'ConnectionManager',
@@ -66,7 +72,8 @@ export default {
   components: {
     ConnectionForm,
     ConnectionList,
-    CatalogBrowser
+    CatalogBrowser,
+    UserRoles
   },
 
   props: {
@@ -86,6 +93,12 @@ export default {
       selectedCatalogMetadata: null,
       alertMessage: '',
       alertType: 'success'
+    }
+  },
+
+  computed: {
+    isAdmin() {
+      return authState.user?.is_admin === true
     }
   },
 
@@ -166,7 +179,7 @@ export default {
     },
 
     async handleDelete(connection) {
-      if (!confirm(`Delete connection "${connection.name}"?`)) {
+      if (!confirm(`Delete connection "${connection.name}"?\n\nIts data key is needed to read the encrypted values in the repository. Save the key first (Edit, Show data key) if nobody else has it.`)) {
         return
       }
 

@@ -144,11 +144,54 @@
         </div>
       </div>
 
+      <!-- Ali begin: Data key: one per connection, shown to be passed on or pasted when received -->
+      <div v-if="canIngest" class="form-group">
+        <label for="dataKey">Data key</label>
+        <input
+          id="dataKey"
+          v-model="dataKey"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          :placeholder="isEdit ? 'Paste another key to replace the current one' : 'Leave empty to create a new key'"
+        />
+        <small class="help-text">
+          Encrypts the sensitive values in this repository, and nobody reads them without it, administrators
+          included. If someone else uploaded the data, paste the key you received from them.
+        </small>
+        <button v-if="isEdit && !shownKey && !connection.data_key_shown" type="button" class="secondary key-button" @click="showKey">Show data key once</button>
+        <small v-else-if="isEdit && !shownKey" class="help-text">The data key was shown before and is not shown again.</small>
+        <div v-if="shownKey" class="shown-key">
+          <!-- Ali begin: Copy button: puts the shown key on the clipboard -->
+          <div class="key-line">
+            <code ref="keyText">{{ shownKey }}</code>
+            <button type="button" class="secondary copy-button" @click="copyKey">
+              <i :class="copied ? 'fas fa-check' : 'fas fa-copy'"></i> {{ copied ? 'Copied' : 'Copy' }}
+            </button>
+          </div>
+          <!-- Ali end: Copy button -->
+          <small class="help-text">
+            Save it now, in a password manager for example: it is not shown again. Pass it on only to whoever may
+            read this data, and not together with the AllegroGraph password.
+          </small>
+        </div>
+        <small v-if="keyError" class="help-text">{{ keyError }}</small>
+      </div>
+      <!-- Ali end: Data key -->
+
+      <!-- Ali begin: Dataset details: optional here, confirmed at Step 5 -->
+      <details v-if="canIngest" class="details-section" :open="isEdit">
+        <summary>Dataset details (optional now, confirmed at Step 5)</summary>
+        <p v-if="detailsError" class="help-text">{{ detailsError }}</p>
+        <DatasetDetails v-else v-model="datasetDetails" :disabled="detailsLoading" />
+      </details>
+      <!-- Ali end: Dataset details -->
+
       <div class="form-actions">
         <button type="button" class="secondary" @click="$emit('cancel')">
           <i class="fas fa-times"></i> Cancel
         </button>
-        <button type="submit" class="primary">
+        <button type="submit" class="primary" :disabled="detailsLoading">
           <i class="fas fa-save"></i> {{ isEdit ? 'Update' : 'Save' }} Connection
         </button>
       </div>
@@ -157,8 +200,16 @@
 </template>
 
 <script>
+import api from '../services/api'
+import { mayIngest } from '../services/auth'
+import DatasetDetails, { emptyDetails } from './DatasetDetails.vue'
+
 export default {
   name: 'ConnectionForm',
+
+  components: {
+    DatasetDetails
+  },
 
   props: {
     connection: {
@@ -175,6 +226,13 @@ export default {
 
   data() {
     return {
+      dataKey: '',
+      shownKey: '',
+      copied: false,
+      keyError: '',
+      datasetDetails: emptyDetails(),
+      detailsLoading: false,
+      detailsError: '',
       formData: {
         name: '',
         host: '',
@@ -191,12 +249,16 @@ export default {
   computed: {
     isEdit() {
       return this.connection !== null
+    },
+    canIngest() {
+      return mayIngest()
     }
   },
 
   mounted() {
     if (this.connection) {
       this.formData = { ...this.connection }
+      this.loadDetails()
     } else if (this.catalogMetadata) {
       // Pre-fill connection name from catalog
       this.formData.name = this.catalogMetadata.catalog_title || ''
@@ -204,9 +266,60 @@ export default {
   },
 
   methods: {
+    // Stored details of the edited connection; on a failure they are left out of the save
+    async loadDetails() {
+      if (!this.canIngest) return
+      this.detailsLoading = true
+      try {
+        const response = await api.getIngestionDetails(this.connection.id)
+        this.datasetDetails = response.details
+      } catch (error) {
+        this.detailsError = 'The dataset details could not be loaded and stay unchanged.'
+      } finally {
+        this.detailsLoading = false
+      }
+    },
+
+    // Clipboard API on HTTPS; the selection is copied where the browser refuses it
+    async copyKey() {
+      this.keyError = ''
+      try {
+        await navigator.clipboard.writeText(this.shownKey)
+      } catch (error) {
+        const range = document.createRange()
+        range.selectNodeContents(this.$refs.keyText)
+        const selection = window.getSelection()
+        selection.removeAllRanges()
+        selection.addRange(range)
+        if (!document.execCommand('copy')) {
+          this.keyError = 'Copying failed. The key is selected: press Ctrl+C.'
+          return
+        }
+        selection.removeAllRanges()
+      }
+      this.copied = true
+      setTimeout(() => { this.copied = false }, 3000)
+    },
+
+    async showKey() {
+      this.keyError = ''
+      if (!confirm('The data key is shown only this one time. Show it now?')) return
+      try {
+        this.shownKey = (await api.showDataKey(this.connection.id)).data_key
+      } catch (error) {
+        this.keyError = error.response?.data?.error || 'The data key could not be loaded.'
+      }
+    },
+
     handleSubmit() {
       // Merge catalog metadata with form data if available
       const dataToSave = { ...this.formData }
+      if (this.canIngest && this.dataKey.trim()) {
+        dataToSave.data_key = this.dataKey.trim()
+      }
+      if (this.canIngest && !this.detailsError) {
+        dataToSave.ingestion_details = this.datasetDetails
+      }
       
       if (this.catalogMetadata) {
         dataToSave.catalog_id = this.catalogMetadata.catalog_id
@@ -256,6 +369,38 @@ export default {
   gap: 1rem;
   justify-content: flex-end;
   margin-top: 1.5rem;
+}
+
+.key-button {
+  margin-top: 0.5rem;
+}
+
+.key-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.copy-button {
+  flex-shrink: 0;
+}
+
+.shown-key code {
+  display: block;
+  flex: 1;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.details-section {
+  margin-top: 1rem;
+}
+
+.details-section summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 1rem;
 }
 
 .checkbox-label {

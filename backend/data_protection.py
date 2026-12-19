@@ -15,9 +15,11 @@ Three tools for the ETL and the backend:
    name cannot be read from the IRI and cannot be guessed without the key.
 
 3. Result protection. protect_results() runs over SPARQL results before they leave the
-   backend. Encrypted values are decrypted only for users who may see sensitive data
-   (admins and users with can_view_sensitive); for everyone else they, and values from
-   restricted value lists such as coercion types, become "<restricted>".
+   backend. Encrypted values are decrypted only with a data key that the user enters, and
+   only for users who may see sensitive data (admins, repository admins and users with
+   can_view_sensitive). No role reads them without the key: they then get "<encrypted>".
+   For everyone else they, and values from restricted value lists such as coercion types,
+   become "<restricted>".
 
 Limitation: /api/query accepts free SPARQL, so filtering results is a safeguard, not a
 full access-control layer. A user could still test for a restricted concept inside a
@@ -30,12 +32,15 @@ import hmac
 import os
 import re
 import unicodedata
+from contextlib import contextmanager
+from contextvars import ContextVar
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
 PREFIX = 'enc:v1:'
 RESTRICTED = '<restricted>'
 UNREADABLE = '<unreadable>'
+ENCRYPTED = '<encrypted>'
 
 # Fernet tokens are URL-safe base64 and always start with "gAAAA".
 _ENCRYPTED_RE = re.compile(r'enc:v1:[A-Za-z0-9_\-]+=*')
@@ -57,7 +62,51 @@ def _secret(name: str, min_length: int = 0) -> str:
     return value
 
 
-def _cipher() -> Fernet:
+# Ali begin: Key per connection: each repository has its own data key, the key of .env stays a fallback
+_connection_keys = ContextVar('connection_keys', default=())
+
+
+def checked_key(key) -> str:
+    """Return a data key without surrounding spaces, or raise ValueError."""
+    key = key.strip() if isinstance(key, str) else ''
+    try:
+        Fernet(key.encode())
+    except ValueError:
+        raise ValueError('This is not a valid data key.') from None
+    return key
+
+
+def entered_keys(text) -> list:
+    """Split and check the key or keys a user typed to read encrypted values."""
+    if text is not None and not isinstance(text, str):
+        raise ValueError('This is not a valid data key.')
+    return [checked_key(part) for part in (text or '').split()]
+
+
+@contextmanager
+def use_keys(keys):
+    """Encrypt with the first key and decrypt with any of them inside the with block."""
+    token = _connection_keys.set(tuple(keys or ()))
+    try:
+        yield
+    finally:
+        _connection_keys.reset(token)
+
+
+def _cipher():
+    keys = _connection_keys.get()
+    if not keys:
+        return _default_cipher()
+    ciphers = [Fernet(key.encode()) for key in keys]
+    try:
+        ciphers.append(_default_cipher())
+    except RuntimeError:
+        pass
+    return MultiFernet(ciphers)
+# Ali end: Key per connection
+
+
+def _default_cipher() -> Fernet:
     global _fernet
     if _fernet is None:
         try:
@@ -102,16 +151,25 @@ def normalise(value: str) -> str:
     return ' '.join(text.split())
 
 
+# Ali begin: Identifier key: installations that share a data key give an actor or place the same ID
+def _id_key() -> bytes:
+    keys = _connection_keys.get()
+    if not keys:
+        return _secret('ID_HMAC_KEY', min_length=32).encode()
+    return hmac.new(keys[0].encode(), b'thinx stable id', hashlib.sha256).digest()
+# Ali end: Identifier key
+
+
 def stable_id(kind: str, value: str, length: int = 32) -> str:
     """Return e.g. 'actor-3f9c...' for use in an IRI such as :actor/{id}.
 
     kind keeps the ID spaces apart, so the same text as an actor and as a place gives
-    different IDs. The result depends on ID_HMAC_KEY: keep that key stable for a
-    deployment, or the same actor gets a new IRI after a re-upload.
+    different IDs. The result depends on the data key of the connection, or without one
+    on ID_HMAC_KEY: with another key the same actor gets a new IRI after a re-upload.
     """
     if value is None or not str(value).strip():
         raise ValueError('stable_id needs a non-empty value')
-    key = _secret('ID_HMAC_KEY', min_length=32).encode()
+    key = _id_key()
     message = f'{kind}\x1f{normalise(value)}'.encode('utf-8')
     digest = hmac.new(key, message, hashlib.sha256).hexdigest()
     return f'{kind}-{digest[:length]}'
@@ -122,18 +180,28 @@ def stable_id(kind: str, value: str, length: int = 32) -> str:
 # ---------------------------------------------------------------------------
 
 def can_view_sensitive(user) -> bool:
-    return bool(user) and bool(user.get('is_admin') or user.get('can_view_sensitive'))
+    # Ali begin: Repository administrators: they hold the data key of their own connections
+    return bool(user) and bool(user.get('is_admin') or user.get('is_repository_admin')
+                               or user.get('can_view_sensitive'))
+    # Ali end: Repository administrators
 
 
-def _protect_value(value, allowed: bool):
+def _protect_value(value, allowed: bool, reader=None):
     if not isinstance(value, str):
         return value
     if PREFIX in value:
         if not allowed:
             return RESTRICTED
+        # Ali begin: Key needed: the entered key decrypts, the keys stored on the server never do
+        if reader is None:
+            return ENCRYPTED
         # Query results arrive as N-Triples text, e.g. '"enc:v1:..."' or with a datatype.
         match = _ENCRYPTED_RE.search(value)
-        return decrypt_value(match.group(0)) if match else UNREADABLE
+        try:
+            return reader.decrypt(match.group(0)[len(PREFIX):].encode('ascii')).decode('utf-8')
+        except (AttributeError, InvalidToken):
+            return UNREADABLE
+        # Ali end: Key needed
     hds_coercion_marker = (
         "https://vodan-development.github.io/"
         "HDS-Centralized-Common-Data-Model/hds-cdm.ttl#coercion"
@@ -147,8 +215,9 @@ def _protect_value(value, allowed: bool):
     return value
 
 
-def protect_results(results, user):
-    """Apply the user's rights to a list of SPARQL result rows (dicts)."""
+def protect_results(results, user, keys=()):
+    """Apply the user's rights and the keys they entered to SPARQL result rows (dicts)."""
     allowed = can_view_sensitive(user)
-    return [{name: _protect_value(value, allowed) for name, value in row.items()}
+    reader = MultiFernet([Fernet(key.encode()) for key in keys]) if keys else None
+    return [{name: _protect_value(value, allowed, reader) for name, value in row.items()}
             for row in results or []]
