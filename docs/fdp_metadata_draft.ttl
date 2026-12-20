@@ -1,4 +1,5 @@
-# Draft content for the Thinx sandbox entry on the EEPA FAIR Data Point (fairdp.eepa.be)
+# Draft content for the Thinx entries on the EEPA FAIR Data Point (fairdp.eepa.be)
+# One catalogue, one dataset and one AllegroGraph repository per source sheet, as Mirjam asked on 11 Dec
 # Values in [brackets] are still open; move the text into Mustafa's JSON template once it arrives
 @prefix dcat:    <http://www.w3.org/ns/dcat#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
@@ -7,56 +8,183 @@
 @prefix dpv:     <https://w3id.org/dpv#> .
 @prefix ex:      <https://fairdp.eepa.be/to-fill/> .
 
-# Catalog: the sandbox tile
-ex:catalog-thinx-fieldlab-2026 a dcat:Catalog ;
-    dcterms:title "Thinx FieldLab 2026"@en ;
-    dcterms:description """Sandbox catalog of the Thinx FieldLab (DSIP, Leiden University, 2026).
-Thinx turns spreadsheets of interviews with human trafficking survivors into linked data
-that follows the HDS Common Data Model, so that incidents, locations and traffickers can be
-queried across the datasets of different researchers. This catalog is a test entry
-for the final demo and is not a production release."""@en ;
+# Shared by all three entries
+
+ex:publisher a foaf:Agent ;
+    foaf:name "EEPA" .
+
+# Interim data-access contact, agreed with Joëlle on 9 Dec; it sits on the distributions, as Mirjam asked
+ex:contact-data-access a vcard:Kind ;
+    vcard:fn "Joëlle Stocker (EEPA)" ;
+    vcard:hasEmail <mailto:jstocker@eepa.be> .
+
+# Entry 1: the source sheet of Kai
+
+ex:catalog-thinx-kai a dcat:Catalog ;
+    dcterms:title "Thinx FieldLab 2026: interviews collected by Kai [surname]"@en ;
+    dcterms:description """Catalogue of the interview data collected by Kai [surname], part of the Thinx FieldLab
+(DSIP, Leiden University, 2026). Thinx turns spreadsheets of interviews with human trafficking
+survivors into linked data that follows the HDS Common Data Model, so that incidents, locations
+and traffickers can be queried across the datasets of different researchers. Test entry for the
+final demo, not a production release."""@en ;
     dcterms:publisher ex:publisher ;
     dcterms:language <http://id.loc.gov/vocabulary/iso639-1/en> ;
     dcat:themeTaxonomy <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl> ;
-    dcat:dataset ex:dataset-thinx-interviews .
+    dcat:dataset ex:dataset-thinx-kai .
 
-# Dataset: one per researcher's data collection; versions are separate releases
-ex:dataset-thinx-interviews a dcat:Dataset ;
-    dcterms:title "Thinx interview incidents [researcher or collection name]"@en ;
-    dcterms:description """Incidents reported in interviews with human trafficking survivors and witnesses,
-mapped to the HDS Common Data Model. Every incident has a date (with its precision), an
-incident location and the trafficker involved, linked to an interviewee number. Trafficker
-names and aliases are encrypted and carry a keyed identifier, so the same trafficker can be
-found across datasets without the name being visible. Fields that hold sensitive personal
-data are marked with the Data Privacy Vocabulary and kept in a separate restricted named
-graph per dataset version. Corrections are published as new versions, not overwrites."""@en ;
+ex:dataset-thinx-kai a dcat:Dataset ;
+    dcterms:title "Thinx interview incidents: Kai [surname]"@en ;
+    dcterms:description """Incidents reported in interviews with human trafficking survivors and witnesses, from the
+source sheet of Kai [surname]. The dataset has two forms: the source spreadsheet as it was
+delivered, and its linked data mapped to the HDS Common Data Model in a dedicated AllegroGraph
+repository. Every incident has a date (with its precision), an incident location and the
+trafficker involved, linked to an interviewee number. Trafficker names and aliases are encrypted
+and carry a keyed identifier, so the same trafficker can be found across datasets without the
+name being visible. Sensitive personal data, such as birth place and nationality, is marked with
+the Data Privacy Vocabulary and kept in a separate restricted named graph per dataset version.
+Corrections are published as new versions, not overwrites."""@en ;
     dcat:keyword "human trafficking"@en , "migration"@en , "survivor interviews"@en ,
                  "HDS CDM"@en , "linked data"@en , "FAIR"@en ;
     dcat:theme <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#humanTrafficking> ;
     dcterms:conformsTo <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl> ;
     dcterms:publisher ex:publisher ;
-    dcterms:creator [ a foaf:Agent ; foaf:name "[researcher who collected the data]" ] ;
+    dcterms:creator [ a foaf:Agent ; foaf:name "Kai [surname]" ] ;
     dcterms:accessRights "Restricted. Access only after approval by the data owner."@en ;
     dcterms:license <https://to-fill.example/licence> ;  # licence: Joëlle is checking
     dcat:version "[version, e.g. 1]" ;
     dpv:hasPersonalData dpv:SensitivePersonalData ;
-    dcat:distribution ex:distribution-sparql .
+    dcat:distribution ex:distribution-kai-source , ex:distribution-kai-sparql .
 
-# Distribution: the EEPA AllegroGraph repository; the access contact sits here, as Mirjam asked
-ex:distribution-sparql a dcat:Distribution ;
-    dcterms:title "Thinx repository on the EEPA AllegroGraph (SPARQL)"@en ;
-    dcterms:description """Linked data of this dataset in the Thinx repository on the EEPA AllegroGraph
-server. Reached over HTTPS with an account; restricted graphs are readable only for
-authorised researchers. Request an account from the contact below."""@en ;
-    dcat:accessURL <https://to-fill.example/eepa-agraph-repository> ;  # from Joëlle after her talk with Jan
+ex:distribution-kai-source a dcat:Distribution ;
+    dcterms:title "Source spreadsheet of Kai [surname]"@en ;
+    dcterms:description """The interview spreadsheet as delivered by the researcher. Password protected; a copy is
+given only after the data owner approves the request, following the access procedure."""@en ;
+    dcat:accessURL <https://to-fill.example/source-kai> ;  # storage place of the protected sheet still open
+    dcat:mediaType <https://www.iana.org/assignments/media-types/application/vnd.openxmlformats-officedocument.spreadsheetml.sheet> ;
+    dcterms:accessRights "Restricted. Password protected, owner approval required."@en ;
+    dcat:contactPoint ex:contact-data-access .
+
+ex:distribution-kai-sparql a dcat:Distribution ;
+    dcterms:title "Linked data of Kai [surname] on the EEPA AllegroGraph (SPARQL)"@en ;
+    dcterms:description """Linked data of this dataset in its own repository on the EEPA AllegroGraph server
+(repository DSIP_2026_Thinx_Kai). Reached over HTTPS with an account; restricted graphs are
+readable only for authorised researchers. Request an account from the contact below."""@en ;
+    dcat:accessURL <https://to-fill.example/eepa-agraph/DSIP_2026_Thinx_Kai> ;  # repository name proposed to Rens, not confirmed yet
     dcat:mediaType <https://www.iana.org/assignments/media-types/application/sparql-results+json> ;
     dcterms:format "N-Quads (upload) / SPARQL 1.1 (query)"@en ;
     dcterms:accessRights "Restricted"@en ;
-    dcat:contactPoint [
-        a vcard:Kind ;
-        vcard:fn "Joëlle Stocker (EEPA)" ;
-        vcard:hasEmail <mailto:jstocker@eepa.be>  # interim data-access contact, agreed with Joëlle on 9 Dec
-    ] .
+    dcat:contactPoint ex:contact-data-access .
 
-ex:publisher a foaf:Agent ;
-    foaf:name "EEPA" .
+# Entry 2: the source sheet of Danial
+
+ex:catalog-thinx-danial a dcat:Catalog ;
+    dcterms:title "Thinx FieldLab 2026: interviews collected by Danial [surname]"@en ;
+    dcterms:description """Catalogue of the interview data collected by Danial [surname], part of the Thinx FieldLab
+(DSIP, Leiden University, 2026). Thinx turns spreadsheets of interviews with human trafficking
+survivors into linked data that follows the HDS Common Data Model, so that incidents, locations
+and traffickers can be queried across the datasets of different researchers. Test entry for the
+final demo, not a production release."""@en ;
+    dcterms:publisher ex:publisher ;
+    dcterms:language <http://id.loc.gov/vocabulary/iso639-1/en> ;
+    dcat:themeTaxonomy <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl> ;
+    dcat:dataset ex:dataset-thinx-danial .
+
+ex:dataset-thinx-danial a dcat:Dataset ;
+    dcterms:title "Thinx interview incidents: Danial [surname]"@en ;
+    dcterms:description """Incidents reported in interviews with human trafficking survivors and witnesses, from the
+source sheet of Danial [surname]. The dataset has two forms: the source spreadsheet as it was
+delivered, and its linked data mapped to the HDS Common Data Model in a dedicated AllegroGraph
+repository. Every incident has a date (with its precision), an incident location and the
+trafficker involved, linked to an interviewee number. Trafficker names and aliases are encrypted
+and carry a keyed identifier, so the same trafficker can be found across datasets without the
+name being visible. Sensitive personal data, such as birth place and nationality, is marked with
+the Data Privacy Vocabulary and kept in a separate restricted named graph per dataset version.
+Corrections are published as new versions, not overwrites."""@en ;
+    dcat:keyword "human trafficking"@en , "migration"@en , "survivor interviews"@en ,
+                 "HDS CDM"@en , "linked data"@en , "FAIR"@en ;
+    dcat:theme <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#humanTrafficking> ;
+    dcterms:conformsTo <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl> ;
+    dcterms:publisher ex:publisher ;
+    dcterms:creator [ a foaf:Agent ; foaf:name "Danial [surname]" ] ;
+    dcterms:accessRights "Restricted. Access only after approval by the data owner."@en ;
+    dcterms:license <https://to-fill.example/licence> ;  # licence: Joëlle is checking
+    dcat:version "[version, e.g. 1]" ;
+    dpv:hasPersonalData dpv:SensitivePersonalData ;
+    dcat:distribution ex:distribution-danial-source , ex:distribution-danial-sparql .
+
+ex:distribution-danial-source a dcat:Distribution ;
+    dcterms:title "Source spreadsheet of Danial [surname]"@en ;
+    dcterms:description """The interview spreadsheet as delivered by the researcher. Password protected; a copy is
+given only after the data owner approves the request, following the access procedure."""@en ;
+    dcat:accessURL <https://to-fill.example/source-danial> ;  # storage place of the protected sheet still open
+    dcat:mediaType <https://www.iana.org/assignments/media-types/application/vnd.openxmlformats-officedocument.spreadsheetml.sheet> ;
+    dcterms:accessRights "Restricted. Password protected, owner approval required."@en ;
+    dcat:contactPoint ex:contact-data-access .
+
+ex:distribution-danial-sparql a dcat:Distribution ;
+    dcterms:title "Linked data of Danial [surname] on the EEPA AllegroGraph (SPARQL)"@en ;
+    dcterms:description """Linked data of this dataset in its own repository on the EEPA AllegroGraph server
+(repository DSIP_2026_Thinx_Danial). Reached over HTTPS with an account; restricted graphs are
+readable only for authorised researchers. Request an account from the contact below."""@en ;
+    dcat:accessURL <https://to-fill.example/eepa-agraph/DSIP_2026_Thinx_Danial> ;  # repository name proposed to Rens, not confirmed yet
+    dcat:mediaType <https://www.iana.org/assignments/media-types/application/sparql-results+json> ;
+    dcterms:format "N-Quads (upload) / SPARQL 1.1 (query)"@en ;
+    dcterms:accessRights "Restricted"@en ;
+    dcat:contactPoint ex:contact-data-access .
+
+# Entry 3: the source sheet of Filmon
+
+ex:catalog-thinx-filmon a dcat:Catalog ;
+    dcterms:title "Thinx FieldLab 2026: interviews collected by Filmon [surname]"@en ;
+    dcterms:description """Catalogue of the interview data collected by Filmon [surname], part of the Thinx FieldLab
+(DSIP, Leiden University, 2026). Thinx turns spreadsheets of interviews with human trafficking
+survivors into linked data that follows the HDS Common Data Model, so that incidents, locations
+and traffickers can be queried across the datasets of different researchers. Test entry for the
+final demo, not a production release."""@en ;
+    dcterms:publisher ex:publisher ;
+    dcterms:language <http://id.loc.gov/vocabulary/iso639-1/en> ;
+    dcat:themeTaxonomy <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl> ;
+    dcat:dataset ex:dataset-thinx-filmon .
+
+ex:dataset-thinx-filmon a dcat:Dataset ;
+    dcterms:title "Thinx interview incidents: Filmon [surname]"@en ;
+    dcterms:description """Incidents reported in interviews with human trafficking survivors and witnesses, from the
+source sheet of Filmon [surname]. The dataset has two forms: the source spreadsheet as it was
+delivered, and its linked data mapped to the HDS Common Data Model in a dedicated AllegroGraph
+repository. Every incident has a date (with its precision), an incident location and the
+trafficker involved, linked to an interviewee number. Trafficker names and aliases are encrypted
+and carry a keyed identifier, so the same trafficker can be found across datasets without the
+name being visible. Sensitive personal data, such as birth place and nationality, is marked with
+the Data Privacy Vocabulary and kept in a separate restricted named graph per dataset version.
+Corrections are published as new versions, not overwrites."""@en ;
+    dcat:keyword "human trafficking"@en , "migration"@en , "survivor interviews"@en ,
+                 "HDS CDM"@en , "linked data"@en , "FAIR"@en ;
+    dcat:theme <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl#humanTrafficking> ;
+    dcterms:conformsTo <https://vodan-development.github.io/HDS-Centralized-Common-Data-Model/hds-cdm.ttl> ;
+    dcterms:publisher ex:publisher ;
+    dcterms:creator [ a foaf:Agent ; foaf:name "Filmon [surname]" ] ;
+    dcterms:accessRights "Restricted. Access only after approval by the data owner."@en ;
+    dcterms:license <https://to-fill.example/licence> ;  # licence: Joëlle is checking
+    dcat:version "[version, e.g. 1]" ;
+    dpv:hasPersonalData dpv:SensitivePersonalData ;
+    dcat:distribution ex:distribution-filmon-source , ex:distribution-filmon-sparql .
+
+ex:distribution-filmon-source a dcat:Distribution ;
+    dcterms:title "Source spreadsheet of Filmon [surname]"@en ;
+    dcterms:description """The interview spreadsheet as delivered by the researcher. Password protected; a copy is
+given only after the data owner approves the request, following the access procedure."""@en ;
+    dcat:accessURL <https://to-fill.example/source-filmon> ;  # storage place of the protected sheet still open
+    dcat:mediaType <https://www.iana.org/assignments/media-types/application/vnd.openxmlformats-officedocument.spreadsheetml.sheet> ;
+    dcterms:accessRights "Restricted. Password protected, owner approval required."@en ;
+    dcat:contactPoint ex:contact-data-access .
+
+ex:distribution-filmon-sparql a dcat:Distribution ;
+    dcterms:title "Linked data of Filmon [surname] on the EEPA AllegroGraph (SPARQL)"@en ;
+    dcterms:description """Linked data of this dataset in its own repository on the EEPA AllegroGraph server
+(repository DSIP_2026_Thinx_Filmon). Reached over HTTPS with an account; restricted graphs are
+readable only for authorised researchers. Request an account from the contact below."""@en ;
+    dcat:accessURL <https://to-fill.example/eepa-agraph/DSIP_2026_Thinx_Filmon> ;  # repository name proposed to Rens, not confirmed yet
+    dcat:mediaType <https://www.iana.org/assignments/media-types/application/sparql-results+json> ;
+    dcterms:format "N-Quads (upload) / SPARQL 1.1 (query)"@en ;
+    dcterms:accessRights "Restricted"@en ;
+    dcat:contactPoint ex:contact-data-access .

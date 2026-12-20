@@ -17,7 +17,7 @@ The local classification assigns properties and selected location categories the
 |---|---|---|---|
 | `thinx:NotPersonal` (0) | Cannot point to a person on its own | – | every signed-in user |
 | `thinx:Personal` (1) | Personal data or a quasi-identifier | `dpv:PersonalData` | every signed-in user of the dataset |
-| `thinx:HighlySensitive` (2) | Identifies a person, or special-category data about victims | `dpv:SensitivePersonalData`, `dpv:SpecialCategoryPersonalData` | admins and users with `can_view_sensitive` |
+| `thinx:HighlySensitive` (2) | Identifies a person, or special-category data about victims | `dpv:SensitivePersonalData`, `dpv:SpecialCategoryPersonalData` | admins, repository admins and users with `can_view_sensitive` |
 
 | Field | Property | DPV category | Level | Protection |
 |---|---|---|---|---|
@@ -30,10 +30,14 @@ The local classification assigns properties and selected location categories the
 | Birth-place assertion | `hds:locationType` = `hds:birthPlace` | `pd:BirthPlace` | highly sensitive | restricted graph; label encryption not required |
 | Nationality assertion | `hds:locationType` = `hds:nationalityCountry` | `pd:Nationality` | highly sensitive | restricted graph; label encryption not required |
 | Source case code | `thinx:caseNumber` | `pd:Identifying` | highly sensitive | `dpv:Encryption` |
-| Unmatched optional values | `thinx:actorRoleRaw`, `thinx:communicationToolRaw`, `thinx:currencyRaw`, `thinx:paymentMethodRaw` | `pd:Identifying` | highly sensitive | `dpv:Encryption` |
+| Unmatched optional values | `thinx:actorRoleRaw`, `thinx:communicationToolRaw`, `thinx:amountRaw`, `thinx:currencyRaw`, `thinx:paymentMethodRaw` | `pd:Identifying` | highly sensitive | `dpv:Encryption` |
 | Event date and location, country, ransom | `schema:startDate`, `schema:location`, … | – | not personal | – |
 
 Raw twins explicitly marked by the local classification are tested. Unmatched optional-field raw values are classified as highly sensitive even when their recognised codes are not personal. See the effective classification table in [ontology inventory](ONTOLOGY_INVENTORY.md).
+
+<!-- Ali begin: Extra field sensitivity: unmapped source columns -->
+Source columns outside the structure are kept as **thinx:ExtraField** nodes. The cell value (**thinx:rawValue**, **pd:Identifying**) is highly sensitive and encrypted (**dpv:Encryption**) in the restricted graph, because an unmapped column can hold names or other identifying text. The heading (**thinx:sourceColumn**) and the link from the incident (**thinx:extraField**) are not personal and stay in the version graph.
+<!-- Ali end: Extra field sensitivity -->
 
 The file also describes the processing as a whole (`thinx:interviewData a dpv:Process`): the data
 subjects are `dpv:VulnerableDataSubject` and `dpv:Child`, with the personal-data categories and the

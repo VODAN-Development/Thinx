@@ -54,6 +54,7 @@ export function setSession(user, token, expiresIn = 1800) {
     id: user.id,
     username: user.username,
     is_admin: user.is_admin === true,
+    is_repository_admin: user.is_repository_admin === true,
     full_name: user.full_name ?? null,
     email: user.email ?? null
   }
@@ -71,6 +72,12 @@ export function setSession(user, token, expiresIn = 1800) {
   authState.accessToken = token
   authState.expiresAt = expiresAt
 }
+
+// Ali begin: Upload right: administrators, and repository administrators for their own connections
+export function mayIngest() {
+  return Boolean(authState.user?.is_admin || authState.user?.is_repository_admin)
+}
+// Ali end: Upload right
 
 export function clearSession() {
   authState.user = null

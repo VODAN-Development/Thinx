@@ -108,11 +108,11 @@ The first build takes about 5 to 15 minutes: it installs the Python and Node dep
     curl -s http://localhost:5000/api/session; echo      # setup_required: true on a fresh install
     curl -s -o /dev/null -w "Frontend: HTTP %{http_code}\n" http://localhost:8080
     set -a; . ./.env; set +a
-    curl -s -o /dev/null -w "DB login: HTTP %{http_code} (200 = password OK)\n" \
+    curl -s -o /dev/null -w "DB login: HTTP %{http_code} (200 = password OK)\n" 
       -u "admin:$AGRAPH_SUPER_PASSWORD" http://localhost:10035/repositories
 
     # The API is closed without a session, so this one SHOULD say 401:
-    curl -s -o /dev/null -w "Unauthenticated /api/connections: HTTP %{http_code} (401 expected)\n" \
+    curl -s -o /dev/null -w "Unauthenticated /api/connections: HTTP %{http_code} (401 expected)\n" 
       http://localhost:5000/api/connections
 
 If the wait loop is still running after about 5 minutes, press Ctrl+C and look at
@@ -148,7 +148,7 @@ The tunnel for the second case, run on the laptop and left open:
 
 Example:
 
-ssh -N -L 8080:localhost:8080 -L 5000:localhost:5000 -L 11035:localhost:10035 root@192.168.171.24 -p22
+ssh -i "C:\Users\Ali\.ssh\id_ed25519" -N -L 8080:localhost:8080 -L 11035:172.18.0.3:10035 root@192.168.171.24 -p 22ssh -N -L 8080:localhost:8080 -L 5000:localhost:5000 -L 11035:localhost:10035 root@192.168.171.24 -p
 
 On Windows, port 10035 usually cannot be used locally because it falls inside a range Windows
 reserves for Hyper-V, which is why the tunnel above maps the database to **11035** instead. The
@@ -190,8 +190,8 @@ Run this after step 10, once the repository exists.
 
     cd /opt/thinx
     set -a; . ./.env; set +a
-    curl -s -w "HTTP %{http_code} (2xx = loaded)\n" -u "admin:$AGRAPH_SUPER_PASSWORD" \
-      -H "Content-Type: text/turtle" --data-binary @hds_cdm.ttl \
+    curl -s -w "HTTP %{http_code} (2xx = loaded)\n" -u "admin:$AGRAPH_SUPER_PASSWORD" 
+      -H "Content-Type: text/turtle" --data-binary @hds_cdm.ttl 
       http://localhost:10035/repositories/humantrafficking/statements
 
 For test data, upload the files in **Mock data/** through the workflow in the interface.

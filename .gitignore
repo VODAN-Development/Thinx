@@ -23,6 +23,9 @@ data.xlsx
 # Environment variables
 .env
 
+# Ingestion manifests and dataset metadata (private) - never commit
+.thinx-local/
+
 # IDE
 .vscode/
 .idea/

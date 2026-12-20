@@ -2,6 +2,7 @@
 
 import re
 
+import pytest
 from rdflib import Literal, URIRef
 from rdflib.namespace import RDF, XSD
 
@@ -91,6 +92,9 @@ def test_coded_values_and_cdm_terms(generated_input):
         HDS.transitLocation,
         HDS.birthPlace,
         HDS.nationalityCountry,
+        # Ali begin: Interview place category: the interview place also has its CDM assertion
+        HDS.informationObtainedLocation,
+        # Ali end: Interview place category
     }
 
 
@@ -327,3 +331,21 @@ def test_demo_queries_on_two_dataset_versions(generated_input):
     traffickers = run("demo_traffickers_across_datasets.rq")
     assert len(traffickers) == 1
     assert traffickers[0][1:] == ("2", "2")
+
+
+@pytest.mark.parametrize("text", ["1000-2000 tokens", "about 500 tokens", "-5"])
+def test_unreadable_ransom_is_kept_encrypted_and_flagged(generated_input, text):
+    from data_protection import decrypt_value
+    from thinx_named_graph_pipeline import load_classification, prepare_named_graphs
+
+    result = generate(generated_input, [{**FULL_ROW, "Ransom.amount": text}])
+    graph = result["graph"]
+    ransom = next(graph.subjects(RDF.type, THINX.Ransom))
+    assert graph.value(ransom, THINX.amount) is None
+    assert decrypt_value(str(graph.value(ransom, THINX.amountRaw))) == text
+    assert any(w["concept"] == "ransom_amount" for w in result["warnings"])
+    restricted = load_classification().restricted_graph(VERSION)
+    assert (ransom, THINX.amountRaw) in {
+        (s, p) for s, p, _, c in prepare_named_graphs(graph, str(VERSION)).quads((None, None, None, None))
+        if getattr(c, "identifier", c) == restricted
+    }

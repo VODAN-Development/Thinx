@@ -32,11 +32,18 @@ def ingest_approved_dataset(
     value_review_directory=None,
     review_connection_id=None,
 ):
-    approved = load_approved_pipeline_input(
-        workspace,
-        decision_record_id,
-        researcher_id,
-    )
+    # A verified upload removes the workspace source.
+    # A subsequent request without a source is a client error.
+    try:
+        approved = load_approved_pipeline_input(
+            workspace,
+            decision_record_id,
+            researcher_id,
+        )
+    except FileNotFoundError as exc:
+        raise ValueError(
+            "Approved source dataset is unavailable."
+        ) from exc
 
     if approved["source_sha256"] != expected_source_sha256:
         raise ValueError(

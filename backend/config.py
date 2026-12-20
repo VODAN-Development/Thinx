@@ -228,6 +228,18 @@ AUTH_TOKEN_MAX_AGE = int(os.getenv('AUTH_TOKEN_MAX_AGE', '1800'))
 # only for debugging; these files contain victim data in plaintext.
 KEEP_INTERMEDIATE_FILES = os.getenv('KEEP_INTERMEDIATE_FILES', 'False').lower() == 'true'
 
+# Ingestion targets (Emre). Synthetic ingestion works out of the box against a
+# local AllegroGraph and thinx_team_* repositories. Real data must be enabled
+# explicitly and its target host/repositories listed here.
+def _csv_env(name, default):
+    return tuple(v.strip() for v in os.getenv(name, default).split(',') if v.strip())
+
+ALLOW_REAL_DATA_INGESTION = os.getenv('ALLOW_REAL_DATA_INGESTION', 'False').lower() == 'true'
+INGESTION_ALLOWED_HOSTS = tuple(h.lower() for h in _csv_env(
+    'INGESTION_ALLOWED_HOSTS', 'localhost,127.0.0.1,allegrograph'))
+INGESTION_REPO_PREFIXES = _csv_env('INGESTION_REPO_PREFIXES', 'thinx_team_')
+INGESTION_ALLOWED_REPOSITORIES = _csv_env('INGESTION_ALLOWED_REPOSITORIES', '')
+
 # TLS verification for calls to FAIR Data Points (D-S6, issue S3). Keep true;
 # set to false only for a test server with a self-signed certificate.
 FDP_VERIFY_SSL = os.getenv('FDP_VERIFY_SSL', 'True').lower() == 'true'

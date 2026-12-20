@@ -12,6 +12,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
+from cryptography.fernet import Fernet
 from secret_store import encrypt_secret, decrypt_secret
 from werkzeug.security import (
     generate_password_hash,
@@ -286,6 +287,10 @@ class UserManager:
                     user['full_name'] = updates['full_name']
                 if 'is_admin' in updates:
                     user['is_admin'] = updates['is_admin']
+                # Ali begin: Repository administrator: uploads data, but only through the user's own connections
+                if 'is_repository_admin' in updates:
+                    user['is_repository_admin'] = updates['is_repository_admin'] is True
+                # Ali end: Repository administrator
                 if 'can_view_sensitive' in updates:
                     # May see decrypted names and restricted values (D-S9).
                     user['can_view_sensitive'] = bool(updates['can_view_sensitive'])
@@ -348,12 +353,18 @@ class ConnectionManager:
             return []
         for conn in connections:
             conn['password'] = decrypt_secret(conn.get('password', ''))
+            # Ali begin: Data keys in memory: newest first, split from one encrypted text
+            conn['data_keys'] = (decrypt_secret(conn.get('data_keys', '')) or '').split()
+            # Ali end: Data keys in memory
         return connections
     
     def _save_connections(self, connections: List[Dict]):
         """Save connections to storage; passwords are written encrypted (D-S3)"""
-        stored = [{**conn, 'password': encrypt_secret(conn.get('password', ''))}
+        # Ali begin: Data keys on disk: encrypted like the passwords
+        stored = [{**conn, 'password': encrypt_secret(conn.get('password', '')),
+                   'data_keys': encrypt_secret(' '.join(conn.get('data_keys') or []))}
                   for conn in connections]
+        # Ali end: Data keys on disk
         self.storage_path.write_text(json.dumps(stored, indent=2))
     
     def get_all_connections(self, user_id: str = None) -> List[Dict]:
@@ -405,6 +416,35 @@ class ConnectionManager:
         
         return None
     
+    # Ali begin: Data keys: one key per connection, earlier keys are kept for reading
+    def set_data_key(self, connection_id: str, key: str = None) -> Optional[str]:
+        """Put an entered key first; without a key, return the current one or make the first one"""
+        connections = self._load_connections()
+        for conn in connections:
+            if conn['id'] == connection_id:
+                keys = conn['data_keys']
+                if key is None and keys:
+                    return keys[0]
+                ### Whoever entered a key has it already, so only a new key is still to be shown
+                conn['data_key_shown'] = key is not None
+                key = key or Fernet.generate_key().decode()
+                conn['data_keys'] = [key] + [k for k in keys if k != key]
+                self._save_connections(connections)
+                return key
+        return None
+
+    def show_data_key_once(self, connection_id: str) -> Optional[str]:
+        """Return the data key the first time; None after that"""
+        key = self.set_data_key(connection_id)
+        connections = self._load_connections()
+        for conn in connections:
+            if conn['id'] == connection_id and not conn.get('data_key_shown'):
+                conn['data_key_shown'] = True
+                self._save_connections(connections)
+                return key
+        return None
+    # Ali end: Data keys
+
     def delete_connection(self, connection_id: str) -> bool:
         """Delete connection"""
         connections = self._load_connections()
@@ -418,30 +458,26 @@ class ConnectionManager:
         
         return False
     
-    def set_active_connection(self, connection_id: str) -> bool:
-        """Set a connection as active (deactivate others)"""
+    # Ali begin: Active connection per user: one user's choice leaves the choice of the others alone
+    def set_active_connection(self, connection_id: str, user_id: str) -> bool:
+        """Set a connection as active for one user"""
         connections = self._load_connections()
-        found = False
-        
+        if not any(conn['id'] == connection_id for conn in connections):
+            return False
         for conn in connections:
-            if conn['id'] == connection_id:
-                conn['is_active'] = True
-                found = True
-            else:
-                conn['is_active'] = False
-        
-        if found:
-            self._save_connections(connections)
-        
-        return found
-    
-    def get_active_connection(self) -> Optional[Dict]:
-        """Get the currently active connection"""
-        connections = self._load_connections()
-        for conn in connections:
-            if conn.get('is_active', False):
-                return conn
-        return None
+            users = [u for u in conn.get('active_for') or [] if u != user_id]
+            conn['active_for'] = users + [user_id] if conn['id'] == connection_id else users
+        self._save_connections(connections)
+        return True
+
+    def get_active_connection(self, user: Dict) -> Optional[Dict]:
+        """Get the active connection of a user; researchers only have their own"""
+        connections = self.get_all_connections(None if user.get('is_admin') else user['id'])
+        chosen = [conn for conn in connections if user['id'] in (conn.get('active_for') or [])]
+        ### Connections from before this change carry one flag for everybody
+        older = [conn for conn in connections if conn.get('is_active')]
+        return next(iter(chosen + older), None)
+    # Ali end: Active connection per user
 
 
 # Common Data Model (CDM) Schema Definitions

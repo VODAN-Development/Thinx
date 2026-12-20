@@ -153,9 +153,12 @@ def suggest_values(issues, ontology, model="llama3.2:3b"):
 
     if (
         parsed.scheme != "http"
+        # Ali begin: Extra Ollama host: one more address, only where the deployment names it
         or parsed.hostname not in (
-            "ollama", "localhost", "127.0.0.1"
+            "ollama", "localhost", "127.0.0.1",
+            os.getenv("VALUE_REVIEW_OLLAMA_HOST", "").strip().lower() or "ollama",
         )
+        # Ali end: Extra Ollama host
         or parsed.username
         or parsed.password
         or parsed.path
@@ -163,6 +166,11 @@ def suggest_values(issues, ontology, model="llama3.2:3b"):
         or parsed.fragment
     ):
         raise ValueError("Local Ollama endpoint required.")
+
+    # Ali begin: Cloud model check: source values never go to a model that Ollama runs in the cloud
+    if model.lower().endswith("cloud"):
+        raise ValueError("Local Ollama model required.")
+    # Ali end: Cloud model check
 
     result = [dict(issue, suggestion=None) for issue in issues]
 
@@ -172,8 +180,12 @@ def suggest_values(issues, ontology, model="llama3.2:3b"):
         and len(issue["original"]) <= 200
     ]
 
-    if len(candidates) > 20:
-        raise ValueError("Review at most 20 issues per batch.")
+    # Ali begin: Suggestion limit: the first 20 issues get a suggestion, the others are decided without one
+    candidates = [
+        issue for issue in candidates
+        if issue["kind"] != "unreadable_date" or source_supported_dates(issue["original"])
+    ][:20]
+    # Ali end: Suggestion limit
 
     with requests.Session() as session:
         session.trust_env = False

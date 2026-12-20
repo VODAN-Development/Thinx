@@ -78,6 +78,21 @@ export default {
     return response.data
   },
 
+  // Ali begin: User roles: read and changed by an administrator
+  async getUsers() {
+    const response = await apiClient.get('/admin/users')
+    return response.data
+  },
+
+  async setUserRole(id, role) {
+    const response = await apiClient.put(`/admin/users/${id}`, {
+      is_admin: role === 'admin',
+      is_repository_admin: role === 'repository'
+    })
+    return response.data
+  },
+  // Ali end: User roles
+
   // Connection management
   async getConnections() {
     // The backend determines the owner from the authenticated token.
@@ -104,6 +119,27 @@ export default {
     const response = await apiClient.delete(`/connections/${id}`)
     return response.data
   },
+
+  // Ali begin: Dataset details: read and confirmed for a connection, the backend writes the files
+  async getIngestionDetails(id) {
+    const response = await apiClient.get(`/connections/${id}/ingestion-details`)
+    return response.data
+  },
+
+  async showDataKey(id) {
+    const response = await apiClient.post(`/connections/${id}/data-key`)
+    return response.data
+  },
+
+  async confirmIngestionDetails(id, details, decisionRecordId, approveTarget = false) {
+    const response = await apiClient.put(`/connections/${id}/ingestion-details`, {
+      details,
+      decision_record_id: decisionRecordId,
+      approve_target: approveTarget
+    })
+    return response.data
+  },
+  // Ali end: Dataset details
 
   async activateConnection(id) {
     const response = await apiClient.post(`/connections/${id}/activate`)
@@ -132,6 +168,18 @@ export default {
     })
     return response.data
   },
+
+  // Ali begin: Encrypted values: the entered data key goes in the request body, never in the address
+  async getEncryptedValues(connectionId, dataKey, limit = 50, offset = 0) {
+    const response = await apiClient.post('/encrypted-values', {
+      connection_id: connectionId,
+      data_key: dataKey.trim() || null,
+      limit,
+      offset
+    })
+    return response.data
+  },
+  // Ali end: Encrypted values
 
   async getStatistics(connectionId = null) {
     const params = connectionId ? { connection_id: connectionId } : {}
@@ -246,7 +294,9 @@ export default {
       connection_id: connectionId,
       decision_record_id: decisionRecordId,
       value_decision_record_id: valueDecisionRecordId
-    })
+    // Ali begin: Push wait: room for the server's checks and uploads, each allowed up to 5 minutes
+    }, { timeout: 30 * 60 * 1000 })
+    // Ali end: Push wait
     return response.data
   },
 

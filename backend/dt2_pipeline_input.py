@@ -90,6 +90,13 @@ def load_approved_pipeline_input(
     else:
         rows = document
 
+    # Ali begin: Empty rows at the end: formatted but empty spreadsheet rows are no records
+    from thinx_rdf_generator import missing
+
+    last = max((i for i, row in enumerate(rows, start=1) if not all(map(missing, row.values()))), default=0)
+    rows = rows[:last]
+    # Ali end: Empty rows at the end
+
     if not rows:
         raise ValueError("Dataset contains no records.")
 
@@ -101,6 +108,18 @@ def load_approved_pipeline_input(
         }
         for row in rows
     ]
+
+    # Ali begin: Extra columns: unmapped columns go on under the extra prefix, stored only as encrypted extra fields
+    from thinx_rdf_generator import EXTRA_PREFIX
+
+    extra_columns = [c for c in snapshot["columns"] if c not in targets]
+
+    for approved_row, row in zip(approved_rows, rows):
+        approved_row.update({
+            EXTRA_PREFIX + column: row.get(column)
+            for column in extra_columns
+        })
+    # Ali end: Extra columns
 
     return {
         "decision_record_id": decision_record_id,
