@@ -1,7 +1,8 @@
 # Deploying Thinx on a Linux machine with Docker
 
 Step-by-step deployment. I wrote this on 2026-09-18 for upstream **main** (commit 0b4cd0d) and
-updated it on 2026-09-20 for this branch. Every box can be pasted as it stands.
+updated it on 2026-09-20 for this branch, and on 2026-12-22 for the HTTPS entry point (Caddy) and
+the keys the backend now requires. Every box can be pasted as it stands.
 
 Branch "Ali" fixes most of the traps we had to work around the first time. I have kept the steps
 that are no longer needed at the end of this file, under **Appendix**, so the history of what was
@@ -9,15 +10,16 @@ wrong is not lost.
 
 ## What the stack provides
 
-| Service       | Container      | Reachable at           | Purpose                             |
-| ------------- | -------------- | ---------------------- | ----------------------------------- |
-| Web interface | vue_ui         | http://localhost:8080  | What researchers use                |
-| API           | flask_api      | http://localhost:5000  | Flask backend                       |
-| Database      | agraph_db      | http://localhost:10035 | AllegroGraph triple store, admin UI |
-| AI            | ollama_service | http://localhost:11434 | Local model for the Smart Mapper    |
+| Service       | Container      | Reachable at                         | Purpose                          |
+| ------------- | -------------- | ------------------------------------ | -------------------------------- |
+| Entry point   | thinx_caddy    | https://localhost                    | HTTPS, forwards to the two below |
+| Web interface | vue_ui         | through Caddy, https://localhost     | What researchers use             |
+| API           | flask_api      | through Caddy, https://localhost/api | Flask backend                    |
+| Database      | agraph_db      | Docker network only                  | AllegroGraph triple store        |
+| AI            | ollama_service | Docker network only                  | Local model for the Smart Mapper |
 
-All four bind to **127.0.0.1** by default, so nothing is exposed to the network until we decide it
-should be. See step 4.
+Only Caddy is published, and it binds to **127.0.0.1** by default, so nothing is exposed to the
+network until we decide it should be. See step 4.
 
 ---
 
@@ -36,7 +38,7 @@ should be. See step 4.
 
     free -h    # no-ai: 4 GB RAM minimum | full (with AI): 16 GB recommended
     df -h /    # no-ai: ~5 GB free       | full: ~15 GB free
-    sudo ss -tlnp | grep -E ':(5000|8080|10035|11434)\b' || echo "All ports free"
+    sudo ss -tlnp | grep -E ':(80|443)\b' || echo "Ports 80 and 443 free"
 
 ## Step 3 - Get the code
 
@@ -56,34 +58,51 @@ upstream code: copy the working tree across instead of cloning, or push the bran
 
 **Path A (recommended - works best for local).** The platform is used on the machine itself, or from a laptop through an
 SSH tunnel. Nothing is published to the network and no extra configuration is needed: the default
-**BIND_HOST=127.0.0.1** already does this.
+**THINX_BIND=127.0.0.1** already does this.
 
 **Path B.** Other machines open it by the server's IP address. This exposes the interface and the API
-to the local network, so it is only for a network we trust, and TLS belongs in front of it before
-anyone outside the team uses it. Two variables in step 5 have to change:
+to the local network, so it is only for a network we trust. The traffic is HTTPS, but with a
+certificate from Caddy's own local CA, which every machine that opens the platform has to trust
+(step 9). Three variables in **.env** have to change after step 5:
 
-    BIND_HOST=0.0.0.0
-    VITE_API_URL=http://192.168.1.50:5000      # the server's IP
-    CORS_ORIGINS=http://192.168.1.50:8080      # how the browser addresses it
+    THINX_BIND=0.0.0.0
+    THINX_DOMAIN=192.168.1.50                  # the server's IP
+    CORS_ORIGINS=https://192.168.1.50          # how the browser addresses it
 
-The database and the AI service stay on 127.0.0.1 in both paths. There is no reason for anything
-else to reach them directly.
+With a real domain name that points at the server, **THINX_DOMAIN** is that name, **CORS_ORIGINS**
+is **https://** followed by it, and **THINX_TLS** is an e-mail address: Caddy then gets a Let's
+Encrypt certificate that browsers trust as it is.
+
+The database and the AI service stay on the Docker network in both paths. There is no reason for
+anything else to reach them directly.
 
 ## Step 5 - Create .env
 
-**SECRET_KEY** and **AGRAPH_SUPER_PASSWORD** are required; the stack refuses to start without them.
+**SECRET_KEY**, **CONNECTION_ENCRYPTION_KEY** and **AGRAPH_SUPER_PASSWORD** are required; the stack
+refuses to start without them. **DATA_ENCRYPTION_KEY** and **ID_HMAC_KEY** are needed as soon as
+data is uploaded, so they are generated here too. Only the Python standard library is used.
 
     cd /opt/thinx
     cp .env.example .env
-    sed -i "s|^SECRET_KEY=.*|SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_hex(32))')|" .env
+    hexkey()    { python3 -c 'import secrets; print(secrets.token_hex(32))'; }
+    fernetkey() { python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())'; }
+    sed -i "s|^SECRET_KEY=.*|SECRET_KEY=$(hexkey)|" .env
+    sed -i "s|^CONNECTION_ENCRYPTION_KEY=.*|CONNECTION_ENCRYPTION_KEY=$(fernetkey)|" .env
+    sed -i "s|^DATA_ENCRYPTION_KEY=.*|DATA_ENCRYPTION_KEY=$(fernetkey)|" .env
+    sed -i "s|^ID_HMAC_KEY=.*|ID_HMAC_KEY=$(hexkey)|" .env
     sed -i "s|^AGRAPH_SUPER_PASSWORD=.*|AGRAPH_SUPER_PASSWORD=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24)|" .env
+    sed -i "s|^OLLAMA_HOST=.*|OLLAMA_HOST=http://ollama:11434|" .env
     chmod 600 .env
-    grep -E '^(COMPOSE_PROFILES|BIND_HOST|FLASK_ENV|VITE_API_URL|CORS_ORIGINS)=' .env
+    grep -E '^(COMPOSE_PROFILES|THINX_BIND|THINX_DOMAIN|CORS_ORIGINS|OLLAMA_HOST)=' .env
     echo "Database password: $(grep '^AGRAPH_SUPER_PASSWORD=' .env | cut -d= -f2)"
 
-That database password has to be written down; it is typed into the interface once, in step 9. It
+**OLLAMA_HOST** is set to a full URL because the AI mapper expects one; the bare **ollama** of
+**.env.example** does not work for it.
+
+That database password has to be written down; it is typed into the interface once, in step 10. It
 is applied when the database volume is first created, so changing it in **.env** later does not
-change the database.
+change the database. **DATA_ENCRYPTION_KEY** must be kept as well: without it, the encrypted values
+in the database cannot be read any more.
 
 Set **COMPOSE_PROFILES=no-ai** in **.env** if the machine has less than about 16 GB of RAM. Everything
 works except the AI Smart Mapper.
@@ -91,31 +110,39 @@ works except the AI Smart Mapper.
 ## Step 6 - Build and start
 
     cd /opt/thinx
-    ./start.sh              # or: docker compose --profile full up -d --build
+    docker compose up -d --build        # the profile comes from COMPOSE_PROFILES in .env
     docker compose ps
 
 The first build takes about 5 to 15 minutes: it installs the Python and Node dependencies.
+**./start.sh** also works, but it ignores **COMPOSE_PROFILES** in **.env** (it starts the full
+profile unless a profile is given as its argument) and prints the old addresses on 8080, 5000 and
+10035.
 
 ## Step 7 - Wait for startup and verify
 
     cd /opt/thinx
     echo -n "Waiting"
-    until curl -sf -o /dev/null http://localhost:10035/ && curl -sf -o /dev/null http://localhost:5000/api/health; do
+    until curl -skf -o /dev/null https://localhost/api/health; do
       sleep 5; echo -n "."
     done; echo " up"
 
-    curl -s http://localhost:5000/api/health; echo
-    curl -s http://localhost:5000/api/session; echo      # setup_required: true on a fresh install
-    curl -s -o /dev/null -w "Frontend: HTTP %{http_code}\n" http://localhost:8080
-    set -a; . ./.env; set +a
-    curl -s -o /dev/null -w "DB login: HTTP %{http_code} (200 = password OK)\n" \
-      -u "admin:$AGRAPH_SUPER_PASSWORD" http://localhost:10035/repositories
+    curl -sk https://localhost/api/health; echo
+    curl -sk https://localhost/api/session; echo      # setup_required: true on a fresh install
+    curl -sk -o /dev/null -w "Frontend: HTTP %{http_code}\n" https://localhost/
+    docker compose exec backend sh -c 'curl -s -o /dev/null -w "DB login: HTTP %{http_code} (200 = password OK)\n" -u "admin:$AGRAPH_SUPER_PASSWORD" http://allegrograph:10035/repositories'
 
     # The API is closed without a session, so this one SHOULD say 401:
-    curl -s -o /dev/null -w "Unauthenticated /api/connections: HTTP %{http_code} (401 expected)\n" \
-      http://localhost:5000/api/connections
+    curl -sk -o /dev/null -w "Unauthenticated /api/connections: HTTP %{http_code} (401 expected)\n" \
+      https://localhost/api/connections
 
-If the wait loop is still running after about 5 minutes, press Ctrl+C and look at
+    # HTTPS redirect, security headers, and the internal ports closed on the host:
+    ./scripts/check_tls.sh
+
+**-k** is there because the certificate comes from Caddy's own local CA, which the machine does not
+trust yet; step 9 changes that. The database check runs inside the backend container, because the
+database is not published on the host. With **THINX_DOMAIN** set (Path B), use that name or IP
+instead of **localhost**, and run **THINX_DOMAIN=192.168.1.50 ./scripts/check_tls.sh**. If the wait
+loop is still running after about 5 minutes, press Ctrl+C and look at
 **docker compose logs --tail=50**.
 
 ## Step 8 - Pull the AI model (full profile only)
@@ -179,23 +206,40 @@ container uses the CPU even on a machine that has one.
 
 ## Step 9 - Open the interface
 
-- **Path A**, on the machine itself: open http://localhost:8080
-- **Path A**, from a laptop: run the tunnel below, keep it open, then browse to http://localhost:8080
-- **Path B**: open http://server-ip:8080
+- **Path A**, on the machine itself: open https://localhost
+- **Path A**, from a laptop: run the tunnel below, keep it open, then browse to https://localhost:8443
+- **Path B**: open https://server-ip
 
 The tunnel for the second case, run on the laptop and left open:
 
-    ssh -N -L 8080:localhost:8080 -L 5000:localhost:5000 -L 11035:localhost:10035 user@server
+    ssh -N -L 8443:localhost:443 user@server
 
 Example:
 
-ssh -N -L 8080:localhost:8080 -L 5000:localhost:5000 -L 11035:localhost:10035 root@192.168.171.24 -p22
+ssh -N -L 8443:localhost:443 root@192.168.171.24 -p22
 
-On Windows, port 10035 usually cannot be used locally because it falls inside a range Windows
-reserves for Hyper-V, which is why the tunnel above maps the database to **11035** instead. The
-database admin UI is then http://localhost:11035. Keep **8080** and **5000** identical on both sides:
-the API only accepts the browser origins listed in **CORS_ORIGINS**, and the interface calls the API
-at **VITE_API_URL**.
+The local port is **8443** and not 443, because ports below 1024 need root on a Linux or macOS
+laptop. The interface calls the API on its own address, so no other port has to be tunnelled.
+
+**The certificate.** The browser warns until Caddy's local CA is trusted. To trust it, copy it out
+of the container and add it to the system store of every machine that opens the platform (here, the
+server itself):
+
+    cd /opt/thinx
+    docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+    sudo cp caddy-root.crt /usr/local/share/ca-certificates/thinx-caddy-root.crt && sudo update-ca-certificates
+
+Chrome and Firefox on Linux keep their own certificate store; import **caddy-root.crt** there under
+the browser's certificate settings, as an authority. On a laptop, copy the file over with **scp**
+and import it there (**thinx_deployment_Windows.md** and **thinx_deployment_MAC.md**, step 9, show
+how on those systems).
+
+**The database admin UI** is not published any more. To open it for a while, uncomment the
+**127.0.0.1:10035:10035** port lines of the **allegrograph** service in **docker-compose.yml**, run
+**docker compose up -d**, and from a laptop tunnel it with **-L 11035:localhost:10035**. On Windows,
+port 10035 usually cannot be used locally because it falls inside a range Windows reserves for
+Hyper-V, which is why the database is mapped to **11035**; the admin UI is then
+http://localhost:11035. Comment the lines out again afterwards.
 
 Then, in the interface:
 
@@ -227,13 +271,13 @@ We'll get back to the remote connections later.
 
 ## Step 11 (optional) - Load the HDS ontology
 
-Run this after step 10, once the repository exists.
+Run this after step 10, once the repository exists. It runs inside the backend container, which
+sees the project folder as **/workspace** and the database by its Docker name.
 
     cd /opt/thinx
-    set -a; . ./.env; set +a
-    curl -s -w "HTTP %{http_code} (2xx = loaded)\n" -u "admin:$AGRAPH_SUPER_PASSWORD" \
-      -H "Content-Type: text/turtle" --data-binary @hds_cdm.ttl \
-      http://localhost:10035/repositories/humantrafficking/statements
+    docker compose exec backend sh -c 'curl -s -w "HTTP %{http_code} (2xx = loaded)\n" -u "admin:$AGRAPH_SUPER_PASSWORD" \
+      -H "Content-Type: text/turtle" --data-binary @/workspace/hds_cdm.ttl \
+      http://allegrograph:10035/repositories/humantrafficking/statements'
 
 For test data, upload the files in **Mock data/** through the workflow in the interface.
 
@@ -242,11 +286,11 @@ For test data, upload the files in **Mock data/** through the workflow in the in
 ## Day-to-day commands
 
     cd /opt/thinx
-    docker compose logs -f backend      # services: allegrograph, ollama, backend, frontend
+    docker compose logs -f backend      # services: allegrograph, ollama, backend, frontend, caddy
     docker compose stop                 # pause, keeps data
     docker compose start
     docker compose down                 # removes containers, keeps data
-    # docker compose down -v            # DELETES all data, including the database and accounts
+    # docker compose down -v            # DELETES all data, including the database, accounts and certificates
 
     # Update to the latest code on this branch
     git pull && docker compose up -d --build
@@ -259,18 +303,23 @@ For test data, upload the files in **Mock data/** through the workflow in the in
     docker compose start allegrograph backend
 
 Back up **.env** as well, somewhere other than the machine itself. Without
-**AGRAPH_SUPER_PASSWORD** a restored database volume cannot be opened.
+**AGRAPH_SUPER_PASSWORD** a restored database volume cannot be opened, and without
+**DATA_ENCRYPTION_KEY** its encrypted values cannot be read.
 
 ## Troubleshooting
 
 | Symptom                                                | Cause and fix                                                                                                                                                              |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Compose exits with "set AGRAPH_SUPER_PASSWORD in .env" | **.env** is missing or incomplete. Step 5.                                                                                                                           |
-| Everything answers 401 in the browser                  | No session. Log in again; if it repeats, the browser origin is not in **CORS_ORIGINS**, or **VITE_API_URL** does not match how the API is reached.             |
-| "Network Error" in the interface                       | Same cause as above. Recheck step 4 and step 5, then **docker compose up -d**.                                                                                       |
-| "Blocked request. This host is not allowed"            | The Vite dev server rejects unknown hostnames. Use the IP address or the SSH tunnel.                                                                                       |
-| Connection test fails in the interface                 | The host must be **allegrograph**, and the password the one from step 5.                                                                                             |
-| AI features unavailable                                | Model not pulled (step 8), or the profile is **no-ai**.                                                                                                              |
+| Compose exits with "Set SECRET_KEY in .env" or another "Set ... in .env" | **.env** is missing or incomplete. Step 5. |
+| Caddy fails with "address already in use" on 80 or 443 | Another web server holds the port; **sudo ss -tlnp** shows which. Stop it, or move it off 80 and 443. |
+| The browser warns about the certificate                | Caddy's local CA is not trusted yet. Step 9. |
+| curl or the browser fails with a TLS error on https://localhost | **THINX_DOMAIN** is set to another name or IP (Path B); Caddy only answers for that one. Use it in the address. |
+| Everything answers 401 in the browser                  | No session. Log in again; if it repeats, the browser's address is not in **CORS_ORIGINS**. Step 4. |
+| "Network Error" in the interface                       | Same cause as above, or the backend is down. Recheck step 4, then **docker compose up -d** and **docker compose logs backend**. |
+| "Blocked request. This host is not allowed"            | The Vite dev server rejects host names it does not know, which happens with a real domain in **THINX_DOMAIN**. Use the IP address, or add the name to **server.allowedHosts** in **frontend/vite.config.js**. |
+| Connection test fails in the interface                 | The host must be **allegrograph**, and the password the one from step 5. |
+| AI features unavailable                                | Model not pulled (step 8), the profile is **no-ai** without another Ollama, or **OLLAMA_HOST** is not a full URL. |
+| The Smart Mapper is very slow                          | The model runs on the CPU. See the GPU part of step 8, or use a lighter model such as **phi3**. |
 | Tunnel says "bind: Permission denied" on Windows       | The local port is in a Windows reserved range. Use another local port, as with 11035 above. **netsh interface ipv4 show excludedportrange protocol=tcp** lists them. |
 
 ---
@@ -292,7 +341,7 @@ host firewall did not stop it:
 
     sed -i -E 's/- "([0-9]+:[0-9]+)"/- "127.0.0.1:\1"/' docker-compose.yml
 
-Now: **BIND_HOST** defaults to 127.0.0.1.
+Now: only Caddy is published, on **THINX_BIND**, which defaults to 127.0.0.1.
 
 **3. The allowed browser origins were hardcoded in the backend**, so opening the interface by server
 IP failed with a CORS error that nothing explained:
