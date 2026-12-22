@@ -174,10 +174,13 @@ docker exec ollama_service ollama list
 
 Any other Ollama model works too; pull it here, then it can be picked in the interface.
 
-A container on macOS has no access to the Mac's GPU, so a model running in **ollama_service** uses
-the CPU only and is noticeably slower than the same model on a Linux box with a GPU. A lighter model
-such as **phi3** is the easy answer. The faster alternative is a native Ollama, which does use
-Metal:
+**GPU (recommended).** Ollama should run where a local GPU is recognized: on the CPU the Smart
+Mapper still works, but every mapping suggestion takes several times longer. A container on macOS
+has no access to the Mac's GPU, so a model running in **ollama_service** uses the CPU only and is
+noticeably slower than the same model on a machine where Ollama sees a GPU. On Apple Silicon the
+recommended setup is therefore the native Ollama below, which uses the GPU through Metal. On an
+Intel Mac, Ollama runs on the CPU either way, and a lighter model such as **phi3** is the answer.
+The native Ollama:
 
     brew install ollama
     ollama serve            # leave running, or: brew services start ollama

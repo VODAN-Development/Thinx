@@ -136,6 +136,47 @@ docker exec ollama_service ollama list
 
 Any other Ollama model works too; pull it here, then you can pick it in the interface.
 
+**GPU (recommended when the machine has a dedicated GPU).** Ollama should run where a local GPU is
+recognized: on the CPU the Smart Mapper still works, but every mapping suggestion takes several
+times longer. The **ollama** service in **docker-compose.yml** reserves no GPU, so by default the
+container uses the CPU even on a machine that has one.
+
+- **NVIDIA GPU on this machine.** With the NVIDIA driver installed (**nvidia-smi** shows the card),
+  install the NVIDIA Container Toolkit, give the container the GPU with an override file, and add
+  that file to **COMPOSE_FILE** so every later **docker compose** command picks it up:
+
+      curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+      curl -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list \
+        | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \
+        | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list
+      sudo apt-get update && sudo apt-get install -y nvidia-container-toolkit
+      sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker
+
+      cd /opt/thinx
+      cat > docker-compose.gpu.yml <<'EOF'
+      services:
+        ollama:
+          deploy:
+            resources:
+              reservations:
+                devices:
+                  - driver: nvidia
+                    count: all
+                    capabilities: [gpu]
+      EOF
+      echo "COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml" >> .env
+      docker compose up -d
+      docker exec ollama_service ollama run llama3 "Say ok"; docker exec ollama_service ollama ps   # PROCESSOR should say GPU
+
+  The closing **EOF** has to stay at the start of its line when pasted.
+
+- **No usable GPU here, but one on another machine** (typically this Linux is a virtual machine,
+  which does not see the host's GPU). Run Ollama natively on the machine with the GPU, set
+  **COMPOSE_PROFILES=no-ai** and **OLLAMA_HOST=http://that-machine:11434** in **.env**, and run
+  **docker compose up -d**. Ollama listens on 127.0.0.1 only, so that machine needs a port proxy or
+  **OLLAMA_HOST=0.0.0.0** on its side, with a firewall rule that admits this machine alone.
+  **thinx_deployment_Windows.md**, step 8, shows this for a Windows host.
+
 ## Step 9 - Open the interface
 
 - **Path A**, on the machine itself: open http://localhost:8080
