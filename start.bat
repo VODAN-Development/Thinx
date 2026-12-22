@@ -1,6 +1,6 @@
 @echo off
 REM Ali begin: Script setup: local variables, and the script's own folder as the compose folder
-setlocal EnableExtensions EnableDelayedExpansion
+setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0"
 REM Ali end: Script setup
 echo ========================================================
@@ -56,12 +56,14 @@ if not defined PROFILE set "PROFILE=full"
 
 REM Required keys must be set and must not be the placeholders of .env.example
 set "BADKEY="
+setlocal EnableDelayedExpansion
 for %%K in (SECRET_KEY CONNECTION_ENCRYPTION_KEY AGRAPH_SUPER_PASSWORD) do (
     set "VALUE="
     for /f "tokens=1,* delims==" %%A in ('findstr /b /c:"%%K=" .env') do set "VALUE=%%~B"
-    if not defined VALUE set "BADKEY=%%K"
-    if defined VALUE if /i "!VALUE:~0,11!"=="change-this" set "BADKEY=%%K"
+    if not defined BADKEY if not defined VALUE set "BADKEY=%%K"
+    if not defined BADKEY if defined VALUE if /i "!VALUE:~0,11!"=="change-this" set "BADKEY=%%K"
 )
+endlocal & set "BADKEY=%BADKEY%"
 if defined BADKEY (
     echo ERROR: %BADKEY% in .env is empty or still the placeholder of .env.example.
     echo Step 5 of thinx_deployment_Windows.md generates it.
