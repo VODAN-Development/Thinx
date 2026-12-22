@@ -4,10 +4,9 @@ The Windows counterpart of **thinx_deployment_Linux.md** and **thinx_deployment_
 2026-12-22. Every box is PowerShell and can be pasted as it stands, in Windows PowerShell 5.1 or in
 PowerShell 7.
 
-This guide follows the **docker-compose.yml** of branch "Ali" as it is now. The Linux and macOS
-guides were written before the HTTPS entry point (Caddy) was added, so the addresses and the
-**.env** step here differ from theirs: the interface is at **https://localhost**, and the backend,
-the database and Ollama are no longer published on the host.
+This guide follows the **docker-compose.yml** of branch "Ali" as it is now, like the Linux and macOS
+guides since their update of the same day: the interface is at **https://localhost**, and the
+backend, the database and Ollama are not published on the host.
 
 Three things about Windows shape the whole file:
 
@@ -393,12 +392,12 @@ themselves.
 | 1 | get.docker.com script, systemctl, usermod | Docker Desktop on WSL 2, Git for Windows, both through winget |
 | 2 | free, ss, df on the host | Get-CimInstance, Get-NetTCPConnection; the memory limit comes from **.wslconfig** |
 | 3 | clone into **/opt/thinx** | clone into **%USERPROFILE%\thinx**, with **core.autocrlf=false** |
-| 4 | Ports 8080 and 5000 on the host, SSH tunnel for remote use | Only Caddy on 80 and 443; Windows Firewall rule for Path B |
-| 5 | sed and python3 | PowerShell and .NET; also **CONNECTION_ENCRYPTION_KEY**, **DATA_ENCRYPTION_KEY** and **ID_HMAC_KEY** |
-| 6 | **./start.sh** | **docker compose up -d --build**; **start.bat** starts nothing |
-| 7, 11 | curl against the published ports | **curl.exe** through Caddy, database checks inside the backend container |
-| 8 | Ollama in the container | Native Ollama for Windows with the GPU, or the container with an NVIDIA GPU |
-| 9 | http://localhost:8080 | https://localhost, after trusting Caddy's local CA |
+| 4 | SSH tunnel for use from a laptop | This PC only; Windows Firewall rule for Path B |
+| 5 | sed and python3 | PowerShell and .NET, writing LF and no byte order mark |
+| 6 | **./start.sh** works, ignoring the **.env** profile | **start.bat** starts nothing |
+| 7 | curl and **./scripts/check_tls.sh** | **curl.exe**; the bash check script is not run |
+| 8 | Container, with the GPU through the NVIDIA Container Toolkit | Native Ollama for Windows with the GPU, or the container with an NVIDIA GPU |
+| 9 | CA added with **update-ca-certificates** | CA added with **Import-Certificate** |
 
 The appendix of **thinx_deployment_Linux.md** records what a deployment of upstream **main** needed
 before branch "Ali" fixed it. That history applies to every system and is not repeated here.
