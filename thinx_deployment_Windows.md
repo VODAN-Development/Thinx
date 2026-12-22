@@ -166,8 +166,9 @@ no Python is needed on Windows.
 
 The file is written with LF line endings and without a byte order mark, and the **icacls** line
 leaves only the current user able to read it, like **chmod 600** on Linux. **OLLAMA_HOST** is set to
-a full URL because the AI mapper expects one; the bare **ollama** of **.env.example** does not work
-for it.
+a full URL because the AI mapper and the value review expect one. The current **.env.example**
+already has it; the line stays so that a branch whose **.env.example** still has the bare **ollama**
+is corrected too.
 
 That database password has to be written down; it is typed into the interface once, in step 10. It
 is applied when the database volume is first created, so changing it in **.env** later does not
@@ -183,10 +184,11 @@ natively on Windows (step 8). Everything else works the same.
     docker compose up -d --build        # the profile comes from COMPOSE_PROFILES in .env
     docker compose ps
 
-**start.bat** is not used: it runs **docker-compose up** without a profile, and every service sits
-behind a profile, so it starts nothing. The first build takes about 5 to 15 minutes: it installs the
-Python and Node dependencies. Docker Desktop must be running before this, otherwise the commands
-fail with "error during connect".
+Double-clicking **start.bat** does the same: it checks that Docker Desktop is running, takes the
+profile from **COMPOSE_PROFILES** in **.env** (an argument such as **start.bat no-ai** overrides it),
+refuses to start while a required key is empty or still a placeholder, and prints the HTTPS address.
+The first build takes about 5 to 15 minutes: it installs the Python and Node dependencies. Docker
+Desktop must be running before this, otherwise the commands fail with "error during connect".
 
 ## Step 7 - Wait for startup and verify
 
@@ -394,7 +396,7 @@ themselves.
 | 3 | clone into **/opt/thinx** | clone into **%USERPROFILE%\thinx**, with **core.autocrlf=false** |
 | 4 | SSH tunnel for use from a laptop | This PC only; Windows Firewall rule for Path B |
 | 5 | sed and python3 | PowerShell and .NET, writing LF and no byte order mark |
-| 6 | **./start.sh** works, ignoring the **.env** profile | **start.bat** starts nothing |
+| 6 | **docker compose up** or **./start.sh** | **docker compose up** or **start.bat** |
 | 7 | curl and **./scripts/check_tls.sh** | **curl.exe**; the bash check script is not run |
 | 8 | Container, with the GPU through the NVIDIA Container Toolkit | Native Ollama for Windows with the GPU, or the container with an NVIDIA GPU |
 | 9 | CA added with **update-ca-certificates** | CA added with **Import-Certificate** |

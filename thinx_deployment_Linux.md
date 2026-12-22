@@ -96,8 +96,9 @@ data is uploaded, so they are generated here too. Only the Python standard libra
     grep -E '^(COMPOSE_PROFILES|THINX_BIND|THINX_DOMAIN|CORS_ORIGINS|OLLAMA_HOST)=' .env
     echo "Database password: $(grep '^AGRAPH_SUPER_PASSWORD=' .env | cut -d= -f2)"
 
-**OLLAMA_HOST** is set to a full URL because the AI mapper expects one; the bare **ollama** of
-**.env.example** does not work for it.
+**OLLAMA_HOST** is set to a full URL because the AI mapper and the value review expect one. The
+current **.env.example** already has it; the line stays so that a branch whose **.env.example**
+still has the bare **ollama** is corrected too.
 
 That database password has to be written down; it is typed into the interface once, in step 10. It
 is applied when the database volume is first created, so changing it in **.env** later does not
@@ -114,9 +115,9 @@ works except the AI Smart Mapper.
     docker compose ps
 
 The first build takes about 5 to 15 minutes: it installs the Python and Node dependencies.
-**./start.sh** also works, but it ignores **COMPOSE_PROFILES** in **.env** (it starts the full
-profile unless a profile is given as its argument) and prints the old addresses on 8080, 5000 and
-10035.
+**./start.sh** does the same: it takes the profile from **COMPOSE_PROFILES** in **.env** (an argument
+such as **./start.sh no-ai** overrides it), refuses to start while a required key is empty or still
+a placeholder, and prints the HTTPS address.
 
 ## Step 7 - Wait for startup and verify
 
